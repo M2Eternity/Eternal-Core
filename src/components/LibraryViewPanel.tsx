@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { t } from "../i18n";
 import { useCoreViewRows } from "../eternal/romm/rommView";
 import { resetLibraryView, setLibraryView, type LibraryShow, type LibrarySort, type LibraryView, type LibraryViewOptions } from "../views/libraryView";

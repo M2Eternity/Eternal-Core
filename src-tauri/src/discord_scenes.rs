@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Only small, static JPEGs for the selected friend's game. Never put original files
 //! in the library, the WebView's HTTP cache or the general remote artwork cache.
 use crate::{art_thumbs, curtain_background};

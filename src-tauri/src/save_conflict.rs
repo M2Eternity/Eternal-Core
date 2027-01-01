@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! When this PC and the cloud both changed a game's saves, the player chooses which copy stays: on the
 //! finestra d'avvio before a launch, at once for a sync from the game menu, and over Aster once a game
 //! has closed. Aster never picks one itself, and keeps the copy that is written over in its data folder

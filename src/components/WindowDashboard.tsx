@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { SuspendedSurface } from "../surface";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Channel } from "@tauri-apps/api/core";
@@ -17,9 +18,11 @@ import { useHints, type Hint } from "./Hints";
 import { AccentedAsterLogo } from "./AccentedAsterLogo";
 import { Img } from "./Img";
 import { PanelRowButton } from "./PanelList";
+import { adjustLevel } from "./QuickSettingsControls";
+import { VolumeSlider } from "./VolumeSlider";
 import { SettingsShortcutIcon } from "./SettingsShortcutIcon";
 import { ActionConfirmation } from "./ActionConfirmation";
-import { ShellPowerConfirmation, SYSTEM_POWER_ACTIONS, type SystemPowerAction } from "./ShellPowerConfirmation";
+import { ShellPowerConfirmation, useSystemPowerActions, type SystemPowerAction } from "./ShellPowerConfirmation";
 import { canQuitAster, useRuntimeMode } from "../runtimeMode";
 import { SystemMonitor } from "./SystemMonitor";
 import "./window-dashboard.css";
@@ -35,7 +38,7 @@ type WindowEntry = { handle: number; ownerHandle?: number; pid: number; created?
 type LinkedWindow = { handle: number; pid: number; created?: string; title: string; minimized?: boolean };
 type Box = { x: number; y: number; w: number; h: number };
 type CardMove = { to: Box; from?: Box; startedMs?: number; animation?: Animation };
-type Option = { id: string; label: string; leading?: ReactNode; run: () => void | Promise<void> };
+type Option = { id: string; label: string; leading?: ReactNode; /** A slider's position: the row is a slider and nothing is chosen on it. */ level?: number; run: () => void | Promise<void> };
 // The active modal may come and go while the dashboard is open. Keep the card and the pad's
 // selection in place, while previews, activation and release always use its live handle.
 const keyOf = (w: WindowEntry) => w.home ? "aster" : w.youtube ? "youtube" : w.linkedTo ? `linked-${w.pid}-${w.handle}-${w.created ?? ""}`
@@ -201,6 +204,55 @@ function useWindowIcon(entry: WindowEntry | undefined, wanted: boolean) {
   return icon?.key === key ? icon.image : null;
 }
 
+/** The volume of the chosen window's program, the one Windows' own mixer shows. Undefined where it makes no sound. */
+function useWindowVolume(entry: WindowEntry, open: boolean) {
+  const key = entry.home || entry.youtube ? "" : keyOf(entry);
+  const [heard, setHeard] = useState<{ key: string; level: number | null }>();
+  const target = useRef(entry);
+  target.current = entry;
+  // The last level asked for each time, one request after the other: a drag never leaves a queue behind.
+  const next = useRef<{ entry: WindowEntry; level: number } | undefined>(undefined);
+  const writing = useRef(false);
+  const changes = useRef(0);
+  const ask = (window: WindowEntry, level: number | null) => call<number | null>("dashboard_window_volume",
+    { handle: window.handle, pid: window.pid, created: window.created ?? "", level }, import.meta.env.DEV ? level ?? 80 : null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    let timer: number | undefined;
+    let shown = false;
+    const read = async () => {
+      // What is read while a new level is being set can be the old one.
+      const change = writing.current ? -1 : changes.current;
+      const level = await ask(target.current, null).catch(() => undefined);
+      if (!live) return;
+      // An answer from before the last movement of the slider would pull it back.
+      // And once there the row stays until the options are closed: the one above it, which would take the focus, is Close.
+      if (level != null) shown = true;
+      if (level !== undefined && !(open && shown && level === null) && change === changes.current && !writing.current) setHeard({ key, level });
+      // A sound can start, or be changed elsewhere, while the options are open.
+      if (open) timer = window.setTimeout(read, 1500);
+    };
+    // Going through the cards asks nothing about the ones that are only passed.
+    timer = window.setTimeout(read, open ? 0 : 200);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [key, open]);
+  const set = async (level: number) => {
+    changes.current++;
+    setHeard({ key, level });
+    next.current = { entry: target.current, level };
+    if (writing.current) return;
+    writing.current = true;
+    while (next.current) {
+      const { entry: window, level: wanted } = next.current;
+      next.current = undefined;
+      await ask(window, wanted).catch(() => null);
+    }
+    writing.current = false;
+  };
+  return { level: heard?.key === key ? heard.level ?? undefined : undefined, set };
+}
+
 function WindowArt({ entry, near }: { entry: WindowEntry; near: boolean }) {
   const art = useStore(s => entry.youtube ? s.games.find(g => g.site === "youtube.com")?.art :
     entry.gameId ? s.games.find(g => g.id === entry.gameId)?.art : undefined);
@@ -268,6 +320,7 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
     return () => { live = false; window.clearTimeout(timer); };
   }, [padOff, monitor, present]);
   const canQuit = useRuntimeMode((state) => canQuitAster(state.mode));
+  const powerActions = useSystemPowerActions();
   const activePowerAction = powerAction === "quit" && !canQuit ? undefined : powerAction;
   useEffect(() => {
     if (powerAction && !activePowerAction) setPowerAction(undefined);
@@ -957,11 +1010,12 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
   }, [covered, panelClosing]);
 
   const hasLinked = !!current?.linked?.length && !current.home && !current.youtube;
+  const volume = useWindowVolume(current, !!menu && !chosenLinked);
   const options: Option[] = chosenLinked ? [
     { id: "close-window", label: t("Close window"), run: () => closeWindow(chosenLinked) },
-  ] : current.home ? (["quit", "sleep", "restart", "shutdown"] as const)
-    .filter((action) => action !== "quit" || canQuit).map((action) => {
-    const copy = SYSTEM_POWER_ACTIONS[action];
+  ] : current.home ? (["quit", "sleep", "hibernate", "restart", "shutdown"] as const) // Core 4.1.0: Hibernate beside Sleep
+    .filter((action) => action === "quit" ? canQuit : !!powerActions[action]).map((action) => {
+    const copy = powerActions[action]!;
     const label = action === "restart" ? "Restart PC" : action === "shutdown" ? "Power down the system" : copy.label;
     return { id: copy.id, label: t(label), leading: <SettingsShortcutIcon id={copy.id} />,
       run: () => { setPowerShowing(true); setPowerAction(action); } };
@@ -971,6 +1025,8 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
       { id: "details", label: t("Game details"), run: () => toAster(() => openGameDetails(game)) },
       { id: "options", label: t("Game options"), run: () => toAster(() => openGameMenu(game)) },
     ] : []),
+    // Last: it can arrive or go with the sound, and the rows above must not move under the focus.
+    ...(volume.level === undefined ? [] : [{ id: "volume", label: t("Volume"), level: volume.level, run: () => {} }]),
   ];
   const row = menu ? Math.min(menu.row, options.length - 1) : 0;
 
@@ -990,6 +1046,13 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
         if (!options[next]) return "edge";
         setMenu({ row: next });
         return;
+      }
+      const level = options[row]?.level;
+      if (level !== undefined) {
+        const moved = adjustLevel({ value: level, set: volume.set,
+          adjust: (direction) => { void volume.set(Math.min(100, Math.max(0, level + direction))); } }, a);
+        if (moved) return moved;
+        if (a === "a") return "silent";
       }
       if (repeat) return "silent";
       if (a === "b" || a === "menu") { setMenu(null); return; }
@@ -1030,7 +1093,7 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
     return "silent";
   },CENTER_PRIORITY, active);
   // B closes the Options menu on every card, so the hint is there on every card.
-  const hints: Hint[] = menu ? [["a", "Select"], ["b", "Back"]]
+  const hints: Hint[] = menu ? [options[row]?.level === undefined ? ["a", "Select"] : ["dpadx", "Adjust"], ["b", "Back"]]
     : chosenLinked ? [["a", "Switch to window"], ["menu", "Options"], ["b", "Back"], ["x", "System monitor"]]
     : [["a", current.home ? "Select" : "Switch to window"], ...(options.length ? [["menu","Options"] as Hint] : []),
       ...(hasLinked ? [["dpaddown", "Linked windows"] as Hint] : []), ["x","System monitor"],
@@ -1081,7 +1144,14 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
   const focusBox = boxes[index];
   const count = current.windows ?? 1;
   const optionsMenu = <div className="window-dashboard-options" role="menu" aria-label={t("Options")} inert={powerShowing}>
-    {options.map((option, n) => <PanelRowButton key={option.id} role="menuitem" focused={n === row} tabIndex={n === row ? 0 : -1}
+    {options.map((option, n) => option.level !== undefined ? <div key={option.id} className={"aster-row aster-settings-volume" + (n === row ? " is-focused" : "")}>
+      <button type="button" role="menuitem" className="aster-settings-copy" tabIndex={n === row ? 0 : -1} aria-label={`${option.label} ${option.level}%`}
+        ref={n === row && !powerShowing ? (node) => node?.focus({ preventScroll: true }) : undefined}
+        onFocus={() => { if (n !== row) setMenu({ row: n }); }} onClick={() => { if (n !== row) setMenu({ row: n }); }}><strong>{option.label}</strong></button>
+      <VolumeSlider label={option.label} value={option.level} tabIndex={-1} focused={n === row} directFocused={active && n === row}
+        onFocus={() => { if (n !== row) setMenu({ row: n }); }} onChange={volume.set} />
+      <output>{option.level}%</output>
+    </div> : <PanelRowButton key={option.id} role="menuitem" focused={n === row} tabIndex={n === row ? 0 : -1}
       ref={n === row && !powerShowing ? (node) => node?.focus({ preventScroll: true }) : undefined}
       row={{ label: option.label, leading: option.leading }}
       onFocus={() => { if (n !== row) setMenu({ row: n }); }} onClick={() => { if (n === row) void option.run(); else setMenu({ row: n }); }} />)}

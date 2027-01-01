@@ -1,0 +1,129 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* The voice assistant: the mascot where Aster's mark is, what the person says and what it answers. Drawn on a
+   1920 × 1080 page that stage.ts puts in place and at the right size. */
+.assistant-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 90;
+}
+.assistant-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.assistant-shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1300px;
+  height: 520px;
+  background: radial-gradient(100% 100% at 0 0, rgb(0 0 0 / .78), rgb(0 0 0 / .42) 38%, transparent 72%);
+  opacity: 0;
+  will-change: opacity;
+}
+.assistant-mark { position: absolute; left: 104.61px; top: 37.19px; width: 36.33px; height: 37.59px; overflow: visible; transform-origin: 51.73% 52.04%; opacity: 0; will-change: opacity; }
+.assistant-letter { fill: color-mix(in oklab, #f4f4f1, var(--light) var(--heat, 0%)); }
+.assistant-stage[data-light] .assistant-letter { fill: color-mix(in oklab, #0b0b0c, var(--light) var(--heat, 0%)); }
+.assistant-pupil { fill: var(--light); }
+/* As large as the light's way, and a layer of its own like the mark: the page under them is not drawn again with every frame. */
+.assistant-sky { position: absolute; left: 0; top: 0; width: 1400px; height: 340px; overflow: visible; will-change: opacity; }
+
+.assistant-line { position: absolute; left: 92px; top: 97px; width: max-content; }
+.assistant-bubble {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--assistant-room, 940px);
+  padding: 13px 22px;
+  border-radius: 20px;
+  corner-shape: squircle;
+  background: #1e1e1f;
+  color: #f4f4f1;
+  box-shadow: inset 0 0 0 1px rgb(244 244 241 / .1), 0 10px 34px rgb(0 0 0 / .35);
+  font-size: 25px;
+  font-weight: 560;
+  line-height: 1.35;
+  transform-origin: 31px -10px;
+  transition: opacity .16s, transform .3s cubic-bezier(.2, 1.25, .4, 1);
+}
+.assistant-bubble::before {
+  content: "";
+  position: absolute;
+  left: 22px;
+  bottom: calc(100% - 1px);
+  width: 18px;
+  height: 10px;
+  background: inherit;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.assistant-bubble.is-away { opacity: 0; transform: scale(.8); }
+.assistant-bubble.is-greeting { padding: 10px 18px; font-size: 21px; transition: opacity .2s, transform .52s cubic-bezier(.2, 1.4, .4, 1); }
+.assistant-bubble.is-greeting.is-away { transform: translateY(-14px) scale(.35); transition: opacity .2s .14s, transform .36s cubic-bezier(.5, 0, .8, .4); }
+/* The person speaks from in front of the screen: the opposite colours, and no tail towards the mascot. */
+.assistant-bubble.is-person {
+  background: #f4f4f1;
+  color: #141414;
+  box-shadow: 0 10px 34px rgb(0 0 0 / .35);
+  transform-origin: 0 50%;
+  transition: opacity .16s, transform .3s cubic-bezier(.2, 1.25, .4, 1), width .3s cubic-bezier(.2, .8, .2, 1);
+  overflow: clip;
+}
+.assistant-bubble.is-person::before { display: none; }
+.assistant-bubble.is-person.is-away { transform: none; }
+.assistant-stage[data-light] .assistant-bubble { background: #dcdcd8; color: #0b0b0c; box-shadow: inset 0 0 0 1px rgb(11 11 12 / .1), 0 10px 34px rgb(0 0 0 / .14); }
+.assistant-stage[data-light] .assistant-bubble.is-person { background: #0b0b0c; color: #f4f4f1; box-shadow: 0 10px 34px rgb(0 0 0 / .18); }
+
+/* The button that sends it away: inside the bubble, after what Aster says, as tall as its letters. */
+.assistant-close { display: none; }
+.assistant-bubble .assistant-close { display: inline-flex; align-items: center; margin-left: 8px; vertical-align: middle; position: relative; top: -.085em; line-height: 0; }
+
+/* Each word comes in from its first letter. */
+@property --assistant-word { syntax: "<percentage>"; inherits: false; initial-value: 140%; }
+.assistant-bubble.is-person span {
+  display: inline-block;
+  mask-image: linear-gradient(90deg, #000 calc(var(--assistant-word) - 40%), transparent var(--assistant-word));
+  animation: assistant-word .42s cubic-bezier(.2, .75, .25, 1) backwards;
+}
+@keyframes assistant-word {
+  from { --assistant-word: 0%; opacity: 0; transform: translateY(.55em); }
+  to { --assistant-word: 140%; opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-bubble, .assistant-bubble.is-greeting, .assistant-bubble.is-greeting.is-away { transition: opacity .2s; }
+  .assistant-bubble.is-greeting.is-away { transform: none; }
+  @keyframes assistant-word { from { opacity: 0; } to { opacity: 1; } }
+}
+
+.assistant-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; pointer-events: none; }
+
+/* While it is awake the mark in the bar is the one above: the headphones it wears with the music come off meanwhile. */
+.accented-aster-logo-phones { transition: opacity .2s; }
+:root[data-assistant] .aster-brand-icon .aster-eye { visibility: hidden; }
+:root[data-assistant] .aster-brand-icon .accented-aster-logo-phones { opacity: 0; }
+
+/* Settings: what can be asked, each example in the person's own bubble. */
+/* Just enough to be drawn at all. */
+.assistant-layer.is-rehearsal { opacity: .004; }
+.assistant-examples { display: grid; gap: var(--ui-space-2); justify-items: center; width: 100%; margin: 0; padding: 0; list-style: none; }
+.assistant-examples li {
+  max-width: 100%;
+  padding: .6rem 1rem;
+  border-radius: var(--ui-radius-lg);
+  corner-shape: var(--ui-corner);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: max(12px, 1.02rem);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  animation: assistant-example .34s cubic-bezier(.2, .75, .25, 1) backwards;
+}
+@keyframes assistant-example { from { opacity: 0; transform: translateY(.55em); } }
+@media (prefers-reduced-motion: reduce) { .assistant-examples li { animation: none; } }
+.assistant-keys { display: inline-flex; align-items: center; gap: .4em; }
+.assistant-keys .glyph-inline { display: inline-flex; align-items: center; gap: .45em; margin: 0; translate: none; }

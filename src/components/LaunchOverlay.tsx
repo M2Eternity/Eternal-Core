@@ -6,7 +6,7 @@ import { useUserMusicBlocks } from "../userMusicPlayback";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { dismissNativeCurtain, isTauri } from "../api";
-import { Layer, onInputOwnerLost, useInput, type Device } from "../input";
+import { feelHold, Layer, onInputOwnerLost, useInput, type Device } from "../input";
 import { t } from "../i18n";
 import { gameById, useStore } from "../store";
 import { installLabel } from "../util";
@@ -109,6 +109,8 @@ export function LaunchOverlay() {
     };
   }, [hold, canHide, launchId, request, transition, cancel, release]);
   useLayoutEffect(() => { cancel(); }, [launchId, request, transition, canHide, cancel]);
+  const held = canHide ? launching.hideHold ?? hold : undefined;
+  useEffect(() => held?.device === "pad" ? feelHold(held.started, HIDE_HOLD_MS) : undefined, [held?.device, held?.started]);
   const dismiss = () => {
     if (!launching || useStore.getState().launching !== launching) return;
     useStore.setState((s) => ({ launching: s.launching === launching ? null : s.launching }));

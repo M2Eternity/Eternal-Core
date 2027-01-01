@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useId } from "react";
 import { siDiscord } from "simple-icons";
 import { AwaitedPicture } from "./SpotifyArtwork";
@@ -25,7 +26,7 @@ export function discordGameLine(entry: Parameters<typeof discordSpotlight>[0]) {
   if (recent) return { text: t("Played recently: {name}", { name: recent.name }) + " · " + discordAgoText(recent.at), icon, live: false };
 }
 
-/* Pieces shared by the Discord tab and the Control Center's Discord widget: filled icons drawn
+/* Pieces shared by the Discord tab and the Control Center's Friends widget: filled icons drawn
    for Aster (Discord's own are not copied), avatars that wait with the loading waves, presence. */
 
 const ACTIVITY = /^(playing|listening|watching|streaming|competing|sta giocando|gioca a|sta ascoltando|ascolta|sta guardando|guarda|in diretta|joue|écoute|regarde|en direct|participe|spielt|hört|schaut|streamt|jugando|escuchando|viendo|transmitiendo|compitiendo|играет|слушает|смотрит|стримит|соревнуется)\s/i;

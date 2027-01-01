@@ -180,7 +180,7 @@ impl Drop for Held {
 }
 
 /// Steam's own record of the game it runs right now.
-fn steam_runs_a_game() -> bool {
+pub(crate) fn steam_runs_a_game() -> bool {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam").ok()
         .and_then(|key| key.get_value::<u32, _>("RunningAppID").ok())
@@ -253,6 +253,102 @@ fn close_steam() -> bool {
         }
     }
     true
+}
+
+/// When a game made Aster open Steam, in seconds since 1970. None: whoever opened it, it was not Aster for a game.
+static OPENED_FOR_GAME: Mutex<Option<u64>> = Mutex::new(None);
+
+/// A game is about to start through Steam.
+pub(crate) fn game_needs_steam() {
+    // The programs, not Steam's own record: a Steam the player has just opened is not in it yet.
+    if !crate::steam_install::steam_running(&mut sysinfo::System::new()) {
+        *lock(&OPENED_FOR_GAME) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|now| now.as_secs());
+    }
+}
+
+/// Whether a Steam started at `started` is the one a game opened at `opened`. It may restart once to update itself.
+fn same_steam(opened: u64, started: u64) -> bool { (opened.saturating_sub(2)..=opened + 180).contains(&started) }
+
+/// Whether Steam is still sending the saves of the game just closed, from the end of its own cloud record.
+fn saves_on_their_way(record: &str) -> bool {
+    record.lines().rev().find(|line| line.contains("[AppID ")).is_some_and(|line| {
+        ["Starting sync", "AutoCloud", "Evaluating rule", "Found ", "Persisting file", "Need to ", "Upload batch", "HTTP ", "Upload OK for file"]
+            .iter().any(|step| line.contains(step))
+    })
+}
+
+fn cloud_record() -> Option<(u64, String)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(crate::library::steam::steam_client()?.parent()?.join("logs").join("cloud_log.txt")).ok()?;
+    let length = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(length.saturating_sub(16 * 1024))).ok()?;
+    let mut end = Vec::new();
+    file.read_to_end(&mut end).ok()?;
+    Some((length, String::from_utf8_lossy(&end).into_owned()))
+}
+
+/// Andrea, 30 Dec: after a Steam game Steam stayed open and gave the Steam Controller its desktop keys and mouse in
+/// Aster. A Steam that Aster opened for the game is closed with it, once the saves are uploaded. One the player had
+/// open, or is using, is never touched, and without a Steam Controller nothing changes.
+pub(crate) fn put_steam_back(app: &AppHandle) {
+    if !crate::eternal::aster_guards::CLOSES_STEAM_AFTER_A_GAME { return; } // Core 4.1.0
+    static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    if lock(&OPENED_FOR_GAME).is_none() || WATCHING.swap(true, Ordering::SeqCst) { return; }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut start = Instant::now();
+        let mut quiet = (0, Instant::now());
+        let mut in_use = 0;
+        while start.elapsed() < Duration::from_secs(1800) {
+            std::thread::sleep(Duration::from_secs(1));
+            let Some(opened) = *lock(&OPENED_FOR_GAME) else { break };
+            let ids: Vec<String> = lock(&app.state::<AppState>().running).iter().map(|one| one.id.clone()).collect();
+            // An app left open is not a game. While a game runs the wait starts again after it.
+            if ids.iter().any(|id| !crate::launcher::is_app(&app, id)) || steam_runs_a_game() || lock(&GATE).launching > 0 {
+                (start, quiet.1) = (Instant::now(), Instant::now());
+                continue;
+            }
+            let Some((steam, started)) = crate::aurelia_steam::steam_instance() else { *lock(&OPENED_FOR_GAME) = None; break };
+            if !same_steam(opened, started) { *lock(&OPENED_FOR_GAME) = None; break; }
+            // Its window may come forward by itself as the game ends: only one that stays there is being used.
+            if crate::launcher::program_in_front_of(steam) {
+                in_use += 1;
+                if in_use < 10 { continue; }
+                crate::log::info("Steam stays open after the game: the player is using it");
+                *lock(&OPENED_FOR_GAME) = None;
+                break;
+            }
+            in_use = 0;
+            let (length, record) = cloud_record().unwrap_or_default();
+            if length != quiet.0 { quiet = (length, Instant::now()); }
+            // The record says when the saves are up. If it never does, ten minutes are enough for large ones.
+            if quiet.1.elapsed() < Duration::from_secs(3) || saves_on_their_way(&record) && start.elapsed() < Duration::from_secs(600) { continue; }
+            if !crate::library::steam::downloading().is_empty() || crate::aurelia_steam::installing() || crate::aurelia_steam::any_waiting() { continue; }
+            if crate::steam_update_client::chat::in_call() || !crate::guide::steam_controller_connected() { continue; }
+            let Ok(held) = take_steam(&app, Hold::Update, false) else { continue };
+            *lock(&OPENED_FOR_GAME) = None;
+            let closed = close_steam();
+            drop(held);
+            crate::log::info(&format!("Steam, opened by Aster for the game: closed={closed} after_ms={}", start.elapsed().as_millis()));
+            break;
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+    });
+}
+
+#[test]
+fn only_the_steam_opened_for_the_game_is_closed_and_after_its_saves() {
+    assert!(same_steam(1000, 999) && same_steam(1000, 1001) && same_steam(1000, 1100));
+    assert!(!same_steam(1000, 900) && !same_steam(1000, 1500));
+    let record = |last: &str| format!("[2026-12-30 17:03:33] [AppID 7] Starting sync (up,AC Exit,)\n[2026-12-30 17:03:33] [AppID 7] {last}\nother\n");
+    for busy in ["Need to upload file a", "Upload batch initiated, ID: 1", "HTTP upload for file 'a'", "Upload OK for file a"] {
+        assert!(saves_on_their_way(&record(busy)), "{busy}");
+    }
+    for done in ["Upload complete, result OK", "Eval complete", "Successfully synced to ChangeNumber 4", "YldWriteCacheDirectoryToFile - saved to 'c:\\a.vdf'"] {
+        assert!(!saves_on_their_way(&record(done)), "{done}");
+    }
+    assert!(!saves_on_their_way(""));
 }
 
 /// Start Steam again out of sight: -silent, with its startup and self-update windows hidden.

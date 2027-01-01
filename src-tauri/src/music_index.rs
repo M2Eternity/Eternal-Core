@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Fingerprint local track metadata without changing the user's audio files.
 //!
 //! Order of sources, as in Kodi: files beside the music (cover.jpg/folder.jpg, artist.jpg,

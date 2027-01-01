@@ -131,7 +131,7 @@ export interface Api {
   setVolume(level: number, endpointId?: string): Promise<void>;
   setMicrophoneVolume(level: number, endpointId?: string): Promise<void>;
   setBrightness(level: number): Promise<number>;
-  powerAction(action: "sleep" | "shutdown" | "restart" | "desktop" | "fullscreen" | "quit" | "quit_to_desktop"): Promise<void>;
+  powerAction(action: "sleep" | "hibernate" | "shutdown" | "restart" | "desktop" | "fullscreen" | "quit" | "quit_to_desktop"): Promise<void>;
   fullScreenMode(): Promise<FullScreenMode>;
   getAutostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
@@ -213,7 +213,9 @@ export interface InstalledDrive { root: string; name: string; freeBytes: number 
 /** A place a game can move to; `path` is what moveInstalledGame takes. */
 export interface MoveDestination { path: string; label: string; freeBytes: number | null }
 
-export interface FullScreenMode { active: boolean; canSwitch: boolean }
+export interface FullScreenMode { active: boolean; canSwitch: boolean;
+  /** The PC can hibernate: Core offers that beside sleep. */
+  hibernates: boolean }
 
 /** Request 104: a game controller connected to the PC, of any kind and over any link. */
 export interface ConnectedController {

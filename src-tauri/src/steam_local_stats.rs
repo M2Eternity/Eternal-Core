@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Achievements as the Steam client keeps them on this PC.
 //!
 //! Steam writes `appcache/stats/UserGameStats_<account>_<appid>.bin` the moment a game stores an

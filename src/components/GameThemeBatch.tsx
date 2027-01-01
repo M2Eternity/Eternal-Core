@@ -1,10 +1,11 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useLayoutEffect, useState } from "react";
 import { api, isTauri } from "../api";
 import { justInstalled, newGameQueue } from "../autoGameThemes";
 import { downloadYouTubeAudio, onThemeDownloadProgress, type YouTubeResult } from "../asterApi";
 import { searchCurtainSoundbites, downloadCurtainSoundbite } from "../curtainMediaApi";
 import { cancelBatch, enqueueBatch, hideBatch, isBatchPending, queuedDescription, showBatch, updateBatch, useBatchQueue, type Batch } from "../backgroundBatches";
-import { assignMissingGameTheme, persistGameMedia, rememberStream, resolveGameAudioSrc, verifyAudioSource, withThemeDownload, youtubeVideoId, type GameTrack } from "../gameMedia";
+import { assignMissingGameTheme, forgetStream, persistGameMedia, prepareStream, rememberStream, resolveGameAudioSrc, verifyAudioSource, withThemeDownload, youtubeVideoId, type GameTrack } from "../gameMedia";
 import { findGameThemes, knownThemeMiss, rankGameThemes, rememberThemeMiss } from "../gameThemeBatch";
 import { carriesFailure } from "../failureCodes";
 import { errorText, t } from "../i18n";
@@ -44,21 +45,30 @@ function hasAsset(id: string, delivery: Delivery) {
 
 async function applyPlayableTheme(
   delivery: "stream" | "download", candidates: YouTubeResult[], signal: AbortSignal,
-  apply: (track: GameTrack) => Promise<boolean>, download: (result: YouTubeResult) => Promise<GameTrack>,
+  apply: (track: GameTrack) => Promise<boolean>, download: (result: YouTubeResult) => Promise<GameTrack>, saves = true,
 ) {
   let lastFailure: unknown;
   for (const candidate of candidates) {
     if (signal.aborted) return;
     if (delivery === "stream") {
       let verified: GameTrack | undefined;
-      try {
-        const media = await rememberStream(candidate.id);
-        await verifyAudioSource(media.url, false, signal);
-        verified = { src: "https://www.youtube.com/watch?v=" + candidate.id, title: media.title || candidate.title, kind: "youtube", loop: true };
-      } catch (error) {
-        if (signal.aborted || themesLimited(error)) throw error;
+      // An address that does not open is asked for once more, the slower and surer way.
+      for (let again = false; !verified; again = true) {
+        let found = false;
+        try {
+          const media = await (saves ? rememberStream : prepareStream)(candidate.id);
+          found = true;
+          await verifyAudioSource(media.url, false, signal);
+          verified = { src: "https://www.youtube.com/watch?v=" + candidate.id, title: media.title || candidate.title, kind: "youtube", loop: true };
+        } catch (error) {
+          if (signal.aborted || themesLimited(error)) throw error;
+          lastFailure = error;
+          if (!found || again) break;
+          forgetStream(candidate.id);
+        }
       }
       if (verified) return signal.aborted ? undefined : apply(verified);
+      if (!saves) continue;
     }
     // Keep removal from racing with the interval between a verified download and its association.
     const outcome = await withThemeDownload(async () => {
@@ -126,14 +136,15 @@ const newGames = newGameQueue(localStorage);
  *  `only`: the games just installed, looked after in the background and without a notice. */
 export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: ActivityOrigin, fresh = false, only?: readonly string[]) {
   const id = ids[delivery];
-  lastScope[delivery] = scope;
+  if (!only) lastScope[delivery] = scope;
   enqueueBatch<Entry[]>(id, gameThemeBatchTitle[delivery], [], async ({ signal, update }) => {
     if (!isTauri) throw new Error("Theme downloads are available in the desktop app");
     const games = liveGames(scope).filter(g => !only || only.includes(g.id));
     if (only) update({ onComplete: () => {} });
-    const queue: Entry[] = games.filter(g => !hasAsset(g.id, delivery)).map(({ id, name }) => ({ id, name, status: "queued" }));
+    const queue: Entry[] = games.filter(g => !hasAsset(g.id, delivery) && !(only && useStore.getState().settings?.aster?.gameMedia?.[g.id]?.themeRemoved))
+      .map(({ id, name }) => ({ id, name, status: "queued" }));
     update({ data: queue, done: 0, total: queue.length });
-    // Gone meanwhile, or with a theme already.
+    // Gone meanwhile, with a theme already, or without one because the player took it away.
     if (only) newGames.done(only.filter(id => !queue.some(entry => entry.id === id)));
     const titles = liveGames().map(g => g.name);
     let index = 0;
@@ -175,7 +186,8 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
     // The searches of the next games start while this one is verified or downloaded: the answers
     // are kept by findGameThemes, so each game finds its own ready. Downloads stay one at a time.
     const searchAhead = (from: number) => {
-      if (delivery === "soundbite") return;
+      // In the background it takes one place at a time: the others are for who is using Aster.
+      if (only || delivery === "soundbite") return;
       let started = 0;
       for (let next = from; next < queue.length && started < 3; next++) {
         const { id: nextId, name } = queue[next];
@@ -186,7 +198,7 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
         // one at a time, so the extractor never has more than this game and the next in hand.
         if (first && delivery === "stream") void found.then((items) => {
           const best = signal.aborted ? undefined : rankGameThemes(name, titles, items)[0];
-          if (best) return rememberStream(best.id);
+          if (best) return prepareStream(best.id);
         }).catch(() => undefined);
         else void found.catch(() => undefined);
       }
@@ -195,6 +207,12 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
     try {
       for (const [position, entry] of queue.entries()) {
         if (signal.aborted) break;
+        // «Download themes for new games» was turned off meanwhile: the games left get a streamed one.
+        if (only && delivery === "download" && !useStore.getState().settings?.aster?.gameThemeAfterInstall) {
+          newGames.add(queue.slice(position).map(e => e.id));
+          break;
+        }
+        let left = false;
         const change = (patch: Partial<Entry>) => changeEntry(delivery, entry.id, patch);
         try {
           if (hasAsset(entry.id, delivery)) { change({ status: "skipped" }); continue; }
@@ -221,7 +239,7 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
               requestId => downloadYouTubeAudio(candidate.id, entry.id, requestId, signal));
             await verifyAudioSource(await resolveGameAudioSrc(path, folder, true), true, signal);
             return { src: path, folder, title, kind: "local", loop: true, downloaded: true };
-          });
+          }, !only);
           if (applied === undefined || signal.aborted) break;
           refusedInRow = 0;
           change({ status: applied ? "applied" : "skipped" });
@@ -231,11 +249,13 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
           // The service limit applies to the whole batch. Keep later items available for retry.
           refused = themesLimited(error);
           if (refused) break;
-          refusedInRow = verificationRequired(error) ? refusedInRow + 1 : 0;
+          // No connection, or the service asks for a check: this game is asked for again at the next start.
+          left = verificationRequired(error) || carriesFailure(error, "youtube.search_failed") || !navigator.onLine;
+          refusedInRow = left ? refusedInRow + 1 : 0;
           refused = refusedInRow >= VERIFICATION_STOP;
           if (refused) break;
         } finally {
-          if (only && !refused && !signal.aborted) newGames.done([entry.id]);
+          if (only && !refused && !left && !signal.aborted) newGames.done([entry.id]);
           update({ done: ++index });
         }
       }
@@ -252,26 +272,27 @@ export function startGameThemeBatch(delivery: Delivery, scope: Scope, origin?: A
   }, origin, only && { background: true });
 }
 
-/** Settings › Game themes › «Download themes for new games». One pass at a time: a game installed or
- *  imported while themes are being downloaded waits for its own. */
+/** Every new game gets its theme: saved on the PC with «Download themes for new games», streamed without it. One pass at
+ *  a time: a game installed or imported while themes are being looked for waits for its own. */
 export function watchInstalledGameThemes() {
+  const passes = [ids.stream, ids.download];
   const start = () => {
     const state = useStore.getState();
-    if (!state.games.length || !state.settings?.aster?.gameThemeAfterInstall || isBatchPending(useBatchQueue.getState().jobs.gameThemesDownload?.phase)) return;
+    const { jobs } = useBatchQueue.getState();
+    if (!state.games.length || !state.settings || passes.some((id) => isBatchPending(jobs[id]?.phase))) return;
     const games = newGames.next();
-    if (games.length) startGameThemeBatch("download", "installed", undefined, false, games);
+    if (games.length) startGameThemeBatch(state.settings.aster?.gameThemeAfterInstall ? "download" : "stream", "installed", undefined, false, games);
   };
   const offGames = useStore.subscribe((state, previous) => {
     if (state.games === previous.games && !!state.settings === !!previous.settings) return;
     if (!state.settings) return;
-    // Turned off: nothing waits for the day it is turned on again.
-    if (!state.settings.aster?.gameThemeAfterInstall) return newGames.clear();
-    newGames.add(justInstalled(previous.games, state.games, Date.now() / 1000));
+    // The library comes with the settings the first time: those games were there already.
+    if (previous.settings) newGames.add(justInstalled(previous.games, state.games, Date.now() / 1000));
     start();
   });
   // The queue frees the finished job right after saying so.
   const offQueue = useBatchQueue.subscribe((state, previous) => {
-    if (state.jobs.gameThemesDownload?.phase !== previous.jobs.gameThemesDownload?.phase) window.setTimeout(start, 0);
+    if (passes.some((id) => state.jobs[id]?.phase !== previous.jobs[id]?.phase)) window.setTimeout(start, 0);
   });
   return () => { offGames(); offQueue(); };
 }
@@ -288,7 +309,15 @@ export function GameThemeBatch({ onClose, delivery, ask, origin }: {
   if (asking) {
     const choose = (scope: Scope) => {
       setAsking(false);
-      startGameThemeBatch(delivery, scope, origin);
+      const go = () => startGameThemeBatch(delivery, scope, origin);
+      if (!isBatchPending(useBatchQueue.getState().jobs[id]?.phase)) return go();
+      // Aster was looking after the new games by itself: what the player asks for takes its place, those games included.
+      const off = useBatchQueue.subscribe((state) => {
+        if (isBatchPending(state.jobs[id]?.phase)) return;
+        off();
+        window.setTimeout(go, 0);
+      });
+      cancelBatch(id);
     };
     const installed = missing("installed"), all = missing("all");
     const subject = delivery === "soundbite" ? "soundbites" : "themes";

@@ -534,6 +534,36 @@
     return rtc === "connected" || state?.getState?.() === "RTC_CONNECTED";
   }
 
+  // Whether somebody else is heard in the call now. The person's own voice, the people they muted and a call they
+  // are deaf to don't count.
+  let toldTalking = false;
+  function friendTalking() {
+    const self = ownUser()?.id;
+    if (!snowflake(self)) return false;
+    for (const flux of observers.keys()) {
+      const channel = connectedChannel(flux);
+      const speaking = snowflake(channel) && voiceStore("SpeakingStore", flux);
+      if (typeof speaking?.isSpeaking !== "function") continue;
+      const media = voiceStore("MediaEngineStore", flux);
+      if (media?.isSelfDeaf?.()) continue;
+      const states = voiceStore("VoiceStateStore", flux)?.getVoiceStatesForChannel?.(channel);
+      const people = typeof states?.values === "function" ? [...states.values()] : Object.values(states ?? {});
+      if (people.some(state => {
+        const id = state?.userId ?? state?.user_id;
+        return snowflake(id) && id !== self && !!speaking.isSpeaking(id) && !media?.isLocalMute?.(id);
+      })) return true;
+    }
+    return false;
+  }
+  function tellTalking() {
+    let talking = false;
+    try { talking = friendTalking(); } catch { /* Nobody is heard. */ }
+    if (talking === toldTalking) return;
+    toldTalking = talking;
+    try { window.chrome?.webview?.postMessage(talking ? "aster-discord-talk" : "aster-discord-quiet"); }
+    catch { /* The host also reads it with the status. */ }
+  }
+
   // Observe only the selected RTC store. A ringing DM, an invite or a second
   // peer for screen sharing cannot start the call clock.
   const clocks = new WeakMap();
@@ -680,6 +710,7 @@
     };
     const listeners = new Map([["CALL_CREATE", ring], ["CALL_UPDATE", ring], ["CALL_DELETE", ended],
       ["VOICE_CHANNEL_SELECT", voiceSelection],
+      ["SPEAKING", () => queueMicrotask(tellTalking)],
       ["MESSAGE_CREATE", message], ["RPC_NOTIFICATION_CREATE", notification], ["LOGOUT", logout], ["CONNECTION_CLOSED", logout]]);
     const subscriptions = [...listeners].map(([type, listener]) => [type, event => {
       if (observers.get(flux) !== clear) return;
@@ -1138,11 +1169,13 @@
     status(acknowledged) {
       if (pending && Date.now()-pending.since > 8500) pending = undefined;
       const call = incoming();
+      const busy = !!pending || active() || rtc === "connecting" || rtc === "connected";
+      try { toldTalking = busy && friendTalking(); } catch { toldTalking = false; }
       const last = typeof acknowledged === "string" ? notices.findIndex(notice => notice.id === acknowledged) : -1;
       if (last >= 0) notices.splice(0, last + 1);
       return { ring: call?.handle || null, conversation: call?.conversation, caller: call?.name, avatar: call?.avatar, mic, rtc, messageRevision, answerStage,
         reception: { ...reception, subscribed: observers.size > 0, accountReady: snowflake(ownUser()?.id), transportStage },
-        messages: notices.slice(0, 6), busy: !!pending || active() || rtc === "connecting" || rtc === "connected" };
+        messages: notices.slice(0, 6), talking: toldTalking, busy };
     },
     step
   }});

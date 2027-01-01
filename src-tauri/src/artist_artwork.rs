@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use super::{json, ArtistLookup};
 use reqwest::Url;
 use serde_json::Value;

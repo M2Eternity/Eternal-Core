@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The settings a single game keeps for itself, over the emulator's own.
 //! Andrea, 14 Dec: «Per ogni gioco emulato… una nuova tab… Emulazione… Ogni impostazione in questa pagina si
 //! applica solo a questo gioco»; 21 Dec: the same «per tutti gli emulatori disponibili».

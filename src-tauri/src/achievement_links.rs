@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -291,6 +292,20 @@ pub async fn custom_achievements(state: &AppState, mut game: Game) -> Result<Vec
         return tauri::async_runtime::spawn_blocking(move || provider.list(&game, &folder))
             .await.map_err(|_| "Could not load local achievements")?;
     }
+    if crate::local_achievements::may_have(&game) {
+        let (emulated, linked, language) = {
+            let user = state.user.lock().unwrap();
+            (user.custom.iter().any(|entry| entry.id == game.source_id && entry.rom_path.is_some()),
+                user.retro_games.contains_key(&game.id), crate::steam_local_stats::steam_language(&user.settings.language))
+        };
+        if !emulated {
+            let own = game.clone();
+            let list = tauri::async_runtime::spawn_blocking(move || crate::local_achievements::get(&own, language))
+                .await.map_err(|_| "Could not load local achievements")?.map_err(|_| "Could not load local achievements")?;
+            if let Some(list) = list { return Ok(list); }
+            if !linked { return Ok(Vec::new()); }
+        }
+    }
     let (account, key, id) = retro_context(state, &game).await?;
     let data = query("API_GetGameInfoAndUserProgress.php", &account, &key, Some(id)).await?;
     crate::eternal::retro::remember(&game.id, &data); // Core: hardcore unlocks and shares of players (eternal/retro.rs)
@@ -314,6 +329,7 @@ pub(crate) fn notification_provider(game: &Game) -> Option<&'static str> {
         Some(Provider::Xenia) => Some("xenia"),
         None if game.source == "custom" && !game.is_app() && game.emulation_platform.as_deref()
             .and_then(crate::retro_identify::console).is_some() => Some("retroachievements"),
+        None if crate::local_achievements::may_have(game) => Some("local"),
         None => None,
     }
 }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // A button held to do something: the ring that closes around it, and the spring that opens it again when it is let go.
 export const HOLD_RETURN_MS = 320;
 

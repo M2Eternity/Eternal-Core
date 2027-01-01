@@ -1,7 +1,9 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./api";
 import { t } from "./i18n";
 import type { Game, InstallProgress, Source } from "./types";
+import { SOURCE_NAME } from "./util";
 
 /** Stores whose own client installs a game (as Playnite does: GOG Galaxy's installGame command,
  *  uplay://install, the EA app, Battle.net); Aster follows it. Epic Games and Amazon Games are not
@@ -10,8 +12,12 @@ import type { Game, InstallProgress, Source } from "./types";
 export const externalInstall = (source: Source) => source === "gog" || source === "itch" || source === "battlenet"
   || source === "ea" || source === "ubisoft";
 
-const launcherName = (source: Source) => source === "ea" ? "EA app" : source === "ubisoft" ? "Ubisoft Connect" : undefined;
-export const launcherTracksInstall = (game: Game) => !game.managedInstall && launcherName(game.source) !== undefined;
+/** Games of these launchers start, update and are removed through the launcher itself; its files say what was unlocked. */
+export const throughLauncher = (source: Source) => source === "recomp" || source === "hydra" || source === "kryoto" || source === "ascendara";
+
+const launcherName = (source: Source) => source === "ea" ? "EA app" : source === "ubisoft" ? "Ubisoft Connect"
+  : throughLauncher(source) ? SOURCE_NAME[source] : undefined;
+export const launcherTracksInstall = (game: Game) => !game.managedInstall && (game.source === "ea" || game.source === "ubisoft");
 
 export function canStopLauncherWait(game: Game, install: InstallProgress) {
   return launcherTracksInstall(game) && (install.state === "client" || install.state === "installing");
@@ -64,6 +70,8 @@ export function launcherInstallStatus(game: Game, install: InstallProgress) {
 }
 export const resumeExternalInstall = (id: string) => isTauri
   ? invoke<void>("resume_external_install", { id }) : Promise.resolve();
+/** RecompLauncher opens on its own question about updating this game. */
+export const updateRecomp = (id: string) => invoke<void>("recomp_update", { id });
 export const openInstallClient = (id: string) => invoke<void>("open_install_client", { id });
 /** Opens Battle.net on the game and follows its update with the Agent's own numbers. */
 export const startBattlenetUpdate = (id: string) => isTauri

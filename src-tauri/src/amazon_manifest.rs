@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Amazon Games build manifests ("manifest.proto"), read natively.
 //!
 //! The file is a 4-byte big-endian header length, a protobuf `ManifestHeader`

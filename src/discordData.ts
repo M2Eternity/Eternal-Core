@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useReducer, useRef } from "react";
 import { discordInvoke, voiceListeners } from "./discord";
 import type { DiscordEntry, DiscordMessage, DiscordProfile } from "./discord";

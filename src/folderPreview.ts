@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export const folderPreview = import.meta.env.DEV
   && typeof window !== "undefined"
   && ["127.0.0.1", "localhost"].includes(window.location.hostname)

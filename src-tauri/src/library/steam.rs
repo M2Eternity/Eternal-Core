@@ -56,7 +56,23 @@ fn manifest_game(root: &Path, apps: &Path, id: u32, path: &Path, text: &str, usa
 #[cfg(windows)]
 pub(crate) fn watched_folders() -> Vec<PathBuf> {
     let Some(root) = steam_root() else { return Vec::new() };
-    library_paths(&root, None).into_iter().map(|(path, _)| path.join("steamapps")).collect()
+    let mut folders: Vec<PathBuf> = library_paths(&root, None).into_iter().map(|(path, _)| path.join("steamapps")).collect();
+    // Where Steam writes that a game was hidden. A PC has few accounts; the watcher has few places.
+    folders.extend(fs::read_dir(root.join("userdata")).into_iter().flatten().flatten()
+        .map(|user| user.path().join("config").join("cloudstorage")).filter(|dir| dir.is_dir()).take(8));
+    folders
+}
+
+/// The player, and the folder of their Steam collections (steam_hidden.rs), chosen as the play time's is. No folder
+/// for a linked player who never used Steam here.
+pub(super) fn cloud_storage(linked: Option<u64>) -> Option<(u32, Option<PathBuf>)> {
+    match local_config_path(&steam_root()?, linked, crate::steam_local_stats::active_user()).ok()? {
+        Some(config) => {
+            let config = config.parent()?;
+            Some((config.parent()?.file_name()?.to_str()?.parse().ok()?, Some(config.join("cloudstorage"))))
+        }
+        None => Some((u32::try_from(linked?.checked_sub(STEAMID64_BASE)?).ok()?, None)),
+    }
 }
 
 pub(crate) fn steam_client() -> Option<PathBuf> {

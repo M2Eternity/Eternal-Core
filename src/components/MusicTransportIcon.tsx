@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 const transportMarks = {
   previous: "M5 5h2v14H5zM19 4v16L8 12z",
   play: "m8 4 13 8-13 8z",

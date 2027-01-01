@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::artwork_providers::{ign_square_cover, image_size};
 use crate::model::{now, Game};
 use crate::store::AppState;
@@ -259,6 +260,12 @@ fn with_association(game: &Game, identity: String) -> String {
 }
 
 impl SavedCovers {
+    /// The game has another title now: its two covers are looked for again.
+    pub(crate) fn look_again(&mut self) {
+        self.square = Attempt::default();
+        self.portrait = Attempt::default();
+    }
+
     pub(crate) fn apply(&self, game: &mut Game, dir: &Path, manual_square: bool, manual_portrait: bool,
         manual_logo: bool, manual_hero: bool) {
         if let Some(path) = self.curtain.path(&curtain_identity(game), dir)
@@ -524,9 +531,11 @@ pub(crate) fn schedule(app: AppHandle) {
             let mut work = games.into_iter().filter(|game| !game.is_app() && !game.hidden).filter_map(|game| {
                 let saved = existing.remove(&game.id).unwrap_or_default();
                 let square = game.art.square_cover.is_empty() && saved.square.due(&square_identity(&game), &prepare_dir, time, files.as_ref());
-                let portrait = game.art.cover.first().is_some_and(|first| first.starts_with("https://"))
-                    && saved.portrait.due(&portrait_identity(&game), &prepare_dir, time, files.as_ref())
-                    && game.art.cover.iter().any(|candidate| trusted_portrait(candidate).is_some());
+                // A local game has its own places to look in, even when nothing gave it a cover yet.
+                let portrait = (game.art.cover.first().is_some_and(|first| first.starts_with("https://"))
+                        && game.art.cover.iter().any(|candidate| trusted_portrait(candidate).is_some())
+                        || local_game(&game) && game.art.cover.is_empty())
+                    && saved.portrait.due(&portrait_identity(&game), &prepare_dir, time, files.as_ref());
                 let automatic = !game.custom_cover && crate::saved_artwork(&user, &crate::artwork_keys(&cache, &game.id, Some(&game)), "cover").is_none();
                 let check_grid = automatic && connected && store_game(&game)
                     && (portrait || saved.grid_check_after <= time || saved.portrait.identity != portrait_identity(&game)
@@ -569,7 +578,10 @@ pub(crate) fn schedule(app: AppHandle) {
                     let identity = portrait_identity(&game);
                     let cached = saved.portrait.path(&identity, dir);
                     let mut cached_missing = false;
-                    let mut result = if portrait {
+                    let mut result = if portrait && local_game(&game) {
+                        let key = if grid_paused.load(Ordering::Relaxed) { "" } else { key };
+                        fetched_local(http, state, key, &game, Variant::Vertical).await.map_err(|_| ())
+                    } else if portrait {
                         fetch_image(http, &game.art.cover, trusted_portrait, format, false).await
                     } else {
                         let mut local = match cached {
@@ -924,7 +936,50 @@ fn hero_extension(bytes: &[u8]) -> Option<&'static str> {
 }
 
 fn is_emulated(game: &Game) -> bool {
-    game.emulated_title_path.is_some() || game.id.starts_with("custom:emu-")
+    game.source == "custom" && (game.emulated_title_path.is_some() || game.id.starts_with("custom:emu-"))
+}
+
+/// A game of the PC itself, whose covers no store hands over.
+fn local_game(game: &Game) -> bool {
+    game.source == "custom" && !game.is_app() && !is_emulated(game)
+}
+
+/// The covers of a local game, in Andrea's order (30 Dec): «verticale» PlayStation, Xbox, then SteamGridDB;
+/// «quadrata» IGN, Xbox, PlayStation, then SteamGridDB. Each one is taken only when it has that shape.
+async fn fetched_local(http: &Client, state: &AppState, key: &str, game: &Game, variant: Variant) -> Result<Option<Image>, String> {
+    let title = game.catalog_title();
+    let square = variant == Variant::Square;
+    let format: fn(&[u8]) -> Option<&'static str> = if square { square_extension } else { portrait_extension };
+    let order: &[&str] = if square { &["ign", "xbox", "playstation"] } else { &["playstation", "xbox"] };
+    let mut failed = None;
+    for &provider in order {
+        let found = if provider == "ign" { ign_square_cover(http, title).await } else {
+            match crate::artwork_providers::batch_urls(http, state, provider, variant.name(), title).await {
+                Ok(urls) => fetch_image(http, &urls, trusted_portrait, format, true).await.map_err(|_| "Could not reach the artwork source".to_owned()),
+                Err(error) => Err(error),
+            }
+        };
+        match found {
+            Ok(Some(image)) => return Ok(Some(image)),
+            Ok(None) => {}
+            Err(error) => failed = Some(error),
+        }
+    }
+    // SteamGridDB's own choice came with the game's other pictures, ahead of Steam's.
+    if !square {
+        if let Ok(Some(image)) = fetch_image(http, &game.art.cover, trusted_portrait, format, false).await { return Ok(Some(image)); }
+    }
+    if !key.is_empty() {
+        let kind = if square { "square_cover" } else { "cover" };
+        let options = crate::art::exact_missing_art_choices(key, kind, None, matched_steam_id(game), title).await?;
+        let urls = options.into_iter().map(|option| option.url).collect::<Vec<_>>();
+        match fetch_image(http, &urls, sgdb_image, format, true).await {
+            Ok(Some(image)) => return Ok(Some(image)),
+            Ok(None) => {}
+            Err(()) => failed = Some("Could not reach SteamGridDB".into()),
+        }
+    }
+    failed.map_or(Ok(None), Err)
 }
 
 async fn fetched_square(http: &Client, state: &AppState, key: &str, game: &Game) -> Result<Option<Image>, String> {
@@ -949,6 +1004,7 @@ async fn fetched_square(http: &Client, state: &AppState, key: &str, game: &Game)
         if matches!(&iidb, Ok(Some(_))) { return iidb; }
         return steam.and(ign).and(iidb);
     }
+    if local_game(game) { return fetched_local(http, state, key, game, Variant::Square).await; }
     // Native catalogs already supply square box art for some editions, notably
     // delisted Xbox demos. Reuse the actual cover when its bytes verify as square.
     let store_image = fetch_image(http, &game.art.cover, native_cover_url, square_extension, false).await;
@@ -1169,6 +1225,9 @@ async fn import_image(http: &Client, state: &AppState, key: &str, game: &Game, v
     if variant == Variant::Curtain && is_emulated(game) {
         return find_curtain_image(http, state, key, game, || MANUAL_REQUESTED.load(Ordering::Acquire), unavailable, launchbox)
             .await.map_err(|_| ());
+    }
+    if matches!(variant, Variant::Vertical | Variant::Square) && local_game(game) {
+        if let Ok(Some(image)) = fetched_local(http, state, key, game, variant).await { return Ok(Some(image)); }
     }
     let format: fn(&[u8]) -> Option<&'static str> = match variant {
         Variant::Vertical if game.source == "steam" => steam_portrait_extension,

@@ -1,15 +1,15 @@
 {
   "yt-dlp": {
-    "version": "2026.12.06",
-    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe",
-    "size": 23634477,
-    "sha256": "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5"
+    "version": "2026.12.12",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "size": 23676803,
+    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
   },
   "yt-dlp-bundled": {
-    "version": "2026.11.23",
-    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
-    "size": 23627865,
-    "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c"
+    "version": "2026.12.12",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "size": 23676803,
+    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
   },
   "libmpv-wrapper": {
     "version": "0.1.1",
@@ -50,10 +50,10 @@
     "sha256": "3d5fae186cb31b5a6331155e532ef63e493afd85d7af8576fb52c95d0ce0362c"
   },
   "xenia-game-patches": {
-    "version": "6233afac92fa05f988ffe9ac4c79ba4a783979c0",
-    "url": "https://codeload.github.com/xenia-canary/game-patches/zip/6233afac92fa05f988ffe9ac4c79ba4a783979c0",
-    "size": 637036,
-    "sha256": "11f89808918fba81c140838858f561c922c0c0753891f71908267f0d81bcea2e"
+    "version": "d8d5817a7ab6972664eb99cefea566d2357799a8",
+    "url": "https://codeload.github.com/xenia-canary/game-patches/zip/d8d5817a7ab6972664eb99cefea566d2357799a8",
+    "size": 644881,
+    "sha256": "045eb9c3f10cbe8a6d64056f9a08d36f9d9b527935a2ab87f6ac865ceb08d58f"
   },
   "webview2": {
     "version": "158.0.4370.45",

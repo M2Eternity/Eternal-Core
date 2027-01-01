@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Item 52: Aster's own animations run whatever Windows says. Windows 10 IoT and LTSC images ship with
 //! "Show animations in Windows" (client-area animations) off, and WebView2 reports that to every page as
 //! prefers-reduced-motion: reduce, so every transition in Aster's CSS and scripts went still. Andrea,

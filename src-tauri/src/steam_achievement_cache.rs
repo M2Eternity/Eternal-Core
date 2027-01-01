@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The last achievement reads of Steam games, kept on disk so a game's page can show them at once
 //! while Steam is asked again in the background.
 //!

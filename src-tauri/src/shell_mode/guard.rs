@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The sign-in launcher's decisions when Aster is the Windows shell, as one state machine with no
 //! system call: what it sees goes in (`Seen`), what to do comes out (`Do`). Prototype for
 //! `shell_mode.rs::launcher`, which today waits for Aster's exit and nothing else.

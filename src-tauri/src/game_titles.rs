@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A game's official title from the code on its disc. PCSX2, DuckStation and Dolphin each ship a
 //! table of every game they know, keyed by that code; Aster reads the ones of the emulators that
 //! are installed, where they are. A file named `SLUS-20312.iso` or `disc 1.bin` is then the game

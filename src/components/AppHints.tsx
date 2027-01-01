@@ -1,8 +1,9 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { languageReady, loadLanguage, setLanguage, t } from "../i18n";
-import { usePadFamily } from "../input";
+import { usePadProfile } from "../input";
 import { syncNativePadIdentity } from "../nativePadIdentity";
 import { Glyph, type Button } from "./Glyph";
 import "./app-hints.css";
@@ -29,7 +30,7 @@ function Stick({ name }: { name: string }) {
  */
 export function AppHints() {
   useEffect(() => syncNativePadIdentity("app-hints"), []);
-  const family = usePadFamily();
+  const { family, model } = usePadProfile();
   const [state, setState] = useState<State | null>(null);
   useEffect(() => {
     let live = true;
@@ -56,9 +57,10 @@ export function AppHints() {
     return () => { live = false; void event.then((off) => off(), () => {}); };
   }, []);
   if (!state) return null;
-  const playstation = family === "playstation";
+  // The 2026 Steam Controller calls its sticks L and R, as in the rest of Aster.
+  const plainSticks = family === "playstation" || model === "steam-controller-2";
   const pad = (button: Button) => <Glyph b={button} device="pad" />;
-  const stick = (left: boolean, press: boolean) => <Stick name={(left ? "L" : "R") + (press ? "3" : playstation ? "" : "S")} />;
+  const stick = (left: boolean, press: boolean) => <Stick name={(left ? "L" : "R") + (press ? "3" : plainSticks ? "" : "S")} />;
   const short: [string, ReactNode, string][] = state.pending ? [
     ["pending", null, t("Waiting for Windows authorization…")],
   ] : state.offer ? [

@@ -28,7 +28,7 @@ fn switch(sources: &Sources, store: &str) -> Option<bool> {
 }
 
 /// This store is off, so nothing of it may show, by these settings.
-pub fn hidden(sources: &Sources, store: &str) -> bool { switch(sources, store) == Some(false) }
+pub fn hidden(sources: &Sources, store: &str) -> bool { switch(sources, store) == Some(false) || !crate::eternal::aster_guards::reads_launcher(store) } // Core 4.1.0: never Hydra, Kryoto, Ascendara
 
 /// The same for places that can't lock the settings, one bit for each of `WHOLE` that is on. None until they are read.
 static SHOWN: AtomicU8 = AtomicU8::new(0);
@@ -39,7 +39,7 @@ fn bits(sources: &Sources) -> u8 {
 
 fn shown_in(bits: u8, id: &str) -> bool {
     let store = id.split(':').next().unwrap_or_default();
-    WHOLE.iter().position(|whole| *whole == store).is_none_or(|at| bits & 1 << at != 0)
+    WHOLE.iter().position(|whole| *whole == store).is_none_or(|at| bits & 1 << at != 0) && crate::eternal::aster_guards::reads_launcher(store)
 }
 
 /// Whether this store, or the store of this game id, may show and do anything. Takes no lock.
@@ -128,6 +128,8 @@ mod tests {
         let mut sources = Sources { steam: false, epic: false, gog: false, xbox: false, amazon: false, battlenet: false, itch: false, ..Sources::default() };
         for store in ["steam", "epic", "gog", "xbox", "amazon", "battlenet", "itch", "custom", ""] { assert!(!hidden(&sources, store), "{store}"); }
         assert!(hidden(&sources, "ubisoft") && hidden(&sources, "ea"));
+        for store in ["hydra", "kryoto", "ascendara"] { assert!(hidden(&sources, store) && !shown_in(u8::MAX, &format!("{store}:1")), "{store}"); }
+        assert!(!hidden(&sources, "recomp") && shown_in(0, "recomp:1"));
         sources.ubisoft = true;
         assert!(!hidden(&sources, "ubisoft") && hidden(&sources, "ea"));
     }

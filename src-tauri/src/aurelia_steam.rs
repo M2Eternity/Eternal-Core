@@ -894,7 +894,7 @@ async fn asks_steam_first(client: &SteamClient, appid: u32) -> bool {
 }
 
 /// The open Steam: the pid it registered and that process's start time.
-fn steam_instance() -> Option<(u32, u64)> {
+pub(crate) fn steam_instance() -> Option<(u32, u64)> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let pid: u32 = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam\ActiveProcess").ok()?

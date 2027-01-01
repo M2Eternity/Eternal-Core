@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { refreshDirect, ubisoftWarning } from "../eternal/devices/directStores"; // Core 3.3.0
 import { useEffect, useRef, useState } from "react";
 import { useEaConnection } from "../useEaConnection";

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useState, type ReactNode } from "react";
 import type { DiscordRefs } from "../discord";
 import { locale, t } from "../i18n";

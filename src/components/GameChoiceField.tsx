@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Layer, useInput } from "../input";
 import { useHints } from "./Hints";
@@ -30,7 +31,11 @@ export function GameChoiceField({ id, label, icon, value, options, selected, ope
     return "silent";
   }, Layer.modal, open);
   useHints([["a", "Select"], ["b", "Back"]], Layer.modal, open);
-  return <div className="game-launch-options-control" data-game-menu-action={id}>
+  return <div className={`game-launch-options-control${selected ? " is-focused" : ""}`} data-game-menu-action={id}
+    onClick={({ target, currentTarget }) => {
+      // The whole row opens it, like the rows beside it; the list and its own button take their clicks themselves.
+      if (!open && target instanceof Element && currentTarget.contains(target) && !target.closest(".setup-input-field")) show();
+    }}>
     <PreferenceDropdown id={id} label={label} leading={icon}
       selected={value} options={options} open={open} focused={selected} optionFocus={focus}
       onOpen={() => open ? onClose() : show()} onFocus={onSelect} onFocusOption={setFocus} onSelect={choose} onDismiss={onClose} />

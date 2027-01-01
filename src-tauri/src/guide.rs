@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use tauri::AppHandle;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering as AtomicOrdering};
 
@@ -11,7 +12,6 @@ mod guide_gesture;
 mod guide_pad_state;
 #[cfg(windows)]
 #[path = "steam_controller.rs"]
-#[allow(dead_code)] // Not started since 21 Dec: the Steam Controller is not supported (see the SDL hints below).
 mod steam_controller;
 #[cfg(any(windows, test))]
 #[path = "guide_call.rs"]
@@ -29,7 +29,8 @@ pub(crate) fn guide_set_input_available(webview: tauri::Webview, available: bool
     #[cfg(windows)]
     if webview.label() == "main" {
         HOME_SHORTCUT.store(home_shortcut.unwrap_or(0), AtomicOrdering::Release);
-        INPUT_AVAILABLE.store(available, AtomicOrdering::Release);
+        // The assistant's ESC over another program goes by this too.
+        if INPUT_AVAILABLE.swap(available, AtomicOrdering::AcqRel) != available { shortcuts_follow_front(); }
     }
     #[cfg(not(windows))]
     let _ = (webview, available, home_shortcut);
@@ -67,9 +68,42 @@ fn input_available() -> bool {
 static SDL_PAD_CONNECTED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 static STEAM_CONTROLLER: AtomicBool = AtomicBool::new(false);
+/// The real pad pressed last is a Steam Controller, or it is the only real pad there.
+#[cfg(windows)]
+static STEAM_CONTROLLER_IN_HAND: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+pub(crate) fn steam_controller_in_hand() -> bool { STEAM_CONTROLLER_IN_HAND.load(AtomicOrdering::Acquire) }
 #[cfg(windows)]
 pub(crate) fn steam_controller_connected() -> bool {
     STEAM_CONTROLLER.load(AtomicOrdering::Acquire)
+}
+/// Steam, or SteamlessController, runs and manages the Steam Controller (steam_controller.rs).
+#[cfg(windows)]
+static STEAM_MANAGES_PAD: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+pub(crate) fn steam_manages_pad() -> bool {
+    STEAM_MANAGES_PAD.load(AtomicOrdering::Acquire)
+}
+/// SteamlessController runs: it already makes an Xbox pad from the Steam Controller.
+#[cfg(windows)]
+static STEAMLESS_MANAGES_PAD: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+pub(crate) fn steamless_manages_pad() -> bool {
+    STEAMLESS_MANAGES_PAD.load(AtomicOrdering::Acquire)
+}
+/// The buttons (SDL bits) Aster waits for over another program: the answer to a call, the B that sends the assistant away.
+#[cfg(windows)]
+static PAD_KEPT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The Steam Controller is in use while it is Steam's: a game not of Steam's gets its Xbox pad by this.
+#[cfg(windows)]
+static STEAM_CONTROLLER_PRESSED: AtomicBool = AtomicBool::new(false);
+/// A game or another program is in front and has the pad: no panel, curtain or window of Aster's over it, and
+/// no Xbox pad of Aster's in the game. With Steam open, only a game of Steam's (steam_keys.rs).
+#[cfg(windows)]
+static PAD_ELSEWHERE: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+fn pad_elsewhere() -> bool {
+    PAD_ELSEWHERE.load(AtomicOrdering::Acquire)
 }
 #[cfg(windows)]
 static PHYSICAL_DUALSENSE: AtomicBool = AtomicBool::new(false);
@@ -81,7 +115,27 @@ static XBOX_BRIDGE_PAD: AtomicBool = AtomicBool::new(false);
 /// Andrea, 14 Dec: the DualSense light bar follows Aster's accent colour, in Aster only. `0x01RRGGBB`; 0 = none yet.
 static PAD_LIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Andrea, 14 Dec: a short touch of haptics on the side the interface moved to. One pending cue; 0 = none.
+/// Andrea, 30 Dec: «se io muovo qualcosa sul DualSense, lo Steam Controller non deve vibrare e viceversa»: only the
+/// pad pressed last feels it.
 static PAD_HAPTIC: AtomicU8 = AtomicU8::new(0);
+/// The voice assistant comes or goes, felt on the pad in use, over a game too. Its cue (pad_haptics.rs); 0 = none.
+static PAD_PULSE: AtomicU8 = AtomicU8::new(0);
+const PULSE_FELT: u8 = 0x80;
+
+/// `cue`: the sound that plays with it, felt as it is on a DualSense unless its haptics are off (`felt`).
+#[tauri::command]
+pub fn assistant_pulse(cue: String, theme: String, felt: bool) {
+    let kind = match cue.as_str() { "arrive" => 0, "wake" => 1, "bye" => 2, _ => return };
+    let theme = match theme.as_str() { "glass" => 1, "drop" => 2, _ => 0 };
+    PAD_PULSE.store(crate::pad_haptics::CALL + theme * 3 + kind | if felt { PULSE_FELT } else { 0 }, std::sync::atomic::Ordering::Release);
+}
+
+/// A button held until its ring closes: the DualSense vibrates more and more. `from`: how far the ring is already, from 0
+/// to 1; `length`: the milliseconds of the whole ring, 0 when the button is let go.
+#[tauri::command]
+pub fn pad_hold(from: f32, length: u16) {
+    PAD_HAPTIC.store(crate::pad_haptics::held(from, length), std::sync::atomic::Ordering::Release);
+}
 /// The light a DualSense goes back to while a game is in front: the pad's usual dim blue.
 const GAME_LIGHT: u32 = 0x0100_0040;
 
@@ -196,15 +250,140 @@ pub(crate) struct ConnectedPad {
     pub(crate) sdl_player: Option<u32>,
     /// The XInput slot (0-3) of an Xbox-family pad, which emulators that read XInput address it by.
     pub(crate) xinput_slot: Option<u32>,
+    /// A real DualShock or DualSense: a game made for them reads it itself.
+    pub(crate) playstation: bool,
+    /// Aster reads it by itself. An emulator finds it only if its SDL knows it (emulator_motion::reads_steam_controller).
+    pub(crate) steam_controller: bool,
 }
 
 /// SDL inventory of physical pads in connection order.
 #[cfg(windows)]
 static CONNECTED_PADS: std::sync::Mutex<Vec<ConnectedPad>> = std::sync::Mutex::new(Vec::new());
+/// What an emulator being set up finds of the Steam Controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum EmulatorPads {
+    /// Every pad, in connection order.
+    All,
+    /// The Steam Controller itself, in the hand: the first player.
+    SteamFirst,
+    /// The Xbox pad that stands for it: the first player.
+    Xbox,
+    /// Not the Steam Controller: this emulator does not know it, and another pad plays.
+    Others,
+}
+
+#[cfg(windows)]
+static EMULATOR_PADS: AtomicU8 = AtomicU8::new(0);
+
+#[cfg(windows)]
+pub(crate) fn emulator_pads(pads: EmulatorPads) { EMULATOR_PADS.store(pads as u8, AtomicOrdering::Release); }
+
+#[cfg(windows)]
+fn emulator_pads_now() -> EmulatorPads {
+    [EmulatorPads::SteamFirst, EmulatorPads::Xbox, EmulatorPads::Others].into_iter()
+        .find(|pads| *pads as u8 == EMULATOR_PADS.load(AtomicOrdering::Acquire)).unwrap_or(EmulatorPads::All)
+}
+
+/// The name SDL's own driver gives the pad, in an emulator too.
+#[cfg(windows)]
+const STEAM_CONTROLLER_NAME: &str = "Steam Controller";
+/// How an emulator's SDL names the Steam Controllers there, by product (steam_controller.rs).
+#[cfg(windows)]
+static NATIVE_PADS: std::sync::Mutex<Vec<(u16, [u8; 16])>> = std::sync::Mutex::new(Vec::new());
+
+/// SDL's GUID for the pad read through HIDAPI. The name's checksum stays out: only Eden goes by the GUID, and it clears it.
+fn native_guid(product: u16, release: u16, bluetooth: bool) -> [u8; 16] {
+    let ([p0, p1], [r0, r1]) = (product.to_le_bytes(), release.to_le_bytes());
+    [if bluetooth { 5 } else { 3 }, 0, 0, 0, 0xde, 0x28, 0, 0, p0, p1, 0, 0, r0, r1, b'h', 0]
+}
+
+/// `bus`: SDL_hid_bus_type, where 2 is Bluetooth.
+#[cfg(windows)]
+fn note_native_pad(product: u16, release: u16, bus: i32) {
+    let mut pads = NATIVE_PADS.lock().unwrap_or_else(|e| e.into_inner());
+    pads.retain(|(known, _)| *known != product);
+    pads.push((product, native_guid(product, release, bus == 2)));
+}
+
+/// An emulator is being set up for that Xbox pad, and can read the motion of the Steam Controller behind it (steam_motion.rs).
+pub(crate) fn steam_controller_motion() -> bool {
+    #[cfg(windows)]
+    { emulator_pads_now() == EmulatorPads::Xbox && crate::steam_motion::ready() }
+    #[cfg(not(windows))]
+    { false }
+}
+
+/// A pad is about to appear: the loop looks for it at every tenth of a second instead of once a second.
+#[cfg(windows)]
+static PAD_EXPECTED: AtomicBool = AtomicBool::new(false);
+
+/// Wait for it, two seconds at most: whether it was seen.
+#[cfg(windows)]
+pub(crate) fn expect_pad(seen: impl Fn() -> bool) -> bool {
+    let at = std::time::Instant::now();
+    PAD_EXPECTED.store(true, AtomicOrdering::Release);
+    while !seen() && at.elapsed() < std::time::Duration::from_secs(2) { std::thread::sleep(std::time::Duration::from_millis(10)); }
+    PAD_EXPECTED.store(false, AtomicOrdering::Release);
+    seen()
+}
+
+/// The players an emulator is set up for. The Xbox pad that stands for the Steam Controller is the last to arrive.
+fn arranged(mut pads: Vec<ConnectedPad>, wanted: EmulatorPads) -> Vec<ConnectedPad> {
+    match wanted {
+        EmulatorPads::All => {}
+        EmulatorPads::SteamFirst => pads.sort_by_key(|pad| !pad.steam_controller),
+        EmulatorPads::Others => pads.retain(|pad| !pad.steam_controller),
+        EmulatorPads::Xbox => if pads.iter().any(|pad| !pad.steam_controller) {
+            pads.retain(|pad| !pad.steam_controller);
+            pads.rotate_right(1);
+        },
+    }
+    pads
+}
+
+#[test]
+fn the_xbox_pad_takes_the_place_of_the_steam_controller_only_once_it_is_there() {
+    let pad = |name: &str, steam_controller| ConnectedPad {
+        guid: None, sdl_name: Some(name.into()), sdl_player: None, xinput_slot: None, playstation: false, steam_controller,
+    };
+    let order = |pads, wanted| arranged(pads, wanted).into_iter().filter_map(|pad| pad.sdl_name).collect::<Vec<_>>();
+    let names = |pads| order(pads, EmulatorPads::Xbox);
+    assert_eq!(names(vec![pad("Steam Controller", true)]), ["Steam Controller"]);
+    assert_eq!(names(vec![pad("Steam Controller", true), pad("Xbox One Controller", false)]), ["Xbox One Controller"]);
+    assert_eq!(names(vec![pad("DualSense Wireless Controller", false)]), ["DualSense Wireless Controller"]);
+    // In the hand it is the first player, and the others keep their order after it.
+    let all = || vec![pad("DualSense", false), pad("Steam Controller", true), pad("Switch", false)];
+    let mut with_xbox = all();
+    with_xbox.push(pad("Xbox", false));
+    assert_eq!(names(with_xbox), ["Xbox", "DualSense", "Switch"]);
+    assert_eq!(order(all(), EmulatorPads::SteamFirst), ["Steam Controller", "DualSense", "Switch"]);
+    assert_eq!(order(all(), EmulatorPads::Others), ["DualSense", "Switch"]);
+    assert_eq!(order(all(), EmulatorPads::All), ["DualSense", "Steam Controller", "Switch"]);
+}
+
+#[test]
+fn the_steam_controller_is_named_as_an_emulators_sdl_names_it() {
+    let text = |guid: [u8; 16]| guid.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    assert_eq!(text(native_guid(0x1304, 0x0102, false)), "03000000de2800000413000002016800");
+    assert_eq!(text(native_guid(0x1303, 1, true)), "05000000de2800000313000001006800");
+}
 
 pub(crate) fn connected_pads() -> Vec<ConnectedPad> {
     #[cfg(windows)]
-    { CONNECTED_PADS.lock().map(|pads| pads.clone()).unwrap_or_default() }
+    {
+        let mut pads = CONNECTED_PADS.lock().map(|pads| pads.clone()).unwrap_or_default();
+        // Not the number and name of the pad Aster makes for itself: those an emulator's SDL reads.
+        for pad in pads.iter_mut().filter(|pad| pad.steam_controller) {
+            pad.sdl_name = Some(STEAM_CONTROLLER_NAME.into());
+            let Some(own) = pad.guid else { continue };
+            let product = u16::from_le_bytes([own[8], own[9]]);
+            if let Some((_, native)) = NATIVE_PADS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(known, _)| *known == product) {
+                pad.guid = Some(*native);
+            }
+        }
+        arranged(pads, emulator_pads_now())
+    }
     #[cfg(not(windows))]
     { Vec::new() }
 }
@@ -291,6 +470,50 @@ fn sdl_pad_kind(actual: i32, mapped: i32) -> u8 {
     else { 0 }
 }
 
+/// The Steam Controller of 2026: by cable, over Bluetooth, and the receivers.
+fn steam_controller_2026(vendor: u32, product: u32) -> bool { vendor == 0x28de && matches!(product, 0x1302..=0x1305) }
+
+#[test]
+fn only_the_steam_controller_that_aster_reads_by_itself_is_taken_for_it() {
+    assert!((0x1302..=0x1305).all(|product| steam_controller_2026(0x28de, product)));
+    // Steam's own virtual pad, the first Steam Controller and its receiver, the Steam Deck, a DualSense, an Xbox pad.
+    for (vendor, product) in [(0x28de, 0x11ff), (0x28de, 0x1102), (0x28de, 0x1142), (0x28de, 0x1205), (0x054c, 0x0ce6), (0x045e, 0x1302)] {
+        assert!(!steam_controller_2026(vendor, product));
+    }
+}
+
+/// For the helper that drives the windows opened as administrator (setup_pad.rs). Its SDL does not know this pad, as
+/// Aster's does not: the same reader runs there, only with the pad or its receiver connected. Whether it does.
+#[cfg(windows)]
+pub(crate) fn read_steam_controller(library: windows_sys::Win32::Foundation::HMODULE) -> bool {
+    if !crate::eternal::aster_guards::ASTER_STEAM_PAD_READER { return false; } // Core 4.1.0
+    use windows_sys::Win32::UI::Input::{GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RIDI_DEVICEINFO, RID_DEVICE_INFO, RIM_TYPEHID};
+    let size = std::mem::size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut count = 0;
+    let there = unsafe {
+        if GetRawInputDeviceList(std::ptr::null_mut(), &mut count, size) == u32::MAX || count == 0 { return false; }
+        let mut devices = vec![RAWINPUTDEVICELIST::default(); count as usize];
+        let found = GetRawInputDeviceList(devices.as_mut_ptr(), &mut count, size);
+        if found == u32::MAX { return false; }
+        devices.iter().take(found as usize).filter(|dev| dev.dwType == RIM_TYPEHID).any(|dev| {
+            let mut bytes = std::mem::size_of::<RID_DEVICE_INFO>() as u32;
+            let mut info = RID_DEVICE_INFO { cbSize: bytes, ..Default::default() };
+            if GetRawInputDeviceInfoW(dev.hDevice, RIDI_DEVICEINFO, (&mut info as *mut RID_DEVICE_INFO).cast(), &mut bytes) == u32::MAX { return false; }
+            let hid = info.Anonymous.hid;
+            steam_controller_2026(hid.dwVendorId, hid.dwProductId)
+        })
+    };
+    if there { steam_controller::start(library); }
+    there
+}
+
+/// The pad that reader makes, among those SDL lists.
+#[cfg(windows)]
+pub(crate) fn is_steam_controller(vendor: u16, product: u16) -> bool { steam_controller_2026(vendor.into(), product.into()) }
+/// The helper's window is not in front: with Steam open the pad is not the helper's to keep.
+#[cfg(windows)]
+pub(crate) fn helper_away(away: bool) { PAD_ELSEWHERE.store(away, AtomicOrdering::Release); }
+
 #[cfg(windows)]
 fn raw_sony_model() -> u8 {
     use windows_sys::Win32::UI::Input::{GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RIDI_DEVICEINFO, RID_DEVICE_INFO, RIM_TYPEHID};
@@ -349,7 +572,7 @@ mod native {
     use crate::app_controller::{AppController, Scope};
     use crate::external_keyboard::{self, KeyboardPad, Origin};
     use crate::pad_battery::{live_power, sdl_power, xinput_slot, BatteryReader};
-    use super::guide_call::{Action as CallAction, Buttons as CallButtons, CallInput, Target as CallTarget};
+    use super::guide_call::{Answer as CallAnswer, Buttons as CallButtons, CallInput, Target as CallTarget};
     use super::guide_gesture::PanelPress;
     use super::guide_pad_state::{active_press, PadEdges, PadIdentity, PadState};
     use tauri::{AppHandle, Emitter, Manager};
@@ -886,6 +1109,12 @@ mod native {
 
     pub(super) fn near_pad(tick: u32) -> bool { explained_by_pad(tick, PAD_HELD_TICK.load(Ordering::Acquire)) }
 
+    /// The pad has been used after the mouse and the keyboard were.
+    pub(super) fn pad_used_last() -> bool {
+        let pad = PAD_HELD_TICK.load(Ordering::Acquire);
+        pad != 0 && last_user_input().is_none_or(|hands| explained_by_pad(hands, pad) || pad.wrapping_sub(hands) as i32 > 0)
+    }
+
     pub(super) fn last_user_input() -> Option<u32> {
         // A DualSense reports all the time: the window above covers it only just after a button.
         if let Some(hands) = crate::person_input::hands() { return Some(hands); }
@@ -1048,6 +1277,10 @@ mod native {
         /// the interface must not take their absence for a release (guide_gesture.rs, ChordMute).
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         home_chord: bool,
+        /// This pad can also be a keyboard and a mouse, by itself or through Steam. Both are kept off: if a key gets
+        /// through all the same, the interface drops what it repeats, and only that (padKeyEcho.ts).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        steam_echo: bool,
     }
 
     impl NavigationPad {
@@ -1056,7 +1289,7 @@ mod native {
             let axes = axes.map(|value| {
                 if value.unsigned_abs() < 3_000 { 0 } else { value / 128 * 128 }
             });
-            Self { id, buttons, axes, youtube_back_held, panel_ticket, home_chord }
+            Self { id, buttons, axes, youtube_back_held, panel_ticket, home_chord, steam_echo: false }
         }
     }
 
@@ -1067,12 +1300,20 @@ mod native {
         guide_down: bool,
         identity: PadIdentity,
         xinput_slot: Option<u32>,
+        /// Where it is connected, as SDL names it.
+        path: Option<String>,
+        /// Its serial number, or else its path: two pads of one model differ in it, and it is the same when the pad comes back.
+        key: String,
+        /// How often, and when last, a pad that says nothing of its battery was asked again.
+        battery_asked: (u8, Instant),
         edges: PadEdges,
         guid: Option<[u8; 16]>,
         sdl_name: Option<String>,
         youtube_back_held: u32,
         /// What a Home chord in progress hides from Aster's own interface.
         mute: super::guide_gesture::ChordMute,
+        /// B (the circle) was down in the last sample.
+        circle: bool,
         /// The light bar colour last sent to this pad (`PAD_LIGHT` form); 0 = none.
         light: u32,
     }
@@ -1241,6 +1482,41 @@ mod native {
         assert!(!only_directinput(guid));
     }
 
+    /// SDL tells its HID readers that a device came or went through a hidden window of the thread that started it, and
+    /// leaves that window's messages to its program. steam_controller.rs looks for a pad again only when it is told.
+    fn answer_windows() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, MSG, PM_REMOVE};
+        unsafe {
+            let mut message: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 { DispatchMessageW(&message); }
+        }
+    }
+
+    #[test]
+    fn a_window_of_the_pads_thread_is_told_what_windows_sends_it() {
+        use std::sync::atomic::AtomicU32;
+        use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DestroyWindow, PostMessageW,
+            SetWindowLongPtrW, GWLP_WNDPROC, HWND_MESSAGE, WM_DEVICECHANGE};
+        static TOLD: AtomicU32 = AtomicU32::new(0);
+        unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if message == WM_DEVICECHANGE { TOLD.fetch_add(1, Ordering::AcqRel); }
+            unsafe { DefWindowProcW(window, message, w, l) }
+        }
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        unsafe {
+            let window = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE,
+                std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            assert!(!window.is_null());
+            SetWindowLongPtrW(window, GWLP_WNDPROC, heard as *const () as isize);
+            assert_ne!(PostMessageW(window, WM_DEVICECHANGE, 0, 0), 0);
+            assert_eq!(TOLD.load(Ordering::Acquire), 0);
+            answer_windows();
+            assert_eq!(TOLD.load(Ordering::Acquire), 1);
+            DestroyWindow(window);
+        }
+    }
+
     fn read_pads(app: AppHandle) {
         unsafe {
             // As this thread has always been for the rest of Aster; SDL would choose the other way.
@@ -1341,6 +1617,7 @@ mod native {
             if let Some(next) = slow_pads_note(&told, slow) { let _ = std::fs::write(&note, next); }
             gamepad_events(false);
             joystick_events(false);
+            super::steam_controller::start(library);
             #[cfg(feature = "qa-virtual-pad")]
             let test_resources = (library as usize, app.state::<crate::store::AppState>().dir().to_path_buf());
             // Core 3.0.0: Core Control's reader of the gyro and the trackpads (eternal/control/motion.rs), on SDL's own library.
@@ -1391,9 +1668,12 @@ mod native {
             // Another program is in front of Aster's page: the pad is not the page's (pad_front.rs).
             let mut elsewhere = false;
             let mut elsewhere_check: Option<(isize, Instant)> = None;
+            let mut whose_pad = crate::steam_keys::Whose::here();
             let mut elsewhere_told = Instant::now();
             let mut mouse_window_check = Instant::now();
             let mut mouse_raised = 0isize;
+            // The game the Steam Controller in the hand was offered to (launcher::bridge_steam_controller).
+            let mut bridge_asked: Option<crate::audio_devices::GameProcess> = None;
             let mut keyboard_button = super::guide_gesture::KeyboardButton::default();
             // Core 3.3.0 (T25MouseMode, eternal/mouse_mode.rs)
             let mut keyboard_hold = crate::eternal::mouse_mode::HoldY::default();
@@ -1412,10 +1692,16 @@ mod native {
             let mut gameplay = false;
             let mut last_renderer: Option<crate::audio_devices::GameProcess> = None;
             let mut left_game_for: Option<(isize, Instant)> = None;
-            let mut xbox_rumble = (crate::dualsense_xbox::Rumble::default(), Instant::now());
-            let mut xbox_recipient: Option<u32> = None;
+            // The pads the game is making vibrate through their virtual Xbox pads: how, and since when.
+            let mut pad_echo = super::guide_pad_state::Echo::default();
+            let mut xbox_rumble = HashMap::<u32, (crate::dualsense_xbox::Rumble, Instant)>::new();
             let mut pad_signature = 0u64;
         let mut pad_used = 0u64;
+        // The real pads pressed now, and the one pressed last: it is the one in the hand.
+        let mut pressed_pads = Vec::<u32>::new();
+        let mut in_hand = None::<u32>;
+        // Where a button held is being felt: its end goes there too.
+        let mut hold_on = None::<u32>;
             let mut last_active_guid: Option<[u8; 16]> = None;
             // The pad asked to turn off and when to look whether it really went (Andrea, 14 Dec: an 8BitDo on
             // its USB receiver looks like a wired pad to Windows; the call succeeds and the pad stays on).
@@ -1441,9 +1727,10 @@ mod native {
                 #[cfg(feature = "qa-virtual-pad")]
                 if let Some(test) = test_pad.as_mut() { test.poll(); }
                 update();
+                answer_windows();
                 let mut inventory = None;
                 let mut topology_changed = false;
-                let scan_due = scan.elapsed() >= Duration::from_secs(1);
+                let scan_due = scan.elapsed() >= Duration::from_millis(if super::PAD_EXPECTED.load(Ordering::Acquire) { 100 } else { 1000 });
                 if scan_due {
                     let mut count = 0;
                     let found = devices(&mut count);
@@ -1468,8 +1755,12 @@ mod native {
                             physical_playstation |= matches!(actual, 4..=6);
                             kind = kind.max(super::sdl_pad_kind(actual, mapped));
                             if stand_ins.contains(id) { continue }
-                            if let Some(current) = pads.get(id) {
-                                if current.identity.steam_controller() { kind = kind.max(1); }
+                            if let Some(current) = pads.get_mut(id) {
+                                if current.identity.steam_controller() {
+                                    kind = kind.max(1);
+                                    // SDL can list it a moment before steam_controller.rs says where it is.
+                                    if current.key.is_empty() { current.key = crate::steam_haptics::place(*id).unwrap_or_default(); }
+                                }
                                 continue;
                             }
                             // Core 1.4.0: a Wii Remote is read by Core's own reader only (src/eternal/wiimote.rs).
@@ -1486,12 +1777,14 @@ mod native {
                             let virtual_device = !steam_controller && joystick_virtual.is_some_and(|read| read(*id));
                             let label = name.clone().or_else(|| sdl_name.clone()).unwrap_or_default();
                             let identity = PadIdentity::new(*id, name, vendor, product, actual, mapped, virtual_device);
-                            let xinput_slot = pad_guid.zip(pad_path).and_then(|(guid, path)| {
-                                let driver = guid(*id).data[14];
-                                let path = path(*id);
-                                if path.is_null() { return None; }
-                                xinput_slot(driver, CStr::from_ptr(path).to_bytes())
-                            });
+                            let path = pad_path.map(|read| read(*id)).filter(|path| !path.is_null())
+                                .map(|path| CStr::from_ptr(path).to_string_lossy().into_owned());
+                            let xinput_slot = pad_guid.zip(path.as_deref()).and_then(|(guid, path)| xinput_slot(guid(*id).data[14], path.as_bytes()));
+                            // A copy of a pad may have only zeros for a serial number.
+                            let key = pad_serial.map(|read| read(handle)).filter(|serial| !serial.is_null())
+                                .map(|serial| CStr::from_ptr(serial).to_string_lossy().into_owned())
+                                .filter(|serial| serial.chars().any(|c| c.is_ascii_alphanumeric() && c != '0'))
+                                .or_else(|| path.clone()).or_else(|| crate::steam_haptics::place(*id)).unwrap_or_default();
                             let guid = pad_guid.map(|read| read(*id).data);
                             // Core 2.4.0: a pad read through GameInput has no XInput slot in its path. The slot still matters
                             // (turning a wireless Xbox pad off, its battery, emulators that address XInput), so it takes the
@@ -1515,7 +1808,7 @@ mod native {
                                 crate::log::info(&crate::eternal::guitar::connect_line(&label, sdl_name.as_deref(), vendor, product, via, xinput_slot, path.as_deref()));
                             }
                             let gone_line = crate::eternal::pads::change_line(false, &label, vendor, product, via);
-                            pads.insert(*id, LivePad { gone_line, handle, guide_down: false, identity, xinput_slot, edges: PadEdges::default(), guid, sdl_name, youtube_back_held: 0, mute: Default::default(), light: 0 });
+                            pads.insert(*id, LivePad { gone_line, handle, guide_down: false, identity, xinput_slot, path, key, battery_asked: (0, Instant::now()), edges: PadEdges::default(), guid, sdl_name, youtube_back_held: 0, mute: Default::default(), circle: false, light: 0 });
                             topology_changed = true;
                         }
                         if topology_changed {
@@ -1533,6 +1826,8 @@ mod native {
                                     sdl_name: pad.sdl_name.clone(),
                                     sdl_player: pad_player.and_then(|read| read(pad.handle).try_into().ok()),
                                     xinput_slot: pad.xinput_slot,
+                                    playstation: pad.identity.playstation(),
+                                    steam_controller: pad.identity.steam_controller(),
                                 }).collect();
                             }
                         }
@@ -1575,8 +1870,19 @@ mod native {
                         for (&id, pad) in &mut pads {
                             if pad.identity.is_virtual() { continue; }
                             let mut percent = -1;
-                            let state = read(pad.handle, &mut percent);
+                            let mut state = read(pad.handle, &mut percent);
+                            if let Some(told) = crate::steam_haptics::power(id) { (state, percent) = told; }
                             let old = power_states.insert(id, (state, percent));
+                            // Over Bluetooth a DualShock 4 tells its charge only in the enhanced report, which starts with
+                            // the first thing sent to it. Sent once when it connects, and lost now and then: with two of
+                            // them, the one a game made vibrate showed its battery and the other never did. The lowest
+                            // step does not reach the motors; the count ends on zero.
+                            if percent < 0 && pad.battery_asked.0 < 6 && now.duration_since(pad.battery_asked.1) >= Duration::from_secs(5)
+                                && pad.identity.touchpad_view() && !pad.identity.physical_dualsense() && !xbox_rumble.contains_key(&id)
+                                && pad_connection.is_some_and(|read| read(pad.handle) == 2) {
+                                pad.battery_asked = (pad.battery_asked.0 + 1, now);
+                                if let Some(rumble) = pad_rumble { rumble(pad.handle, u16::from(pad.battery_asked.0 % 2), 0, 0); }
+                            }
                             if old == Some((state, percent)) { continue; }
                             let sony = pad.identity.physical_dualsense();
                             let reading = live_power(pad.identity.hardware(), sony, pad.identity.battery, Some((state, percent)), None);
@@ -1597,7 +1903,7 @@ mod native {
                             if pad.identity.physical_dualsense() && matches!(sdl, Some(crate::pad_battery::PadBattery::Percent { .. })) {
                                 return None;
                             }
-                            pad.identity.battery_target(pad.xinput_slot, || {
+                            pad.identity.battery_target(pad.xinput_slot, pad.path.as_deref(), || {
                                 (pad_connection.is_some_and(|read| read(pad.handle) == 1), sdl)
                             })
                         }).collect()
@@ -1656,6 +1962,15 @@ mod native {
                     pressing |= deflected || buttons != 0;
                     panel_buttons |= buttons as u32;
                     physical_activity |= (deflected || buttons != 0) && !pad.identity.is_virtual();
+                    if (deflected || buttons != 0) && !pad.identity.is_virtual() {
+                        if !pressed_pads.contains(&id) {
+                            pressed_pads.push(id);
+                            // An Xbox pad that repeats the real one is in nobody's hand.
+                            // Core 4.1.0: nor is one of Core Control's.
+                            if !(pad.identity.native_xbox() && (crate::dualsense_xbox::requested() || pad_echo.doubled()))
+                                && !crate::eternal::control::own_pads().contains(&id) { in_hand = Some(id); }
+                        }
+                    } else { pressed_pads.retain(|pressed| *pressed != id); }
                     if !pad.identity.is_virtual() { used = used.rotate_left(13) ^ buttons ^ u64::from(deflected) << 63; }
                     signature = signature.rotate_left(13) ^ buttons ^ sticks.rotate_left(32) ^ u64::from(id);
                 }
@@ -1679,10 +1994,9 @@ mod native {
                     && p.surface != 0 && p.surface == foreground as isize).map(|p| p.id);
                 let call_target = if !panel_open && super::input_available() {
                     let window = foreground as isize;
-                    crate::notice_overlay::options_in_front(foreground).map(|id| CallTarget::Options { id, window })
-                        .or_else(|| crate::notice_overlay::ring_in_front(foreground).map(|id| CallTarget::Banner { id, window }))
+                    crate::notice_overlay::options_in_front(foreground).map(|id| CallTarget { id, window })
                 } else { None };
-                let call_options = matches!(call_target, Some(CallTarget::Options { .. }));
+                let call_options = call_target.is_some();
                 let previous_gameplay = gameplay;
                 let sampling = !pads.is_empty() && !panel_open
                     && crate::steam_dialog_frame::framed() != Some(foreground);
@@ -1718,7 +2032,17 @@ mod native {
                 if gameplay { pad_mouse.drop_followed(front_pid); }
                 // A game can switch the coils to rumble without disconnecting the pad.
                 if previous_gameplay && !gameplay { crate::pad_haptics::invalidate_wave_mode(); }
+                crate::steam_haptics::elsewhere(gameplay || front_pid != std::process::id());
+                let mut real = pads.iter().filter(|(_, pad)| !pad.identity.is_virtual());
+                super::STEAM_CONTROLLER_IN_HAND.store(match in_hand.and_then(|id| pads.get(&id)) {
+                    Some(pad) => pad.identity.steam_controller(),
+                    None => real.next().is_some_and(|(_, pad)| pad.identity.steam_controller()) && real.next().is_none(),
+                }, Ordering::Release);
                 let xbox_requested = crate::dualsense_xbox::requested();
+                // For the Steam Controller's Xbox pad alone an emulator is a game in front. To everything else, and for
+                // every other pad, it stays what it was.
+                let pad_game = foreground_renderer.or_else(|| crate::dualsense_xbox::emulator_in_front(front_pid)
+                    .filter(|_| !panel_open && crate::game_dialog::interactive(foreground).is_none()));
                 // Reuse SDL's current readings. Diagnostics never change what counts
                 // as user activity for the window manager or the Home gesture.
                 let links = (scan_due || topology_changed || inventory.is_some()).then(|| {
@@ -1771,26 +2095,70 @@ mod native {
                 // behind the virtual pad below, Aster's interface further down. In a game too, so that nothing
                 // is ever left over from an earlier moment.
                 let home_shortcut = super::HOME_SHORTCUT.load(Ordering::Acquire);
-                for pad in pads.values_mut() {
+                let assistant_there = crate::notice_overlay::assistant_over() && !crate::notice_overlay::choosing_in_game(foreground);
+                super::PAD_KEPT.store(if call_options { 0b11 } else if assistant_there { 0b10 } else { 0 }, Ordering::Release);
+                let mut sent_away = false;
+                // The buttons whose names agree on every pad: face, shoulders and arrows.
+                const SHARED: u32 = 0b0111_1110_0000_1111;
+                let (mut other_down, mut xbox_down) = (0u32, Vec::<u32>::new());
+                let own_virtual = crate::eternal::control::own_pads(); // Core 4.1.0: Core Control's own pads copy the real ones too
+                for (id, pad) in pads.iter_mut() {
                     let mut all = 0u32;
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT { all |= u32::from(pressed(pad.handle, button)) << button; }
                     let positions: [i16; 6] = std::array::from_fn(|index| axis(pad.handle, index as c_int));
                     let home = pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE) || super::guide_gesture::home_down(home_shortcut,
                         pad.identity.touchpad_view(), |button| pressed(pad.handle, button));
                     pad.mute.update(home, all, &positions);
+                    // The circle sends the assistant away, over a game too, and the game does not get it.
+                    let circle = all & 2 != 0;
+                    if circle && !pad.circle && !home && assistant_there && !pad.identity.is_virtual() {
+                        pad.mute.swallow(1);
+                        sent_away = true;
+                    }
+                    pad.circle = circle;
+                    if home || all & 3 != 0 { crate::panel_hold::note_voice_button(); }
+                    if own_virtual.contains(id) { continue; }
+                    if pad.identity.native_xbox() { xbox_down.push(all & SHARED); }
+                    else if other_down == 0 { other_down = all & SHARED; }
                 }
-                if xbox_requested || xbox_recipient.is_some() {
-                    // Any real pad that is not an Xbox one already: the one in use first, then a DualSense.
+                if xbox_down.is_empty() { pad_echo = Default::default(); }
+                // Aster's own Xbox pad copies the real one by design, and only for the game in front.
+                if !xbox_requested { pad_echo.sample(now, other_down, xbox_down.contains(&other_down)); }
+                if sent_away {
+                    crate::panel_hold::voice_chord(&app, foreground_renderer);
+                    crate::assistant::sent_away(&app);
+                }
+                if xbox_requested || !xbox_rumble.is_empty() {
+                    // Not where the game reads the others by itself: each press would come twice.
+                    let only_steam = crate::dualsense_xbox::only_steam_controller(pad_game);
+                    // Every real pad that is not an Xbox one already is a player of its own (two DualShock 4 were one, and
+                    // the second did nothing in the game): the one in use first, then a DualSense.
                     // Core: never one of Core Control's own virtual pads (it is the one engine; this is what's left without it).
                     let own = crate::eternal::control::own_pads();
-                    let source = pads.iter().filter(|(id, pad)| !own.contains(id) && pad.identity.becomes_xbox()
-                        && pad_connected.is_none_or(|connected| connected(pad.handle)))
-                        .min_by_key(|(id, pad)| (pad_state.active_id != Some(**id), !pad.identity.physical_dualsense(), **id))
-                        .filter(|_| xbox_requested);
-                    // Stop the actual recipient on a pad switch or session end. Never clear
+                    let mut sources: Vec<(&u32, &LivePad)> = pads.iter().filter(|(id, pad)| xbox_requested && !own.contains(id) && pad.identity.becomes_xbox()
+                        && (!only_steam || pad.identity.steam_controller())
+                        && pad_connected.is_none_or(|connected| connected(pad.handle))).collect();
+                    sources.sort_by_key(|(id, pad)| (pad_state.active_id != Some(**id), !pad.identity.physical_dualsense(), **id));
+                    // While the shortcut has made the pad a mouse and keyboard over the game, the virtual Xbox pad
+                    // rests as it does under a choice on screen, and the game gets it back when it is turned off.
+                    let recipient = pad_game.filter(|_| !crate::notice_overlay::choosing_in_game(foreground)
+                        && pad_mouse.get(window_pid(foreground)) != Some(true));
+                    let wanted = crate::dualsense_xbox::update(now, recipient, sources.into_iter().map(|(&id, pad)| {
+                        let handle = pad.handle;
+                        // Andrea, 23 Dec: Home + R2 / L2 is the volume, not the game's trigger. What is pressed
+                        // after Home never reaches the game, until it is let go; the sticks and whatever was
+                        // already held keep flowing.
+                        let mute = pad.mute;
+                        crate::dualsense_xbox::Source { id, key: &pad.key, read: move || crate::dualsense_xbox::XboxInput::from_sdl(
+                            |button| pressed(handle, button) && !mute.hides_from_game(button),
+                            |index| if mute.hides_axis_from_game(index) { 0 } else { axis(handle, index) }) }
+                    }).collect());
+                    // Stop a pad that is nobody's any more, or at the end of the game. Never clear
                     // another player's motors, and never replay old trigger values on a new pad.
-                    if let Some(id) = xbox_recipient.filter(|&id| source.is_none_or(|(&next, _)| next != id)) {
-                        if let Some(pad) = pads.get(&id) {
+                    xbox_rumble.retain(|id, _| {
+                        if wanted.iter().any(|(next, _)| next == id) { return true; }
+                        if let Some(pad) = pads.get(id) {
+                            if pad.identity.steam_controller() { crate::steam_haptics::rumble(*id, 0, 0); }
                             if let Some(rumble) = pad_rumble {
                                 if rumble(pad.handle, 0, 0, 0) { crate::pad_haptics::invalidate_wave_mode(); }
                             }
@@ -1799,39 +2167,27 @@ mod native {
                                 effect(pad.handle, state.as_ptr().cast(), state.len() as c_int);
                             }
                         }
-                        xbox_recipient = None;
-                        xbox_rumble.0 = [0; 4];
-                    }
-                    // While the shortcut has made the pad a mouse and keyboard over the game, the virtual Xbox pad
-                    // rests as it does under a choice on screen, and the game gets it back when it is turned off.
-                    let recipient = foreground_renderer.filter(|_| !crate::notice_overlay::choosing_in_game(foreground)
-                        && pad_mouse.get(window_pid(foreground)) != Some(true));
-                    let wanted = crate::dualsense_xbox::update(now, recipient, source.map(|(&id, pad)| {
-                        let handle = pad.handle;
-                        // Andrea, 23 Dec: Home + R2 / L2 is the volume, not the game's trigger. What is pressed
-                        // after Home never reaches the game, until it is let go; the sticks and whatever was
-                        // already held keep flowing.
-                        let mute = pad.mute;
-                        (id, move || crate::dualsense_xbox::XboxInput::from_sdl(
-                            |button| pressed(handle, button) && !mute.hides_from_game(button),
-                            |index| if mute.hides_axis_from_game(index) { 0 } else { axis(handle, index) }))
-                    }));
-                    // The game's vibration, played on the real pad: the two motors, and the trigger motors
+                        false
+                    });
+                    // The game's vibration, played on the real pad of that player: the two motors, and the trigger motors
                     // of an Xbox pad as the DualSense's own trigger vibration. A lasting one is renewed.
-                    let renew = wanted != [0; 4] && now.duration_since(xbox_rumble.1) >= Duration::from_secs(2);
-                    if let Some((&id, pad)) = source.filter(|_| wanted != xbox_rumble.0 || renew) {
+                    for (id, wanted) in wanted {
+                        let (last, since) = xbox_rumble.get(&id).copied().unwrap_or(([0; 4], now));
+                        let renew = wanted != [0; 4] && now.duration_since(since) >= Duration::from_secs(2);
+                        let Some(pad) = pads.get(&id).filter(|_| wanted != last || renew) else { continue; };
                         let sony = pad.identity.physical_dualsense();
                         // A pad without motors in its triggers plays their vibration on the small motor, at half strength.
                         let high = if sony { wanted[1] } else { wanted[1].max(wanted[2].max(wanted[3]) / 2) };
-                        if let Some(rumble) = pad_rumble {
+                        // SDL has no motors to move on the 2026 Steam Controller.
+                        if pad.identity.steam_controller() && crate::steam_haptics::rumble(id, wanted[0], high) {}
+                        else if let Some(rumble) = pad_rumble {
                             if rumble(pad.handle, wanted[0], high, 3000) && sony { crate::pad_haptics::invalidate_wave_mode(); }
                         }
-                        if let Some(effect) = pad_effect.filter(|_| sony && wanted[2..] != xbox_rumble.0[2..]) {
+                        if let Some(effect) = pad_effect.filter(|_| sony && wanted[2..] != last[2..]) {
                             let state = crate::dualsense_xbox::trigger_effect(wanted[2], wanted[3]);
                             effect(pad.handle, state.as_ptr().cast(), state.len() as c_int);
                         }
-                        xbox_rumble = (wanted, now);
-                        xbox_recipient = (wanted != [0; 4]).then_some(id);
+                        if wanted == [0; 4] { xbox_rumble.remove(&id); } else { xbox_rumble.insert(id, (wanted, now)); }
                     }
                 }
                 // Core 3.0.0: Home and Select, read once for every pad together (eternal/home_keys.rs). Core Control's own virtual
@@ -2061,7 +2417,7 @@ mod native {
                     } else { crate::log::info("pad: device disconnected after power request"); }
                 }
                 // A game held still under the Control Center never outlives the panel, however it went away.
-                if (FROZEN.load(Ordering::Acquire) != 0 || crate::setup_pad::holding() || crate::panel_hold::active())
+                if (FROZEN.load(Ordering::Acquire) != 0 || crate::setup_pad::holding() || crate::panel_hold::active() && !crate::panel_hold::for_voice())
                     && PRESENTATION.lock().map_or(true, |panel| panel.is_none()) { thaw_under_panel(std::ptr::null_mut()); }
                 // The DualSense light bar: the accent colour while Aster is in front, its own blue in a game.
                 let light = match super::PAD_LIGHT.load(Ordering::Acquire) { 0 => 0, _ if gameplay => super::GAME_LIGHT, accent => accent };
@@ -2080,11 +2436,38 @@ mod native {
                 // Haptics on the side the interface moved to: the left or the right motor for left and right,
                 // both lightly for up, both a little more for down, and a firmer touch on the side of a tab change.
                 let cue = super::PAD_HAPTIC.swap(0, Ordering::AcqRel);
-                // The worker routes a DualSense tap over USB or Bluetooth. SDL is the last resort.
-                let chosen = pad_state.active_id.and_then(|id| pads.get(&id)).filter(|pad| pad.identity.physical_dualsense())
-                    .or_else(|| pads.values().find(|pad| pad.identity.physical_dualsense()));
-                if let Some(pad) = chosen.filter(|_| cue != 0 && !gameplay) {
-                    if !crate::pad_haptics::tap(cue) {
+                let pulse = super::PAD_PULSE.swap(0, Ordering::AcqRel);
+                if pulse != 0 {
+                    let pad = in_hand.and_then(|id| pads.get_key_value(&id)).or_else(|| pad_state.active_id.and_then(|id| pads.get_key_value(&id)))
+                        .or_else(|| pads.iter().find(|(_, pad)| !pad.identity.is_virtual()));
+                    let call = pulse & !super::PULSE_FELT;
+                    if let Some((&id, pad)) = pad {
+                        let sony = pad.identity.physical_dualsense();
+                        if sony { crate::pad_haptics::over_game(gameplay); }
+                        // The game may have used the motors, which take the coils out of the wave's mode.
+                        if sony && gameplay { crate::pad_haptics::invalidate_wave_mode(); }
+                        if sony && (pulse == call || crate::pad_haptics::tap(call)) {}
+                        else if pad.identity.steam_controller() && (pulse == call || super::steamless_manages_pad() || crate::steam_haptics::tap(id, call)) {}
+                        // The other pads have motors only: a short vibration when it comes.
+                        else if let Some(rumble) = pad_rumble.filter(|_| !crate::pad_haptics::leaves(call)) {
+                            if rumble(pad.handle, 0x5000, 0x9000, 120) { crate::pad_haptics::invalidate_wave_mode(); }
+                        }
+                    }
+                }
+                // The worker routes a DualSense tap over USB or Bluetooth. SDL is the last resort. Never another pad than
+                // the one in the hand; before any press, the active one or else the DualSense that is there.
+                let hand = in_hand.filter(|id| pads.contains_key(id)).or(pad_state.active_id.filter(|id| pads.get(id).is_some_and(|pad| !pad.identity.is_virtual())));
+                let hand = if crate::pad_haptics::is_stop(cue) { hold_on.take().filter(|id| pads.contains_key(id)).or(hand) } else { hand };
+                if crate::pad_haptics::is_hold(cue) && !crate::pad_haptics::is_stop(cue) { hold_on = hand; }
+                let chosen = match hand {
+                    Some(id) => pads.get(&id).filter(|pad| pad.identity.physical_dualsense()),
+                    None => pads.values().find(|pad| pad.identity.physical_dualsense()),
+                };
+                // Over the launch window the game may already be in front while Back is held.
+                let held = crate::pad_haptics::is_hold(cue);
+                if let Some(pad) = chosen.filter(|_| cue != 0 && (!gameplay || held)) {
+                    crate::pad_haptics::over_game(gameplay);
+                    if !crate::pad_haptics::tap(cue) && !held {
                         if let Some(rumble) = pad_rumble {
                             // Andrea, 14 Dec: «l'aptico non va» over Bluetooth. 9 ms ended before the pad had
                             // started moving: a Bluetooth report alone takes about that long. The tick is now
@@ -2101,6 +2484,10 @@ mod native {
                             }
                         }
                     }
+                }
+                if let Some((&id, _)) = hand.and_then(|id| pads.get_key_value(&id))
+                    .filter(|(_, pad)| cue != 0 && (!gameplay || held) && pad.identity.steam_controller() && !super::steamless_manages_pad()) {
+                    crate::steam_haptics::tap(id, cue);
                 }
                 if gameplay && !previous_gameplay {
                     for pad in pads.values_mut() { pad.edges = PadEdges::default(); }
@@ -2194,10 +2581,12 @@ mod native {
                     crate::log::info(&format!("pad mouse shortcut: pid={pid} game={gameplay} on={state:?}"));
                     let _ = app.emit_to("main", "aster-pad-control-toggle", state);
                 }
+                // Core 4.1.0: Aster 1.4.0's Home + B (close the game) and Home + A (its assistant) are not read: home_reader is the one
+                // reader of Home, and Home + B mutes the microphone (aster_guards::ASTER_HOME_SHORTCUTS).
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {
-                    pads.iter().filter_map(|(&id, pad)| pressed(pad.handle, 1).then_some(id)).min()
+                    pads.iter().filter_map(|(&id, pad)| (pressed(pad.handle, 1) && !pad.mute.hides_from_game(1)).then_some(id)).min()
                 });
                 // Core 2.4.x: each open Steam Controller's state, so Steam's copy of a press (its Desktop layout's keys and
                 // clicks) can be told apart from a real keyboard (eternal/steam_echo.rs).
@@ -2214,6 +2603,7 @@ mod native {
                     .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
                         std::array::from_fn::<i16, 6, _>(|index| axis(pad.handle, index as c_int))))); // Core 4.0.0: all six axes (triggers, right stick)
                 navigation_pads.clear();
+                let repeated = super::guide_pad_state::repeated_pads(pads.values().map(|pad| &pad.identity), super::pad_elsewhere());
                 let activity = if gameplay || call_options { None } else { active_press(pad_state.active_id, pads.iter_mut().filter_map(|(&id, pad)| {
                     if own_pads.contains(&id) { return None; } // Core 2.5.0: Core Control's own virtual pads aren't Core's input
                     // Core 3.4.0 (tour 12): a pad on the monitor while the dock shows belongs to the dock; the page sees it at rest.
@@ -2244,8 +2634,13 @@ mod native {
                     // their absence for a release.
                     let mut shown = main_buttons;
                     pad.mute.hide(&mut shown, &mut axes);
-                    navigation_pads.push(NavigationPad::new(id, shown & !(1 << SDL_GAMEPAD_BUTTON_GUIDE) & !kept_buttons, axes, pad.youtube_back_held != 0, panel_ticket, pad.mute.in_progress()));
-                    pad.edges.sample(buttons, axes).then_some(id)
+                    // Aster 1.4.0: sampled all the same, so that a repeated pad's held buttons are no new press when it speaks again.
+                    let pressed_now = pad.edges.sample(buttons, axes);
+                    if repeated.contains(&id) { return None; }
+                    let mut sample = NavigationPad::new(id, shown & !(1 << SDL_GAMEPAD_BUTTON_GUIDE) & !kept_buttons, axes, pad.youtube_back_held != 0, panel_ticket, pad.mute.in_progress());
+                    sample.steam_echo = !pad.identity.is_virtual() && pad.identity.steam_controller();
+                    navigation_pads.push(sample);
+                    pressed_now.then_some(id)
                 })) };
                 // Publish A and B before the UI can act on this sample. The 120 ms deadline is
                 // only a watchdog for lost reports, never a delay after a physical release.
@@ -2349,39 +2744,19 @@ mod native {
                     panel_press = None;
                 }
                 let mut buttons = CallButtons::default();
-                if let Some(target) = call_target {
+                if call_options {
                     buttons.modified = guide_down || guide_previously_down
                         || [0x10, 0x11, 0x12, 0x5b, 0x5c].into_iter().any(key_down); // Shift, Ctrl, Alt, Win
-                    match target {
-                        CallTarget::Banner { .. } => buttons.tab = key_down(0x09),
-                        CallTarget::Options { .. } => {
-                            buttons.accept = key_down(0x0d); // Enter
-                            buttons.decline = key_down(0x1b); // Esc
-                            for pad in pads.values() {
-                                if pad.identity.is_virtual() || pad_connected.is_some_and(|connected| !connected(pad.handle)) { continue; }
-                                buttons.accept |= pressed(pad.handle, 0);
-                                buttons.decline |= pressed(pad.handle, 1);
-                            }
-                        }
+                    buttons.accept = key_down(0x0d); // Enter
+                    buttons.decline = key_down(0x1b); // Esc
+                    for pad in pads.values() {
+                        if pad.identity.is_virtual() || pad_connected.is_some_and(|connected| !connected(pad.handle)) { continue; }
+                        buttons.accept |= pressed(pad.handle, 0);
+                        buttons.decline |= pressed(pad.handle, 1);
                     }
                 }
-                match call_input.sample(call_target, buttons, topology_changed && call_options) {
-                    Some(CallAction::Open { id, window }) => {
-                        let handle = app.clone();
-                        // The call might have ended before this reaches the UI thread.
-                        // Unlike a normal Tab in Aster, never fall back to the panel.
-                        let _ = app.run_on_main_thread(move || {
-                            let front = GetForegroundWindow();
-                            if front as isize == window && super::input_available() && !presented()
-                                && crate::notice_overlay::ring_in_front(front) == Some(id) {
-                                crate::notice_overlay::request_options(&handle, front);
-                            }
-                        });
-                    }
-                    Some(CallAction::Respond { id, accept }) => {
-                        crate::notice_overlay::respond(&app, foreground, id, accept);
-                    }
-                    None => {}
+                if let Some(CallAnswer { id, accept }) = call_input.sample(call_target, buttons, topology_changed) {
+                    crate::notice_overlay::respond(&app, foreground, id, accept);
                 }
                 // The shortcut's choice for the program in front: on also over a game, off also in an app.
                 let front_owner = window_pid(foreground);
@@ -2460,6 +2835,31 @@ mod native {
                             crate::pad_front::describe(foreground)));
                     }
                 }
+                // The setup window of a game of Steam's is Steam's too, or its keys and Aster's would both act there. Not one run
+                // as administrator: Steam's keys do not reach it.
+                let setup = super::steam_manages_pad() && crate::launch_curtain::configuration_navigation_window(foreground)
+                    && crate::app_controller::permits_game_input(foreground);
+                // Looked at also with Steam closed: it can start in the middle of the game. With the pad as a mouse
+                // over the game, Steam's own mouse is enough.
+                let bridged = super::steam_controller_connected() && !super::steamless_manages_pad() && forced != Some(true)
+                    && crate::dualsense_xbox::plays(pad_game);
+                // Until then the pad can be Steam's: what is pressed there is told apart, or it would never count as in the hand.
+                let in_hand_there = super::STEAM_CONTROLLER_PRESSED.swap(false, Ordering::AcqRel) || super::steam_controller_in_hand();
+                if bridged { bridge_asked = None; }
+                // Once for each game, when Aster knows which one it is, and off this loop: making a pad takes a moment.
+                if let Some(game) = foreground_renderer.filter(|game| in_hand_there && !bridged && forced != Some(true) && bridge_asked != Some(*game)
+                    && super::steam_controller_connected() && !super::steamless_manages_pad() && !crate::launch_curtain::covering_main()
+                    && crate::launcher::window_game_id(game.pid).is_some()) {
+                    bridge_asked = Some(game);
+                    let handle = app.clone();
+                    std::thread::spawn(move || crate::launcher::bridge_steam_controller(&handle, game));
+                }
+                // Andrea, 30 Dec: Steam has its controller only in its own games. Everywhere else it is Aster's, as with
+                // Steam closed.
+                let steams = !super::steam_manages_pad() || super::steamless_manages_pad()
+                    || whose_pad.steams(now, foreground, front_owner, gameplay || setup);
+                super::PAD_ELSEWHERE.store(steams && !panel_open && !aster && !bridged && (question || setup || !crate::launch_curtain::covering_main())
+                    && (gameplay || elsewhere || setup), Ordering::Release);
                 if nobody.due(now, foreground.is_null() && !pads.is_empty() && !panel_open && !gameplay && last_renderer.is_none()
                     && input_available && last_owner != 0 && last_owner != std::process::id() && !crate::launch_curtain::covering_main()
                     && crate::app_controller::input_desktop_matches()) {
@@ -2495,19 +2895,30 @@ mod native {
                 // volume a second time through the desktop mapping.
                 // A trigger or button of a Home chord still down after Home was let go is not a press either.
                 let chord_ending = pads.values().any(|pad| pad.mute.active());
-                let controller = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied())
+                let controller = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied().filter(|id| !repeated.contains(id)))
                     .filter(|_| !guide_down && !guide_previously_down && !chord_ending)
                     .and_then(|id| pads.get(&id).map(|pad| (id, pad)));
-                let youtube_device = controller.filter(|_| !presented()).map(|(id, pad)| (id, pad.handle));
+                // Steam's keys for its controller, where they cannot be kept out, reach the page by themselves, and so does
+                // the pad SteamlessController makes: each press would act twice.
+                let twice = super::steam_manages_pad() && (super::steamless_manages_pad() || !crate::steam_keys::works());
+                let youtube_device = controller.filter(|(_, pad)| !presented() && !(twice && pad.identity.steam_controller()))
+                    .map(|(id, pad)| (id, pad.handle));
                 youtube_pad.tick(&app, foreground, youtube_device, axis, pressed);
                 // A game window is never driven as an app, even when the renderer checks missed it.
                 let scope = controller_scope(&app, foreground);
                 let scope = crate::app_controller::pad_scope(gameplay,
                     scope.is_some_and(|scope| !scope.allowed_over_game()) && crate::launcher::foreground_is_tracked_game(foreground), scope);
+                // The Xbox app reads an Xbox pad by itself: Aster's pointer would act a second time. A DualSense it does
+                // not know (Andrea, 30 Dec: «il DualSense nella game bar di Xbox non riesce a navigare»), unless another
+                // program already shows it as an Xbox pad. No device is ever made for this, so no game sees anything.
+                // Aster's keyboard rests too: the app stays in front under it, and each press would act in both.
+                let reads_pad = forced.is_none() && matches!(scope, Some(Scope::Application | Scope::AppDialog))
+                    && (pad_echo.doubled() || controller.is_some_and(|(_, pad)| pad.identity.native_xbox()))
+                    && crate::launcher::xbox_app_content(foreground).is_some();
                 let scope = match forced {
                     Some(false) => None,
                     Some(true) => scope.or(Some(Scope::Anywhere)),
-                    None => scope,
+                    None => scope.filter(|_| !reads_pad),
                 };
                 app_window = if scope.is_some() && !aster { foreground as isize } else { 0 }; // Core 3.3.0: Select is Jarvis there
                 let origin = scope.filter(|_| !pads.is_empty()).and_then(|scope| Origin::tracked(foreground, scope));
@@ -2579,6 +2990,7 @@ mod native {
     // from a running desktop session. Windows receives the key normally in Desktop Mode.
     static KEY_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
     static KEY_THREAD: AtomicU32 = AtomicU32::new(0);
+    static SHORTCUT_THREAD: AtomicU32 = AtomicU32::new(0);
     static KEY_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     // Both Windows keys, the hook and its backup sample share a single gesture.
     // Once a chord or hold consumes it, repeats cannot start a second gesture.
@@ -3105,11 +3517,37 @@ mod native {
 
     fn enable_windows_key(enabled: bool) {
         KEY_ENABLED.store(enabled, Ordering::Release);
-        let thread = KEY_THREAD.load(Ordering::Acquire);
-        if thread != 0 {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_NULL};
-            unsafe { PostThreadMessageW(thread, WM_NULL, 0, 0); }
+        wake_key_thread(&KEY_THREAD);
+    }
+
+    fn wake_key_thread(thread: &AtomicU32) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_NULL};
+        let thread = thread.load(Ordering::Acquire);
+        if thread != 0 { unsafe { PostThreadMessageW(thread, WM_NULL, 0, 0); } }
+    }
+
+    /// The window in front, or whether it belongs to a game, has changed: Shift+Tab follows it. So does ESC, which also
+    /// follows the assistant coming and going.
+    pub fn shortcuts_follow_front() { wake_key_thread(&SHORTCUT_THREAD); }
+
+    /// How much longer ESC is the assistant's: wherever its bubble shows the key, a sign-in window of Aster's included,
+    /// which ESC would close instead.
+    fn escape_left() -> Option<Duration> {
+        let left = crate::notice_overlay::assistant_escape()?;
+        let front = unsafe { GetForegroundWindow() };
+        (super::input_available() && !front.is_null() && !crate::notice_overlay::choosing_in_game(front)).then_some(left)
+    }
+
+    /// A game is in front, or it is what Aster's own panel was opened over, until the panel has given it back.
+    fn over_game() -> bool {
+        let mut window = unsafe { GetForegroundWindow() };
+        if window_pid(window) == std::process::id() {
+            let Some(behind) = PRESENTATION.lock().unwrap_or_else(|e| e.into_inner()).filter(|item| item.login.is_none())
+                .map(|item| item.previous) else { return false; };
+            window = behind as HWND;
+            if window_pid(window) == std::process::id() { return false; }
         }
+        !window.is_null() && (crate::launcher::game_in_play(window).is_some() || crate::launcher::foreground_is_tracked_game(window))
     }
 
     pub fn stop_windows_key() { enable_windows_key(false); }
@@ -3183,33 +3621,229 @@ mod native {
         });
     }
 
-    pub fn start_window_manager_shortcut(app: AppHandle) {
+    /// The keyboard's shortcut for the voice assistant now: 0 none, 1 Ctrl + Alt + A, 2 with Shift too.
+    static ASSISTANT_KEYS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    /// While the assistant is off, the one it would have.
+    pub fn assistant_keys() -> u8 {
+        match ASSISTANT_KEYS.load(Ordering::Acquire) {
+            0 if !crate::assistant::on() => [(1, false), (2, true)].into_iter()
+                .find(|&(_, shift)| unsafe { writes_nothing(windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_A, shift) }).map_or(0, |(which, _)| which),
+            now => now,
+        }
+    }
+
+    /// Ctrl + Alt is also how many keyboards write a letter (AltGr + A is «ą» on a Polish one): a shortcut that writes
+    /// something on a keyboard of this PC is never taken.
+    unsafe fn writes_nothing(key: u16, shift: bool) -> bool {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx, MAPVK_VK_TO_VSC};
+        let mut layouts = [std::ptr::null_mut(); 32];
+        let count = GetKeyboardLayoutList(layouts.len() as i32, layouts.as_mut_ptr()).max(0) as usize;
+        let mut keys = [0u8; 256];
+        (keys[0x11], keys[0x12], keys[0x10]) = (0x80, 0x80, if shift { 0x80 } else { 0 });
+        layouts[..count].iter().all(|layout| {
+            let mut written = [0u16; 8];
+            let scan = MapVirtualKeyExW(u32::from(key), MAPVK_VK_TO_VSC, *layout);
+            // 4: the keyboard's own state stays as it is.
+            let letters = ToUnicodeEx(u32::from(key), scan, keys.as_ptr(), written.as_mut_ptr(), 8, 4, *layout);
+            letters == 0 || letters == 1 && written[0] < 0x20
+        })
+    }
+
+    /// Andrea, 30 Dec: Shift+Tab over a Steam game opened Steam's overlay too. A shortcut asked of Windows leaves the key
+    /// readable inside the game, where the overlay looks for it; here it is taken before anyone reads it, as Home on the
+    /// Steam Controller. The thread does nothing else, so no key ever waits for Aster, and the hook is there only with
+    /// Steam running and a game in front.
+    static PANEL_KEY_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static PANEL_KEY_THREAD: AtomicU32 = AtomicU32::new(0);
+    const PANEL_KEY_MESSAGE: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 41;
+
+    /// What becomes of a Tab: whether it is taken, and whether it asks for the panel. `press`: whose the Tab held now is,
+    /// Aster's (true) or the game's.
+    fn panel_key_edge(press: &mut Option<bool>, down: bool, shift: bool, other: bool) -> (bool, bool) {
+        if !down { return (press.take().unwrap_or(false), false); }
+        // The repeats of a press go where the press went.
+        if let Some(taken) = *press { return (taken, false); }
+        let taken = shift && !other;
+        *press = Some(taken);
+        (taken, taken)
+    }
+
+    #[test]
+    fn shift_tab_is_taken_whole_and_asks_once() {
+        let mut held = None;
+        // Tab alone, and Alt+Shift+Tab, stay with the game and with Windows.
+        assert_eq!(panel_key_edge(&mut held, true, false, false), (false, false));
+        assert_eq!(panel_key_edge(&mut held, false, false, false), (false, false));
+        assert_eq!(panel_key_edge(&mut held, true, true, true), (false, false));
+        assert_eq!(panel_key_edge(&mut held, false, true, true), (false, false));
+        assert_eq!(panel_key_edge(&mut held, true, true, false), (true, true));
+        // Shift let go first: neither the repeats nor the release reach the game.
+        assert_eq!(panel_key_edge(&mut held, true, false, false), (true, false));
+        assert_eq!(panel_key_edge(&mut held, false, false, false), (true, false));
+        assert_eq!(panel_key_edge(&mut held, false, false, false), (false, false));
+        // Shift pressed with Tab already down in the game: that Tab stays the game's to the end.
+        for (down, shift) in [(true, false), (true, true), (false, true)] {
+            assert_eq!(panel_key_edge(&mut held, down, shift, false), (false, false));
+        }
+    }
+
+    unsafe extern "system" fn panel_key(code: i32, wparam: usize, lparam: isize) -> isize {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CallNextHookEx, KBDLLHOOKSTRUCT, PostThreadMessageW, WM_KEYDOWN, WM_SYSKEYDOWN};
+        thread_local!(static HELD: std::cell::Cell<(Option<bool>, u32)> = const { std::cell::Cell::new((None, 0)) });
+        if code == 0 && (*(lparam as *const KBDLLHOOKSTRUCT)).vkCode == 0x09 {
+            let time = (*(lparam as *const KBDLLHOOKSTRUCT)).time;
+            let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let (mut held, last) = HELD.get();
+            // Windows repeats a held key within a second: after longer, its release was missed.
+            if down && time.wrapping_sub(last) > 1200 { held = None; }
+            let other = [0x11, 0x12, 0x5b, 0x5c].into_iter().any(|key| key_down(key));
+            let (taken, asks) = panel_key_edge(&mut held, down, key_down(0x10), other);
+            HELD.set((held, time));
+            let thread = SHORTCUT_THREAD.load(Ordering::Acquire);
+            if asks && thread != 0 { PostThreadMessageW(thread, PANEL_KEY_MESSAGE, 0, 0); }
+            if taken { return 1; }
+        }
+        CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
+    }
+
+    fn take_panel_key(wanted: bool) {
+        if PANEL_KEY_WANTED.swap(wanted, Ordering::AcqRel) == wanted { return; }
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        if wanted {
+            STARTED.call_once(|| { std::thread::spawn(|| unsafe {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, PeekMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG, PM_NOREMOVE, WH_KEYBOARD_LL};
+                use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
+                // It sleeps but for a key, which the game waits for.
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+                let mut message: MSG = std::mem::zeroed();
+                PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+                PANEL_KEY_THREAD.store(windows_sys::Win32::System::Threading::GetCurrentThreadId(), Ordering::Release);
+                let mut hook: windows_sys::Win32::UI::WindowsAndMessaging::HHOOK = std::ptr::null_mut();
+                loop {
+                    let wanted = PANEL_KEY_WANTED.load(Ordering::Acquire);
+                    if wanted && hook.is_null() {
+                        hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(panel_key), std::ptr::null_mut(), 0);
+                        if hook.is_null() { crate::log::warn("Shift+Tab: Steam's overlay may open too, the key could not be taken"); }
+                    } else if !wanted && !hook.is_null() {
+                        UnhookWindowsHookEx(hook);
+                        hook = std::ptr::null_mut();
+                    }
+                    if GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) <= 0 { return; }
+                }
+            }); });
+        }
+        wake_key_thread(&PANEL_KEY_THREAD);
+    }
+
+    /// Ctrl+Alt+P opens the window manager; Shift+Tab opens the Control Center over a game. It is asked of Windows only
+    /// while a game is in front, so everywhere else it stays with the program in use. Inside Aster it is Tab.
+    /// ESC sends the assistant away over any program, and is asked of Windows only while it is there.
+    pub fn start_keyboard_shortcuts(app: AppHandle) {
         const WINDOW_MANAGER_HOTKEY_ID: i32 = 1;
+        const PANEL_HOTKEY_ID: i32 = 2;
+        const ASSISTANT_HOTKEY_ID: i32 = 3;
+        const ESCAPE_HOTKEY_ID: i32 = 4;
         std::thread::spawn(move || {
             use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-                RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_P,
+                RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_A, VK_ESCAPE, VK_P, VK_TAB,
             };
-            use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+            use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, KillTimer, PeekMessageW, SetTimer, MSG, PM_NOREMOVE, WM_HOTKEY};
 
             unsafe {
                 let thread_queue = std::ptr::null_mut();
+                let mut message: MSG = std::mem::zeroed();
+                // The queue exists before a change of front can wake this thread.
+                PeekMessageW(&mut message, thread_queue, 0, 0, PM_NOREMOVE);
+                SHORTCUT_THREAD.store(windows_sys::Win32::System::Threading::GetCurrentThreadId(), Ordering::Release);
                 if RegisterHotKey(thread_queue, WINDOW_MANAGER_HOTKEY_ID,
                     MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(VK_P)) == 0
                 {
                     crate::log::warn(&format!("Ctrl+Alt+P could not be registered: {}", std::io::Error::last_os_error()));
-                    return;
                 }
-                let mut message: MSG = std::mem::zeroed();
-                while GetMessageW(&mut message, thread_queue, 0, 0) > 0 {
-                    if message.message != WM_HOTKEY || message.wParam != WINDOW_MANAGER_HOTKEY_ID as usize
-                        || !super::input_available()
-                    {
+                // Whether Aster has the panel's shortcut now. Refused, it is asked for again at the next change.
+                let mut panel = false;
+                let mut refused = false;
+                // Whether Aster has ESC now, whether the press under way is its own, and the timer that looks again.
+                let (mut escape, mut escape_refused, mut escape_held, mut clock) = (false, false, false, 0usize);
+                let mut played = false;
+                loop {
+                    let playing = crate::eternal::aster_guards::ASTER_SHIFT_TAB && over_game(); // Core 4.1.0
+                    if std::mem::replace(&mut played, playing) != playing {
+                        take_panel_key(playing && crate::aurelia_steam::steam_instance().is_some());
+                    }
+                    if panel && !playing {
+                        UnregisterHotKey(thread_queue, PANEL_HOTKEY_ID);
+                        panel = false;
+                    } else if playing && !panel {
+                        panel = RegisterHotKey(thread_queue, PANEL_HOTKEY_ID, MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_TAB)) != 0;
+                        if !panel && !std::mem::replace(&mut refused, true) {
+                            crate::log::warn(&format!("Shift+Tab could not be registered: {}", std::io::Error::last_os_error()));
+                        }
+                    }
+                    // The assistant's, only while it is on.
+                    let taken = ASSISTANT_KEYS.load(Ordering::Acquire);
+                    if crate::assistant::on() != (taken != 0) {
+                        if taken != 0 { UnregisterHotKey(thread_queue, ASSISTANT_HOTKEY_ID); }
+                        let now = if taken != 0 { 0 } else {
+                            [(1, 0), (2, MOD_SHIFT)].into_iter().find(|&(_, shift)| writes_nothing(VK_A, shift != 0)
+                                && RegisterHotKey(thread_queue, ASSISTANT_HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT | shift, u32::from(VK_A)) != 0)
+                                .map_or(0, |(which, _)| which)
+                        };
+                        ASSISTANT_KEYS.store(now, Ordering::Release);
+                        crate::assistant::keys_changed(&app, assistant_keys());
+                    }
+                    // Andrea, 30 Dec: «per interrompere una risposta di Aster si può premere anche ESC sulla tastiera».
+                    let left = escape_left();
+                    let down = (left.is_some() || escape) && key_down(i32::from(VK_ESCAPE));
+                    escape_held &= down;
+                    // As with the circle, the game does not go on before the key is up.
+                    if escape_held { crate::panel_hold::note_voice_button(); }
+                    if escape && left.is_none() && !escape_held {
+                        // Given back only with the key up: its repeats would reach the game as a press of their own.
+                        UnregisterHotKey(thread_queue, ESCAPE_HOTKEY_ID);
+                        escape = false;
+                    } else if !escape && left.is_some() && !down {
+                        // A press already under way when the assistant comes is the game's.
+                        escape = RegisterHotKey(thread_queue, ESCAPE_HOTKEY_ID, MOD_NOREPEAT, u32::from(VK_ESCAPE)) != 0;
+                        if !escape && !std::mem::replace(&mut escape_refused, true) {
+                            crate::log::warn(&format!("ESC could not be registered for the assistant: {}", std::io::Error::last_os_error()));
+                        }
+                    }
+                    // Nothing says that the time to read an answer is over, or that the key is up. With the assistant away there is no timer.
+                    let again = if escape_held || left.is_some() && !escape && down { Some(Duration::from_millis(30)) } else { left.filter(|_| escape) };
+                    if let Some(again) = again { clock = SetTimer(std::ptr::null_mut(), clock, again.as_millis() as u32 + 10, None); }
+                    else if clock != 0 { KillTimer(std::ptr::null_mut(), clock); clock = 0; }
+                    if GetMessageW(&mut message, thread_queue, 0, 0) <= 0 { break; }
+                    if message.message == WM_HOTKEY && message.wParam as i32 == ESCAPE_HOTKEY_ID {
+                        escape_held = true;
+                        // Pressed just before the assistant left: there is nothing to send away any more.
+                        if escape_left().is_some() {
+                            crate::panel_hold::note_voice_button();
+                            crate::panel_hold::voice_chord(&app, crate::launcher::game_in_front().map(|(_, game)| game));
+                            crate::assistant::sent_away(&app);
+                            crate::notice_overlay::assistant_escaped();
+                        }
                         continue;
                     }
+                    // Taken before Windows could make a shortcut of it.
+                    if message.message == PANEL_KEY_MESSAGE { (message.message, message.wParam) = (WM_HOTKEY, PANEL_HOTKEY_ID as usize); }
+                    if message.message != WM_HOTKEY || !super::input_available() { continue; }
+                    if message.wParam as i32 == ASSISTANT_HOTKEY_ID { crate::assistant::pressed(&app); continue; }
+                    let dashboard = match message.wParam as i32 {
+                        WINDOW_MANAGER_HOTKEY_ID => true,
+                        // Pressed just before the game left the front: it no longer counts.
+                        PANEL_HOTKEY_ID if over_game() => false,
+                        _ => continue,
+                    };
+                    if !dashboard { crate::log::info("Shift+Tab: panel requested"); }
                     let handle = app.clone();
-                    let _ = app.run_on_main_thread(move || show(&handle, true, true));
+                    let _ = app.run_on_main_thread(move || show(&handle, dashboard, true));
                 }
+                SHORTCUT_THREAD.store(0, Ordering::Release);
                 UnregisterHotKey(thread_queue, WINDOW_MANAGER_HOTKEY_ID);
+                if panel { UnregisterHotKey(thread_queue, PANEL_HOTKEY_ID); }
+                if ASSISTANT_KEYS.swap(0, Ordering::AcqRel) != 0 { UnregisterHotKey(thread_queue, ASSISTANT_HOTKEY_ID); }
+                if escape { UnregisterHotKey(thread_queue, ESCAPE_HOTKEY_ID); }
             }
         });
     }
@@ -3389,7 +4023,7 @@ mod native {
             // without the foreground the panel would open over a game that still reads the pad.
             if valid() {
                 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP};
-                let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+                let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: crate::steam_keys::OURS } } };
                 let taps = [key(0), key(KEYEVENTF_KEYUP)];
                 // Aster's own key is not the player's input.
                 note_pad_held();
@@ -3418,7 +4052,7 @@ mod native {
             return Some(if Scope::app_dialog(foreground) { Scope::AppDialog } else { Scope::Browser });
         }
         if crate::launch_curtain::configuration_navigation_window(foreground) {
-            if !super::gamepad_connected() { return None; }
+            if !super::gamepad_connected() || takes_pad(foreground) { return None; }
             return Some(Scope::configuration(foreground));
         }
         if super::gamepad_connected() {
@@ -3432,6 +4066,7 @@ mod native {
             // Andrea, 19 Dec: an app whose properties turn off Aster's mouse and keyboard
             // gets the controller as it is.
             if crate::launcher::app_navigation_id(foreground).is_some_and(|id| pad_control_off(app, &id)) { return None; }
+            if takes_pad(foreground) { return None; }
             if Scope::app_dialog(foreground) { return Some(Scope::AppDialog); }
             return Some(if crate::launcher::browser_navigation_window(foreground) { Scope::Browser } else { Scope::Application });
         }
@@ -3443,6 +4078,13 @@ mod native {
             crate::setup_pad::follow_elevated(foreground);
         }
         None
+    }
+
+    /// RecompLauncher reads the controller by itself (library/recomp.rs).
+    fn takes_pad(foreground: HWND) -> bool {
+        let mut pid = 0;
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(foreground, &mut pid); }
+        crate::launcher::exe_of(pid).is_some_and(|exe| crate::library::recomp::takes_pad(&exe))
     }
 
     fn pad_control_off(app: &AppHandle, id: &str) -> bool {
@@ -5732,7 +6374,7 @@ mod native {
 pub fn start(app: AppHandle) {
     #[cfg(windows)]
     {
-        native::start_window_manager_shortcut(app.clone());
+        native::start_keyboard_shortcuts(app.clone());
         native::start(app);
     }
     #[cfg(not(windows))]
@@ -6084,9 +6726,12 @@ pub(crate) fn input_without_pad() -> Option<u32> { native::last_user_input() }
 /// Whether the pad was in use around this moment, so that input at that time may come from it.
 #[cfg(windows)]
 pub(crate) fn near_pad(tick: u32) -> bool { native::near_pad(tick) }
+/// Whether the player's last touch was on the pad rather than on the mouse or the keyboard.
+#[cfg(windows)]
+pub(crate) fn pad_used_last() -> bool { native::pad_used_last() }
 
 #[cfg(windows)]
-pub(crate) use native::{desktop_return_preview, diagnostic_panel_game, launch_panel_ticket, picking_window, retain_launch_panel, main_panel_topmost, covers_screen, begin_dashboard_release, cancel_dashboard_release, hosted_preview, hosted_dashboard_ticket, hosted_dashboard_selected, hosted_window_game, detached_panel_in_front, open_panel, presented, presented_window, start_windows_key, stop_windows_key, resume_dashboard_projection};
+pub(crate) use native::{desktop_return_preview, diagnostic_panel_game, launch_panel_ticket, picking_window, retain_launch_panel, main_panel_topmost, covers_screen, begin_dashboard_release, cancel_dashboard_release, hosted_preview, hosted_dashboard_ticket, hosted_dashboard_selected, hosted_window_game, detached_panel_in_front, open_panel, presented, presented_window, start_windows_key, stop_windows_key, shortcuts_follow_front, assistant_keys, resume_dashboard_projection};
 
 #[tauri::command]
 pub fn guide_native_ready(window_ms: Option<[u64; 2]>) -> bool {

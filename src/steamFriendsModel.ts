@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Steam friends for the Control Center widget. Pure logic: no store, no React, so it runs in tests.
 
 export type SteamPresence = "online" | "idle" | "dnd" | "offline";
@@ -42,9 +43,11 @@ export function friendViews(friends: readonly SteamFriend[], games: readonly Lib
   });
 }
 
-/** The preview's faces: friends in game, then online, then away and busy. Never offline ones. */
-export function onlineFaces(views: readonly FriendView[], limit = 12) {
-  return views.filter(view => view.status !== "offline").slice(0, limit);
+/** The preview's faces: friends in game, then online, then away and busy, and the offline ones after them.
+ *  Andrea, 30 Dec: «se non c'è nessuno online non posso vedere nemmeno nulla». */
+export function friendFaces<T extends SteamFriend>(views: readonly T[], limit = 12) {
+  const here = views.filter(view => view.status !== "offline");
+  return [...here, ...views.filter(view => view.status === "offline")].slice(0, limit);
 }
 
 export type FeedState = {
@@ -52,6 +55,8 @@ export type FeedState = {
   account: unknown;
   friends?: SteamFriend[];
   failed: boolean;
+  /** The sign-in itself is over: asking again is of no use. */
+  ended?: boolean;
   at: number;
 };
 
@@ -79,7 +84,7 @@ function savedFriend(entry: unknown): SteamFriend | undefined {
 export const SAVED_GAME_AGE = 10 * 60_000;
 
 /** A short mark of the account's name, so the name itself is not written a second time. */
-function ownerMark(user?: string | null) {
+export function ownerMark(user?: string | null) {
   if (!user) return null;
   let mark = 0x811c9dc5;
   for (let index = 0; index < user.length; index++) mark = Math.imul(mark ^ user.charCodeAt(index), 0x01000193);
@@ -128,6 +133,8 @@ type FeedOptions = {
   keepFor?: number;
   /** How soon a read is tried again while the last list is kept. */
   retry?: number;
+  /** How soon after an ended session: only a new sign-in helps, and each try asks for one. */
+  afterEnd?: number;
 };
 
 /**
@@ -135,7 +142,7 @@ type FeedOptions = {
  * on screen, at most once a minute, and the list is dropped as soon as the account changes.
  */
 export function createFriendsFeed({
-  read, account, connected, now, every = 60_000, keepAfter = () => true, keepFor = 3 * 60_000, retry = 15_000,
+  read, account, connected, now, every = 60_000, keepAfter = () => true, keepFor = 3 * 60_000, retry = 15_000, afterEnd = every,
   restore = () => undefined, remember = () => {},
 }: FeedOptions) {
   const listeners = new Set<() => void>();
@@ -160,7 +167,7 @@ export function createFriendsFeed({
   async function refresh(force = false) {
     if (state.account !== account()) reset();
     if (pending || !visible() || !connected()) return;
-    if (!force && (state.friends || state.failed) && now() - state.at < every) return;
+    if (!force && (state.friends || state.failed) && now() - state.at < (state.ended ? afterEnd : every)) return;
     const request = ++generation;
     const owner = state.account;
     pending = true;
@@ -184,7 +191,7 @@ export function createFriendsFeed({
         // An ended session, or an absence that lasted: the old contacts go. The saved list stays
         // for the next start unless the session itself has ended.
         if (!keepAfter(error)) remember(owner, undefined);
-        state = { account: owner, friends: undefined, failed: true, at: now() };
+        state = { account: owner, friends: undefined, failed: true, ended: !keepAfter(error), at: now() };
       }
       notify();
     } finally {

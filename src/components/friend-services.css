@@ -1,0 +1,43 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* The services of the Friends widget: the music widget's source icons (control-center-music.css), in the same corner. */
+.cc-friend-sources { display: flex; align-items: center; gap: clamp(3px, .34rem, 9px); }
+.cc-friend-source {
+  display: grid; place-items: center; flex: none;
+  width: clamp(20px, 2.05rem, 37px); height: clamp(20px, 2.05rem, 37px);
+  border-radius: var(--ui-radius-sm); corner-shape: var(--ui-corner);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-2);
+  transition: background-color .17s ease, color .17s ease;
+}
+.cc-friend-source svg { width: clamp(12px, 1.07rem, 19px); height: auto; }
+.cc-friend-source:hover { color: var(--ink); background: var(--glass-hi); }
+.cc-friend-source[aria-pressed=true] { color: var(--ink); background: color-mix(in srgb, var(--ink) 18%, transparent); }
+/* In the card: the height of its heading, over whichever service's card is there. */
+.cc-widget-friends { --cc-friend-sources: clamp(75px, 7.8rem, 146px); }
+.cc-widget-friends .cc-friend-sources { position: absolute; z-index: 2; top: 0; right: 4.1%; height: 18%; }
+.cc-widget-friends:has(.cc-friend-sources) .cc-social-header { padding-right: calc(var(--social-pad) + var(--cc-friend-sources)); }
+/* The call's title stays in the middle of the card: the same room on both sides. */
+.cc-widget-friends:has(.cc-friend-sources) .cc-room-title { padding-inline: var(--cc-friend-sources); }
+/* Over a game's picture the heading is white on dark in both themes: the icons with it. */
+.cc-widget-friends:has(.cc-friend-scene > img:not([hidden])) .cc-friend-source { background: #171820bf; color: #ffffffc7; }
+.cc-widget-friends:has(.cc-friend-scene > img:not([hidden])) .cc-friend-source:is(:hover, [aria-pressed=true]) { background: #ffffff38; color: white; }
+/* In the expanded widget: the top right of its last card. */
+.cc-friend-sources.is-page { flex: none; gap: max(5px, .5rem); color: var(--ui-ink-2); }
+.cc-friend-sources.is-page .cc-friend-source { width: max(26px, 2.6rem); height: max(26px, 2.6rem); }
+.cc-friend-sources.is-page .cc-friend-source svg { width: max(14px, 1.3rem); }
+.cc-dx-friends .cc-friend-sources.is-page { margin-block: -.65rem; }
+.sf-card, .cc-dx-card.is-signin { position: relative; }
+:is(.sf-card, .cc-dx-card.is-signin) > .cc-friend-sources.is-page { position: absolute; z-index: 1; top: 1.3rem; right: 1.4rem; }
+/* Over the picture of the friend's game. */
+.sf-voice:has(> .sf-game > .spotify-picture) > .cc-friend-sources.is-page .cc-friend-source { background: #171820bf; color: #ffffffc7; }
+.sf-voice:has(> .sf-game > .spotify-picture) > .cc-friend-sources.is-page .cc-friend-source:is(:hover, [aria-pressed=true]) { background: #ffffff52; color: white; }
+/* Someone from Xbox has no conversation to read here: their game takes the room of the two cards. */
+.cc-widget-page.sf-page[data-service=xbox] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 2.55fr); }
+.sf-page[data-service=xbox] .sf-chat > header { padding-inline-end: 15rem; }
+.sf-page[data-service=xbox] .sf-chat > .sf-game { flex: 1; margin: 0 -1.8rem -1.8rem; }
+.sf-game > img { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; mask-image: linear-gradient(#000 12%,transparent 86%); }
+@media (max-height: 640px), (max-width: 1050px) {
+  .sf-page[data-service=xbox] .sf-chat > .sf-game { margin: 0 -1rem -1rem; }
+  .sf-page[data-service=xbox] .sf-chat > header { padding-inline-end: 12rem; }
+}
+@media (prefers-reduced-motion: reduce) { .cc-friend-source { transition: none; } }

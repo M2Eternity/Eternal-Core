@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The selected cover follows the Home shelf's leading gutter. Only the screen
    edge clips moving cards. Text and the player keep their normal inset. */
 .aster-tab-page:is(.music-bp, .cinema-page[data-cinema-route="home"]) {

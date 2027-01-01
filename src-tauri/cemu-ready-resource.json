@@ -19,6 +19,11 @@
     "size": 11275,
     "sha256": "52accce85102e17073b6cddc592e5cae41c8a2671a4d3eb68364b12ffaaa8a96"
   },
+  "notices": {
+    "filename": "Third-Party-Notices.txt",
+    "size": 273183,
+    "sha256": "abe4f37846380f48bef1dc0240c8df0eaddfd9ce0fe94ebea67a2e972a4f699a"
+  },
   "vendored_notices": [
     {
       "component": "cubeb",

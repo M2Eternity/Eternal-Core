@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { artEdge, rememberDecoded } from "../artLoader";
 import { pictureSources } from "./ControlCenterCarousel";
 import { articleImage, type Headline } from "./controlCenterNews";

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use tauri::State;
 
 use crate::spotify_connect::{MusicQueue, PlayerChange, PlayerControls, QueueChange, SpotifyConnect, SpotifyMedia, SpotifyQuality, SpotifyRecentTrack, SpotifyStatus};

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useLayoutEffect, type RefObject } from "react";
 import { isTauri } from "./api";
 import { invoke } from "./asterApi";

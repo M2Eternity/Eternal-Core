@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Onda: a single motion from the press to the logo's arrival. No game audio is loaded here.
 import { cue } from "./sound";
 

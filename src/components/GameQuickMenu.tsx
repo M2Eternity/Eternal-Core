@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { XBOX_PAD_ICON } from "./XboxPadIcon";
 import { artEdge } from "../artLoader";
 import { readDisplayModes } from "../displayModes";
@@ -5,16 +6,18 @@ import { AppRemovalConfirmation } from "./ActionConfirmation";
 import { SteamWayChooser } from "./SteamWayChooser";
 import { backdropDismiss } from "./backdropDismiss";
 import { PinOutline } from "./ShortcutGlyph";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { api, type MoveDestination } from "../api";
 import { useGameMove } from "../gameMove";
+import { useCompressionEstimate, useCompressionJob, useCompressionStatus, worthCompressing } from "../gameCompression";
 import { MoveInstallDialog } from "./MoveInstallDialog";
 import { shelf } from "../homeGames";
 import { HOME_PIN_LIMIT, patchAster } from "../aster";
 import { cloudSavesAvailable, gameDualSenseDefault, gameDualSenseLive, gameFolderAvailable, gameLauncherSkip, gameLaunchOptionsAvailable, gameShortcutArguments, syncCloudSaves } from "../asterApi";
-import { emulatedGameSettings, emulationTexturePack, gameHasImprovements, gameHasTexturePack, gameImprovements, type GameImprovements, type TexturePack } from "../emulator";
+import { askEmulatedMenu, emulatedTiles, isEmulated, useEmulatedAnswer } from "../emulatedMenu";
+import { emulatedGameSettings } from "../emulator";
 import { useGridColumns, useScrollFocus } from "../hooks";
 import { errorText, t } from "../i18n";
 import { Layer, useInput } from "../input";
@@ -23,6 +26,7 @@ import { commitSettings, removeAppFromAster, removeFromHome, setHidden, sourceLa
 import type { Details, Game } from "../types";
 import { lastPlayed, playedTime, size } from "../util";
 import { ArtPicker } from "./ArtPicker";
+import { asterPath } from "./AsterIcon";
 import { AsterVisionMark } from "./AsterVisionIcon";
 import { EmulationEnhancements } from "./EmulationEnhancements";
 import { EmulatorNativeSettings } from "./EmulatorNativeSettings";
@@ -33,9 +37,11 @@ import { GameMetadataEditor } from "./GameMetadataEditor";
 import { GameWorkspace } from "./GameWorkspace";
 import { useHints } from "./Hints";
 import { useGameLanguages } from "../gameLanguages";
+import { launcherInstallFeedback, openInstallClient, throughLauncher } from "../storeInstall";
 import { GameLanguageField } from "./GameLanguageField";
 import { ControllerDriverNeeded, GamePadTypeField, type XboxPadType } from "./GamePadTypeField";
 import { GameChoiceField } from "./GameChoiceField";
+import { GameCompression, roughly } from "./GameCompression";
 import { GamePowerField } from "./GamePowerField";
 import { hasPowerModes } from "../usePowerControls";
 import { controllerDriverReady, type ControllerDriverId } from "../controllerDrivers";
@@ -48,15 +54,29 @@ import { TagPreview } from "./CoverTag";
 import { SetupScroll } from "./SetupScroll";
 import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
+import { useEpicOverlayProperty } from "../eternal/game/epicOverlay"; // Core 4.1.0
 import { takeCoreMenuPage } from "../eternal/game/customize"; // Core 2.1.0
 import { openForge } from "../eternal/forge/tile"; // Core 3.3.0: cheats and patches are on Forge's page
 import { useCoreControlled } from "../eternal/control/gameMode"; // Core 3.3.0
 import { useCoreMarks } from "../eternal/shell/marks";
-import { ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS } from "../eternal/asterGuards"; // Core 3.5.0
+import { ASTER_COMPRESSION, ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS } from "../eternal/asterGuards"; // Core 3.5.0
 import { coreArtworkDraft, coreLookRows, coreOptionOrder, CoreOptionChevron, CoreOptionsHead, CoreOptionSub, coreSheetMotion, useCoreOptionItems } from "../eternal/game/options"; // Core: Game settings, DLC, Mark as complete, Uninstall; 2.0.0 the sheet
 
-type Page = "menu" | "properties" | "metadata" | "artwork" | "association" | "curtain" | "theme" | "enhancements" | "emulator" | "lossless" | "core-look"; // Core 2.0.0: core-look
-type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void };
+type Page = "menu" | "properties" | "metadata" | "artwork" | "association" | "curtain" | "theme" | "enhancements" | "emulator" | "lossless" | "compression" | "core-look"; // Core 2.0.0: core-look
+type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; value?: string;
+  /** It has a value and still opens a page of its own, not a list. */
+  opens?: boolean; run: () => void };
+/** Andrea, 29 Dec: Properties by section, the names at the left and the options of the one in use beside them. Every
+ *  option is in one of these, in this order; one missing here would show in the first. */
+const SECTIONS = [
+  { id: "game", rows: ["name", "sort-name", "tag", "metadata", "association", "language", "hidden", "pcgamingwiki"] },
+  { id: "graphics", rows: ["hdr", "hdr-reset", "dlss", "optiscaler", "lossless", "core-lossless", "in-game"] },
+  { id: "controller", rows: ["dualsense-xbox", "pad-type", "pad-control"] },
+  { id: "launch", rows: ["launch-options", "steam-way", "skip-launcher", "epic-overlay", "power"] },
+  { id: "files", rows: ["folder", "launcher", "move", "compress", "verify", "executable", "cloud-saves"] },
+] as const;
+type SectionId = typeof SECTIONS[number]["id"];
+const placed = new Set<string>(SECTIONS.flatMap((section) => section.rows.map((row) => "property-" + row)));
 const launchOptionsMaxLength = 2048;
 
 /** How long typing pauses before a property field saves what it holds. */
@@ -69,8 +89,8 @@ const propertySaveDelay = 1500;
  * click elsewhere, Enter, Esc, the keyboard's Cancel or closing Properties. Esc never takes the text
  * back. A value `save` refuses (an empty name) is not kept: the field shows the saved one again once left.
  */
-function PropertyField({ id, label, saved, placeholder, maxLength, selected, disabled, keyboard, onSelect, onCloseKeyboard, onLeave, save, preview }: {
-  id: string; label: string; saved: string; placeholder?: string; maxLength: number; selected: boolean; disabled: boolean;
+function PropertyField({ id, label, icon, saved, placeholder, maxLength, selected, disabled, keyboard, onSelect, onCloseKeyboard, onLeave, save, preview }: {
+  id: string; label: string; icon: ReactNode; saved: string; placeholder?: string; maxLength: number; selected: boolean; disabled: boolean;
   keyboard: boolean; onSelect: () => void; onCloseKeyboard: () => void; onLeave: () => void; save: (value: string) => Promise<void> | void;
   /** Shown beside the field while it is selected or under the pointer, with what it holds now. */
   preview?: (value: string, field: React.RefObject<HTMLElement | null>, shown: boolean) => ReactNode;
@@ -134,10 +154,10 @@ function PropertyField({ id, label, saved, placeholder, maxLength, selected, dis
     field.current?.blur();
     onLeave();
   };
-  return <div className="game-launch-options-control"
+  return <div className={`game-launch-options-control${selected ? " is-focused" : ""}`}
     onPointerEnter={preview && (() => setPointed(true))} onPointerLeave={preview && (() => setPointed(false))}>
     {preview?.(value, field, selected || typing || keyboard || pointed)}
-    <label className="setup-input-label" htmlFor={inputId}>{label}</label>
+    <label className="setup-input-label" htmlFor={inputId}><span className="settings-label-with-icon"><MenuIcon>{icon}</MenuIcon>{label}</span></label>
     <div className="setup-input-field">
       <input ref={field} id={inputId} type="text" value={value} disabled={disabled}
         autoComplete="off" spellCheck={false} maxLength={maxLength} placeholder={placeholder} data-game-menu-action={id}
@@ -152,6 +172,7 @@ function PropertyField({ id, label, saved, placeholder, maxLength, selected, dis
             leave();
           }
         }} />
+      <span className="game-property-end"><MenuIcon>{glyph.rename}</MenuIcon></span>
     </div>
     {keyboard && <InlineKeyboard field={field} value={value} onChange={change} maxLength={maxLength} restoreOnCancel={false}
       onConfirm={(next) => { flush(next); onCloseKeyboard(); }} onCancel={() => { flush(); onCloseKeyboard(); }} />}
@@ -184,8 +205,18 @@ const glyph = {
   properties: <path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-6 1v4" />,
   // Tabler «file-check».
   verify: <path d="M14 3v4a1 1 0 0 0 1 1h4M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2zM9 15l2 2l4 -4" />,
+  launcher: <path d="M12 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M11 13l9-9m-5 0h5v5" />,
   rename: <path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4" />,
   metadata: <path d="M4 5h16M4 10h16M4 15h9M4 20h12" />,
+  // Tabler «sort-descending», «tag», «player-play», «device-desktop», «chevron-right», «chevron-down»,
+  // and the Emulation tab's own icon.
+  sort: <path d="M4 6h9M4 12h7M4 18h7M15 15l3 3l3 -3M18 6v12" />,
+  tag: <path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z" />,
+  play: <path d="M7 4v16l13 -8z" />,
+  screen: <path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1zM7 20h10M9 16v4M15 16v4" />,
+  go: <path d="M9 6l6 6l-6 6" />,
+  choose: <path d="M6 9l6 6l6 -6" />,
+  emulation: <path d={asterPath("arcade")} />,
   association: <path d="m10 13 4-4m-7 7-1.6 1.6a3 3 0 0 1-4.2-4.2L6 8.6a3 3 0 0 1 4.2 0m3.6.8 1.6-1.6a3 3 0 0 1 4.2 4.2l-4.8 4.8a3 3 0 0 1-4.2 0" />,
   cloud: <path d="M7.5 18H6a4 4 0 0 1-.2-8A6 6 0 0 1 17.4 8.6 4.7 4.7 0 0 1 18 18h-1.5M12 12v8m-2.5-2.5L12 20l2.5-2.5" />,
   artwork: art,
@@ -210,6 +241,8 @@ const glyph = {
   systemHdr: <path d="M12 16h-8a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v7M7 20h5M9 16v4M17.001 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M19.001 15.5v1.5M19.001 21v1.5M22.032 17.25l-1.299 .75M17.27 20l-1.3 .75M15.97 17.25l1.3 .75M20.733 20l1.3 .75" />,
   // Tabler «folder-symlink»: the same icon as moving games in Settings.
   move: <path d="M3 21v-4a3 3 0 0 1 3 -3h5M8 17l3 -3l-3 -3M3 11v-5a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8" />,
+  // Tabler «arrows-minimize».
+  compress: <path d="M5 9l4 0l0 -4M3 3l6 6M5 15l4 0l0 4M3 21l6 -6M19 9l-4 0l0 -4M15 9l6 -6M19 15l-4 0l0 4M15 15l6 6" />,
   // Tabler «mouse».
   // Tabler «home-minus».
   homeRemove: <path d="M19 15v-3h2l-9 -9l-9 9h2v7a2 2 0 0 0 2 2h5.5M16 19h6M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2" />,
@@ -238,6 +271,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const coreMarks = useCoreMarks(); // Core 3.3.0
   const prefs = useStore((state) => state.settings?.aster);
   const coreLossless = useLosslessProperty(current, !!libraryGame && !appMenu && !current.site); // Core: Lossless Scaling
+  const coreEpicOverlay = useEpicOverlayProperty(current, !!libraryGame && !appMenu && !current.site); // Core 4.1.0
   const coreItems = useCoreOptionItems(current, !!libraryGame, onClose); // Core: src/eternal/game/options.tsx
   const fromHome = useStore((state) => state.gameMenuFromHome);
   // A running game stays on Home while it runs: removing it is offered once it is closed.
@@ -246,31 +280,20 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const [removalOpen, setRemovalOpen] = useState(false);
   const removed = useRef(false);
   const [menuFocus, setMenuFocus] = useState(() => coreItems.sheet ? "" : "properties"); // Core 3.1.0 (G1): Core's sheet starts on its first row
-  const [propertyFocus, setPropertyFocus] = useState(game.kind === "app" ? "property-name" : "property-metadata");
+  const [propertyFocus, setPropertyFocus] = useState("");
+  const [sectionId, setSection] = useState<SectionId>("game");
+  const [zone, setZone] = useState<"sections" | "rows">("sections");
+  // Coming from the menu, Properties arrives with a movement; back from one of its own pages it is simply there.
+  const [arriving, setArriving] = useState(false);
   const isEmulatedGame = current.source === "custom" && current.sourceId.startsWith("emu-");
-  const [enhancements, setEnhancements] = useState<{ id: string; texture?: TexturePack; choices?: GameImprovements }>();
-  const gameEnhancements = enhancements?.id === current.id ? enhancements : undefined;
+  const answer = useEmulatedAnswer(current.id);
   useEffect(() => {
-    // Core 3.3.0: opening a game's options reads nothing from the web; Forge does when he opens the game's cheats there.
-    if (!isEmulatedGame || appMenu || coreMarks || page !== "menu") return;
-    let active = true;
-    const id = current.id;
-    const update = (result: { texture?: TexturePack; choices?: GameImprovements }) => {
-      if (active) setEnhancements((previous) => ({ ...(previous?.id === id ? previous : {}), id, ...result }));
-    };
-    void emulationTexturePack(id).then((texture) => update({ texture }), () => update({ texture: undefined }));
-    void gameImprovements(id).then((choices) => update({ choices }), () => update({ choices: undefined }));
-    return () => { active = false; };
-  }, [isEmulatedGame, appMenu, coreMarks, page, current.id]);
-  // The id of the game whose emulator keeps settings per game (and has this game's code): only then the tile.
-  const [ownEmulatorSettings, setOwnEmulatorSettings] = useState<string>();
-  useEffect(() => {
-    if (!isEmulatedGame || appMenu) return;
-    let active = true;
-    const id = current.id;
-    void invoke("emulator_game_settings", { game: id }).then(() => { if (active) setOwnEmulatorSettings(id); }, () => {});
-    return () => { active = false; };
-  }, [isEmulatedGame, appMenu, current.id]);
+    if (isEmulated(current) && page === "menu") void askEmulatedMenu(current.id).catch(() => {});
+  }, [isEmulatedGame, appMenu, page, current.id]);
+  // The tiles the menu opened with stay where they are while it is open. One found only now goes after the last,
+  // where it moves nothing, and takes its place the next time.
+  const known = emulatedTiles(current.id);
+  const opened = useMemo(() => emulatedTiles(current.id), [current.id, page === "menu"]);
   const [metadata, setMetadata] = useState<{ key: string; value: Details | null }>();
   const [executable, setExecutable] = useState<{ id: string; path: string | null }>();
   // Andrea, 21 Dec: an emulated game's data says which ROM it is and where it is on this PC.
@@ -303,6 +326,11 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const languages = useGameLanguages(libraryGame, !appMenu);
   const [languageOpen, setLanguageOpen] = useState(false);
   const moving = !!useGameMove(current.id);
+  const eligible = !!libraryGame && !appMenu && !isEmulatedGame && !current.emulationPlatform && !current.site;
+  const { status: compression } = useCompressionStatus(current.id, ASTER_COMPRESSION && eligible && current.installed);
+  const compressing = useCompressionJob(current.id);
+  // Pieces of the game's files are read only once its Files are in view.
+  const { estimate } = useCompressionEstimate(current.id, !!compression && !compression.packed && page === "properties" && sectionId === "files");
   const cloudPending = useRef(false);
   // The text field whose on-screen keyboard is open: name, «Sort as» or launch options.
   const [editing, setEditing] = useState<string | null>(null);
@@ -313,7 +341,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const steamWays = current.source === "steam" ? prefs?.steamLaunchWays?.[current.id] : undefined;
   const [wayOpen, setWayOpen] = useState(false);
   const override = prefs?.gameDualSenseAsXbox?.[current.id];
-  const padType: XboxPadType = prefs?.gameXboxPadType?.[current.id] === "xbox360" ? "xbox360" : "xboxone";
+  const padType: XboxPadType = prefs?.gameXboxPadType?.[current.id] ?? prefs?.gamePadType ?? "xboxone";
   const [padTypeOpen, setPadTypeOpen] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const [powerKnown, setPowerKnown] = useState(powerModes);
@@ -334,17 +362,16 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const [padDefault, setPadDefault] = useState<{ id: string; enabled: boolean }>();
   // Core: a game Core Control runs has its virtual Xbox pad already, so Aster's own pad isn't offered there.
   const padByCore = useCoreControlled(current, !!libraryGame && !appMenu && !current.site);
-  const padEligible = !!libraryGame && !appMenu && !isEmulatedGame && !current.emulationPlatform && !current.site;
-  const eligible = padEligible && padByCore === false;
+  const padEligible = eligible && padByCore === false;
   useEffect(() => {
-    if (!eligible || override != null) return;
+    if (!padEligible || override != null) return;
     let active = true;
     const apply = (enabled: boolean) => {
       if (active) setPadDefault({ id: current.id, enabled: enabled === true });
     };
     void gameDualSenseDefault(current.id).then(apply, () => apply(false));
     return () => { active = false; };
-  }, [eligible, current.id, override]);
+  }, [padEligible, current.id, override]);
   const [dlss, setDlss] = useState<{ id: string; on: boolean } | undefined>(() => {
     const on = lastDlss.get(current.id);
     return on === undefined ? undefined : { id: current.id, on };
@@ -417,8 +444,11 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const interactive = ownSurface && !removalOpen && !choosingExecutable && !editing && !saving && !moveOpen && !languageOpen && !padTypeOpen && !powerOpen && !optiOpen && !driverNeeded;
   const detailsPage = page === "metadata";
   const focused = page === "properties" ? propertyFocus : menuFocus;
-  const setFocused = page === "properties" ? setPropertyFocus : setMenuFocus;
-  useScrollFocus(list, page + ":" + focused);
+  const setFocused = page === "properties" ? (id: string) => { setPropertyFocus(id); setZone("rows"); } : setMenuFocus;
+  const selectRow = (id: string) => { setPropertyFocus(id); setZone("rows"); };
+  // Before the row is brought into view: another section starts from its top.
+  useLayoutEffect(() => { list.current?.scrollTo({ top: 0, behavior: "instant" }); }, [sectionId]);
+  useScrollFocus(list, `${page}:${zone}:${focused}`, { page: page + sectionId });
   useEffect(() => {
     if (!cloudEligible || cloudAvailable?.key === cloudKey) return;
     let active = true;
@@ -499,8 +529,9 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     if (page === "menu") return onClose();
     if (page === "core-look") { setMenuFocus("core-look"); return setPage("menu"); } // Core 2.0.0
     if (page === "metadata") setMetadata(undefined);
+    setArriving(false);
     // Emulation opens from the menu and from Properties: it goes back where it was opened.
-    setPage(page === "metadata" || page === "association" || page === "lossless" ? "properties" : "menu");
+    setPage(page === "metadata" || page === "association" || page === "lossless" || page === "compression" ? "properties" : "menu");
   };
 
   const syncCloud = async () => {
@@ -618,13 +649,14 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const choosePadType = async (type: XboxPadType) => {
     setSaving(true);
     try {
-      if (type === "xbox360" && !await controllerDriverReady("xbox-360")) {
-        void api.log("info", "virtual pad: xbox-360 driver missing, controller type left as it was");
-        return setDriverNeeded("xbox-360");
+      const driver: ControllerDriverId = type === "xbox360" ? "xbox-360" : "xbox-one";
+      if (!await controllerDriverReady(driver)) {
+        void api.log("info", `virtual pad: ${driver} driver missing, controller type left as it was`);
+        return setDriverNeeded(driver);
       }
       await commitSettings((settings) => {
         const next = { ...settings.aster?.gameXboxPadType };
-        if (type === "xbox360") next[current.id] = type;
+        if (type === "xbox360" || settings.aster?.gamePadType === "xbox360") next[current.id] = type;
         else delete next[current.id];
         return { ...settings, aster: { ...settings.aster, gameXboxPadType: next } };
       });
@@ -769,9 +801,17 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       setSaving(false);
     }
   }
+  const emulation: Item = { id: "emulator", label: t("Emulation"), icon: glyph.emulation, run: () => setPage("emulator") };
+  const enhancements: Item = { id: "enhancements", label: t("Enhancements"), icon: glyph.favorite, run: () => setPage("enhancements") };
   const asterActions: Item[] = [
     ...coreItems.first, // Core: Game settings, DLC
-    { id: "properties", label: t("Properties"), icon: glyph.properties, run: () => setPage("properties") },
+    { id: "properties", label: t("Properties"), icon: glyph.properties, run: () => {
+      setArriving(true);
+      setSection("game");
+      setPropertyFocus("");
+      setZone(sections.length > 1 ? "sections" : "rows");
+      setPage("properties");
+    } },
     { id: "artwork", label: t("Artwork"), icon: glyph.artwork, run: () => setPage("artwork") },
     ...(!appMenu ? [
       { id: "curtain", label: t("Launch curtain"), icon: glyph.curtain, run: () => setPage("curtain") },
@@ -780,15 +820,11 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
         run: () => { void toggleFavorite(current).catch((error) => toast(errorText(error), "warn")); } }] : []),
       // Andrea, 14 Dec: «emulazione e miglioramenti come tab devono venire dopo aggiungi ai preferiti». Emulation
       // is the emulator's settings for this game alone, shown where the emulator keeps settings per game.
-      ...(isEmulatedGame && ownEmulatorSettings === current.id ? [{
-        id: "emulator", label: t("Emulation"), icon: glyph.controller, run: () => setPage("emulator"),
-      }] : []),
+      ...(isEmulatedGame && opened.settings ? [emulation] : []),
       ...(isEmulatedGame && coreMarks && current.installed ? [{ // Core 3.3.0: always there, on Forge's page
         id: "enhancements", label: t("Patches and cheats"), icon: glyph.favorite, run: () => { onClose(); openForge(current, "installed"); },
       }] : []),
-      ...(isEmulatedGame && !coreMarks && (gameHasTexturePack(gameEnhancements?.texture) || gameHasImprovements(gameEnhancements?.choices)) ? [{
-        id: "enhancements", label: t("Enhancements"), icon: glyph.favorite, run: () => setPage("enhancements"),
-      }] : []),
+      ...(isEmulatedGame && !coreMarks && opened.enhancements ? [enhancements] : []),
       ...(libraryGame && (current.installed || pinned) ? [{
         id: "home-pin", label: t("Keep on Games Home"), checked: pinned, icon: <PinOutline />,
         run: () => void toggleHomePin(),
@@ -798,6 +834,8 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
         id: "home-remove", label: t("Remove from Home"), icon: glyph.homeRemove,
         run: () => { if (!saving) void removeFromHome(current).then((done) => { if (done) onClose(); }); },
       }] : []),
+      ...(isEmulatedGame && known.settings && !opened.settings ? [emulation] : []),
+      ...(isEmulatedGame && !coreMarks && known.enhancements && !opened.enhancements ? [enhancements] : []),
     ] : []),
     ...coreItems.last, // Core: Mark as complete, a ROM's Uninstall
     ...(appMenu && libraryGame ? [{ id: "remove-app", label: t("Remove"),
@@ -822,12 +860,21 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     // An emulated game: its game file's folder, under «Fix association» like a PC game's files (Andrea, E8).
     ...(!current.site && (current.installDir || folderAvailable === current.id || isEmulatedGame) ? [{ id: "property-folder", label: t("Browse local files"), icon: glyph.folder,
       run: () => void api.openGameFolder(current.id).catch((error) => toast(errorText(error), "warn")) }] : []),
+    // A recomp's versions, mods, setup and settings are in RecompLauncher: its page of this game. The other launchers just open.
+    ...(libraryGame && throughLauncher(current.source) ? [{ id: "property-launcher", label: t("Open {store}", { store: sourceLabel(current) }),
+      icon: glyph.launcher, run: () => void openInstallClient(current.id).catch((error) => toast(launcherInstallFeedback(current.source, error) ?? errorText(error), "warn")) }] : []),
     // Steam's «Move install folder», for every store where Aster can move a game safely: a popup
     // with the destinations, then the move runs in the RS menu.
     ...(movable?.id === current.id && movable.destinations.length && !moving ? [{ id: "property-move", label: t("Move install folder"),
       icon: glyph.move, run: () => setMoveOpen(true) }] : []),
     ...(movable?.id === current.id && movable.unavailable && !moving ? [{ id: "property-move", label: t("Move install folder"),
       icon: glyph.move, note: t(movable.unavailable), run: () => toast(t(movable.unavailable!), "warn", "system", current.id) }] : []),
+    // Andrea, 29 Dec: the game's files compressed by Windows; the work is followed from the RS menu.
+    ...(ASTER_COMPRESSION && eligible && current.installed && compression && !moving ? [{ id: "property-compress", label: t("Compress the game"), icon: glyph.compress,
+      value: compressing ? t(compressing.state === "paused" ? "Paused" : compressing.state === "queued" ? "Queued" : compressing.work === "pack" ? "Compressing…" : "Restoring the files…")
+        : compression.packed ? t("{size} freed", { size: size(compression.before - compression.after) })
+        : estimate && worthCompressing(estimate) ? t("Frees about {size}", { size: roughly(estimate.full - estimate.balanced) }) : undefined,
+      note: t("The game takes up less space on the drive and works as before."), opens: true, run: () => setPage("compression") }] : []),
     // Steam's «Verify integrity of game files», done by Aurelia; progress shows in the pill.
     ...(libraryGame && current.source === "steam" && current.installed ? [{ id: "property-verify", label: t("Verify game files"), icon: glyph.verify,
       run: () => void api.steamVerifyGame(current.id).catch((error) => toast(errorText(error), "warn")) }] : []),
@@ -863,9 +910,9 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     // Andrea, 27 Dec: only with Lossless Scaling on this PC. Emulated games too.
     ...(libraryGame && !appMenu && !current.site && current.installed && lossless ? [{ id: "property-lossless", label: "Lossless Scaling", icon: glyph.lossless,
       note: t("Smoother movement and a sharper picture, with settings for this game alone."), run: () => setPage("lossless") }] : []),
-    ...(eligible && dualSenseAsXbox != null ? [{ id: "property-dualsense-xbox", label: t("Use controller as Xbox One controller"), icon: XBOX_PAD_ICON,
+    ...(padEligible && dualSenseAsXbox != null ? [{ id: "property-dualsense-xbox", label: t("Use controller as Xbox One controller"), icon: XBOX_PAD_ICON,
       checked: dualSenseAsXbox, run: () => { if (!saving) void toggleDualSense(); } }] : []),
-    ...(eligible && dualSenseAsXbox ? [{ id: "property-pad-type", run: () => setPadTypeOpen(true),
+    ...(padEligible && dualSenseAsXbox ? [{ id: "property-pad-type", run: () => setPadTypeOpen(true),
       note: t("Some games recognize only the Xbox 360 controller. If the controller does nothing in this game, choose Xbox 360.") }] : []),
     // Andrea, 27 Dec: only with the switch in Settings on, and on by itself. Turned off, it is remembered, and Aster
     // leaves the game's window as the game made it too: so a «no» can always be taken back here.
@@ -880,6 +927,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       note: t("Aster moves the pointer and types for you in this app. Turn it off if the app already works with a controller."),
       run: () => { if (!saving) void togglePadControl(); } }] : []),
     ...coreLossless, // Core: src/eternal/lossless
+    ...coreEpicOverlay, // Core 4.1.0: src/eternal/game/epicOverlay.tsx
     // Kept apart from what is typed under Launch options, which is never changed (launch_arguments.rs).
     ...(eligible && current.installed && launcherSkip?.id === current.id ? [{ id: "property-skip-launcher",
       label: t("Skip the launcher"), icon: glyph.skipLauncher, checked: skipsLauncher,
@@ -890,19 +938,36 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     ...(launchAvailable?.id === current.id && launchAvailable.available
       ? [{ id: "property-launch-options", run: () => setLaunchKeyboard(true) }] : []),
     // Tabler «external-link»: the game's page opens in the browser.
-    ...(padEligible ? [{ id: "property-pcgamingwiki", label: "PCGamingWiki", busy: wikiBusy,
+    ...(eligible ? [{ id: "property-pcgamingwiki", label: "PCGamingWiki", busy: wikiBusy,
       icon: <path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5" />, run: openWiki }] : []),
     // Tabler «player-play».
     ...(libraryGame && steamWays && steamWays.options.length > 1 ? [{ id: "property-steam-way", label: t("Steam launch option"),
-      icon: <path d="M7 4v16l13 -8z" />, note: steamWays.always && steamWays.options.includes(steamWays.always) ? steamWays.always : t("Ask every time"),
+      icon: glyph.play, value: steamWays.always && steamWays.options.includes(steamWays.always) ? steamWays.always : t("Ask every time"),
       run: () => setWayOpen(true) }] : []),
     ...(languages && libraryGame ? [{ id: "property-language", run: () => setLanguageOpen(true) }] : []),
   ];
-  const rows = page === "properties" ? properties : page === "core-look" ? coreLookRows(asterActions) : actions; // Core 2.0.0
+  const executablePath = executable?.id === current.id ? executable.path : null;
+  const paths: [string, string][] = [
+    ...(executablePath ? [[t("Executable"), executablePath] as [string, string]] : []),
+    ...(rom?.id === current.id && rom.path ? [[t("ROM file"), rom.path] as [string, string]] : []),
+    ...(current.installDir && !current.site ? [[t("Installation folder"), current.installDir] as [string, string]] : []),
+  ];
+  const sectionNames: Record<SectionId, [string, ReactNode]> = {
+    game: [t(appMenu ? "App" : "Game"), glyph.properties], graphics: [t("Graphics"), glyph.screen],
+    controller: [t("Controller"), glyph.controller], launch: [t("Launch"), glyph.play], files: [t("Files"), glyph.folder],
+  };
+  const sections = SECTIONS.map(({ id, rows }) => ({ id, rows: [
+    ...rows.flatMap((row) => properties.filter((item) => item.id === "property-" + row)),
+    ...(id === "game" ? properties.filter((item) => !placed.has(item.id)) : []),
+  ] })).filter(({ id, rows }) => rows.length > 0 || id === "files" && paths.length > 0);
+  const section = sections.find(({ id }) => id === sectionId) ?? sections[0];
+  const chooseSection = (id: SectionId) => { setSection(id); setPropertyFocus(""); setZone("sections"); };
+  const inRows = page !== "properties" || zone === "rows" || sections.length < 2;
+  const rows = page === "properties" ? section?.rows ?? [] : page === "core-look" ? coreLookRows(asterActions) : actions; // Core 2.0.0
   const index = Math.max(0, rows.findIndex((item) => item.id === focused));
-  const selectedField = ownSurface ? rows[index]?.id : undefined;
+  const selectedField = ownSurface && inRows ? rows[index]?.id : undefined;
   // Andrea, 22 Dec: a row's explanation opens right under that row, only while the pointer or the focus is on it.
-  const noteRow = (rows.find((item) => item.id === hovered) ?? (ownSurface ? rows[index] : undefined))?.id;
+  const noteRow = (rows.find((item) => item.id === hovered) ?? (ownSurface && inRows ? rows[index] : undefined))?.id;
   useLayoutEffect(() => {
     // A field keeps the caret only while it is the selected row.
     const active = document.activeElement;
@@ -942,20 +1007,38 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       toast(errorText(error), "warn");
     }
   };
-  const fields: Record<string, { label: string; saved: string; placeholder?: string; maxLength: number; save: (value: string) => Promise<void>;
+  const fields: Record<string, { label: string; icon: ReactNode; saved: string; placeholder?: string; maxLength: number; save: (value: string) => Promise<void>;
     preview?: (value: string, field: React.RefObject<HTMLElement | null>, shown: boolean) => ReactNode }> = {
-    "property-name": { label: t("Name"), saved: current.name, maxLength: 180, save: saveName },
-    "property-sort-name": { label: t("Sort as"), saved: libraryGame?.sortAs ?? "", placeholder: current.name, maxLength: 180,
+    "property-name": { label: t("Name"), icon: glyph.rename, saved: current.name, maxLength: 180, save: saveName },
+    "property-sort-name": { label: t("Sort as"), icon: glyph.sort, saved: libraryGame?.sortAs ?? "", placeholder: current.name, maxLength: 180,
       save: saveSortName },
-    "property-tag": { label: t("Tag"), saved: libraryGame?.userTag ?? "", placeholder: t("Add a personal note here"), maxLength: 180,
+    "property-tag": { label: t("Tag"), icon: glyph.tag, saved: libraryGame?.userTag ?? "", placeholder: t("Add a personal note here"), maxLength: 180,
       save: saveTag, preview: (value, field, shown) => <TagPreview game={current} text={value} anchor={field} shown={shown && ownSurface} /> },
-    "property-launch-options": { label: t("Launch options"), saved: savedOptions,
+    "property-launch-options": { label: t("Launch options"), icon: glyph.executable, saved: savedOptions,
       placeholder: shortcutArguments?.id === current.id ? shortcutArguments.text : t("Example: -windowed"),
       maxLength: launchOptionsMaxLength, save: saveLaunchOptions },
   };
   const priority = Layer.modal - 1;
   useInput((action) => {
-    if (action === "b" || action === "menu") return back();
+    if (action === "menu") return back();
+    if (page === "properties") {
+      const at = sections.indexOf(section);
+      // Core 4.1.0: L1 and R1 change tabs on every Core screen; Aster mode keeps L2 and R2.
+      const [before, after] = coreMarks ? ["lb", "rb"] : ["lt", "rt"];
+      const turn = action === before || action === after;
+      if (turn || !inRows) {
+        if (turn || action === "up" || action === "down") {
+          const next = sections[at + (action === before || action === "up" ? -1 : 1)];
+          return next ? chooseSection(next.id) : "edge";
+        }
+        if (action === "b") return back();
+        // By name: a row that arrives now above it must not take its place under the next press.
+        if ((action === "a" || action === "right") && rows.length) { setPropertyFocus(rows[0].id); return setZone("rows"); }
+        return ["a", "left", "right"].includes(action) ? "edge" : "silent";
+      }
+      if (sections.length > 1 && (action === "b" || action === "left")) return setZone("sections");
+    }
+    if (action === "b") return back();
     if (action === "a") return rows[index]?.run();
     if (page === "properties") {
       if (action === "up" || action === "down") {
@@ -979,8 +1062,9 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
 
   if (page === "emulator") return <EmulatorNativeSettings key="game-emulator" game={{ id: current.id, name: current.name }} onClose={back} />;
   if (page === "lossless") return <LosslessGameSettings key="game-lossless" game={current} onClose={back} />;
+  if (ASTER_COMPRESSION && page === "compression") return <GameCompression key="game-compression" game={current} onClose={back} />;
   if (page === "enhancements") return <EmulationEnhancements key="game-enhancements" game={current} onClose={back}
-    initialTexture={gameEnhancements?.texture} initialImprovements={gameEnhancements?.choices} />;
+    initialTexture={answer?.texture} initialImprovements={answer?.choices} />;
   if (page === "artwork") return <ArtPicker game={current} onClose={back} draft={coreArtworkDraft(current)} />; // Core: a RomM tile keeps its pick
   if (page === "association") return <GameAssociationPicker game={current} onClose={back} />;
   if (page === "curtain" || page === "theme") return <GameMediaSettings key={page} game={current} category={page} onClose={back} />;
@@ -988,35 +1072,23 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     loading={metadata?.key !== detailsKey} onClose={back} onReload={libraryGame ? () => setMetadata(undefined) : undefined} />;
 
   const lastSession = lastPlayed(current.lastPlayed);
-  const executablePath = executable?.id === current.id ? executable.path : null;
   const facts: [string, ReactNode][] = appMenu ? [
     [t("Source"), current.site ? t("Website") : t("App")],
-    ...(current.installDir && !current.site ? [[t("Installation folder"), current.installDir] as [string, ReactNode]] : []),
   ] : [
     // Andrea, 21 Dec: of a local or emulated game, «Local game» and «Installed» say nothing new. Only a store's
-    // game names where it comes from, and a local one its state when its files are gone.
+    // game names where it comes from, and a game its state when its files are gone.
     ...(current.source !== "custom" ? [[t("Source"), sourceLabel(current)] as [string, ReactNode]] : []),
-    ...(current.source !== "custom" || !current.installed
-      ? [[t("Installation status"), current.installed ? t("Installed") : t("Game not installed")] as [string, ReactNode]] : []),
-    ...(executablePath ? [[t("Executable"), <span className="game-menu-fact-file">
-      <span className="game-menu-fact-file-name">{fileName(executablePath)}</span>
-      <span className="game-menu-fact-file-path">{executablePath}</span>
-    </span>] as [string, ReactNode]] : []),
-    ...(rom?.id === current.id && rom.path ? [[t("ROM file"), <span className="game-menu-fact-file">
-      <span className="game-menu-fact-file-name">{fileName(rom.path)}</span>
-      <span className="game-menu-fact-file-path">{rom.path}</span>
-    </span>] as [string, ReactNode]] : []),
-    ...(current.installDir ? [[t("Installation folder"), current.installDir] as [string, ReactNode]] : []),
+    ...(!current.installed ? [[t("Installation status"), t("Game not installed")] as [string, ReactNode]] : []),
     ...(current.sizeBytes != null && !isEmulatedGame ? [[t("Size on disk"), size(current.sizeBytes)] as [string, ReactNode]] : []),
     [t("Playtime"), playedTime(current.playtimeMinutes)],
     ...(lastSession ? [[t("Last played"), lastSession] as [string, ReactNode]] : []),
   ];
   const title = t(page === "properties" ? "Properties" : page === "core-look" ? "Customization" : appMenu ? "App options" : coreItems.sheet ? "Options" : "Game options"); // Core 2.0.0
+  const facetList = (entries: [string, ReactNode][], className = "") => entries.length > 0 && <dl className={"game-menu-facts" + className}>
+    {entries.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
+  </dl>;
   const content = <SetupScroll label={title} className="game-menu-content" frameClassName="is-panel-list game-menu-scroll" viewportRef={list}>
       <div className={`game-menu-layout ${page === "properties" ? "is-properties" : ""}`} data-game-menu-view={page} tabIndex={-1} ref={body}>
-        {page === "properties" && <dl className="game-menu-facts">{facts.map(([key, value]) => (
-          <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
-        ))}</dl>}
         {page === "menu" && coreItems.sheet && <CoreOptionsHead game={current} />}{/* Core 2.0.0: the full time to beat */}
         {/* The page scrolls to a row before its explanation has opened under it: under the last one it stayed cut off. */}
         <div className="game-menu-items" ref={items} onTransitionEnd={({ target, propertyName }) => {
@@ -1030,17 +1102,17 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
           {rows.map((item, i) => {
             if (item.id === "property-language" && languages && libraryGame) return <GameLanguageField key={item.id} game={libraryGame}
               languages={languages} selected={selectedField === item.id} open={languageOpen && ownSurface}
-              onOpen={() => setLanguageOpen(true)} onClose={() => setLanguageOpen(false)} onSelect={() => setPropertyFocus(item.id)} />;
+              onOpen={() => setLanguageOpen(true)} onClose={() => setLanguageOpen(false)} onSelect={() => selectRow(item.id)} />;
             if (item.id === "property-pad-type") return <Fragment key={item.id}><GamePadTypeField type={padType}
               selected={selectedField === item.id} open={padTypeOpen && ownSurface}
-              onOpen={() => setPadTypeOpen(true)} onClose={() => setPadTypeOpen(false)} onSelect={() => setPropertyFocus(item.id)}
+              onOpen={() => setPadTypeOpen(true)} onClose={() => setPadTypeOpen(false)} onSelect={() => selectRow(item.id)}
               onChoose={(type) => { if (!saving) void choosePadType(type); }} />
               <div className={`game-property-note${noteRow === item.id ? " is-shown" : ""}`}>
                 <p role="note" className="setting-sub">{item.note}</p>
               </div></Fragment>;
             if (item.id === "property-power") return <Fragment key={item.id}><GamePowerField mode={powerMode}
               selected={selectedField === item.id} open={powerOpen && ownSurface}
-              onOpen={() => setPowerOpen(true)} onClose={() => setPowerOpen(false)} onSelect={() => setPropertyFocus(item.id)}
+              onOpen={() => setPowerOpen(true)} onClose={() => setPowerOpen(false)} onSelect={() => selectRow(item.id)}
               onChoose={(mode) => void choosePowerMode(mode)} />
               <div className={`game-property-note${noteRow === item.id ? " is-shown" : ""}`}>
                 <p role="note" className="setting-sub">{item.note}</p>
@@ -1049,30 +1121,37 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
               icon={<MenuIcon>{glyph.optiscaler}</MenuIcon>} value={optiSetting ?? opti ?? ""}
               options={[{ id: "", label: t("Off") }, { id: "fsr", label: "FSR" }, { id: "xess", label: "XeSS" }]}
               selected={selectedField === item.id} open={optiOpen && ownSurface}
-              onOpen={item.run} onClose={() => setOptiOpen(false)} onSelect={() => setPropertyFocus(item.id)}
+              onOpen={item.run} onClose={() => setOptiOpen(false)} onSelect={() => selectRow(item.id)}
               onChoose={(upscaler) => void chooseOpti(upscaler)} />
               <div className={`game-property-note${noteRow === item.id ? " is-shown" : ""}`}>
                 <p role="note" className="setting-sub">{item.note}</p>
               </div></Fragment>;
             const field = fields[item.id];
             if (field) return <PropertyField key={item.id} id={item.id} {...field} selected={selectedField === item.id}
-              disabled={saving} keyboard={editing === item.id} onSelect={() => setPropertyFocus(item.id)}
+              disabled={saving} keyboard={editing === item.id} onSelect={() => selectRow(item.id)}
               onCloseKeyboard={() => setEditing(null)} onLeave={() => body.current?.focus({ preventScroll: true })} />;
             const toggle = item.checked !== undefined;
             return <Fragment key={item.id}><button type="button" data-game-menu-action={item.id}
               role={toggle ? "switch" : undefined} aria-checked={item.checked} aria-busy={item.busy || undefined}
               aria-describedby={item.note ? `${noteId}-${item.id}` : undefined}
               onMouseEnter={() => setHovered(item.id)} onMouseLeave={() => setHovered((id) => id === item.id ? undefined : id)}
-              className={`setting${toggle ? " game-property-toggle" : ""}${i === index ? " is-focused" : ""}`} onFocus={() => setFocused(item.id)}
+              className={`setting${toggle ? " game-property-toggle" : ""}${inRows && i === index ? " is-focused" : ""}`} onFocus={() => setFocused(item.id)}
               onClick={() => { setFocused(item.id); item.run(); }}>
               <span className="game-menu-mark"><MenuIcon>{item.icon}</MenuIcon></span>
-              <span className="setting-label">{item.label}<CoreOptionSub item={item} /></span><CoreOptionChevron item={item} />{/* Core 2.0.0 */}
-              {toggle && <span aria-hidden="true" className={`switch${item.checked ? " on" : ""}`}><span /></span>}
+              <span className="setting-label">{item.label}<CoreOptionSub item={item} /></span>{page !== "properties" && <CoreOptionChevron item={item} />}{/* Core 2.0.0 */}
+              {page === "properties" && item.value && <span className="setting-value">{item.value}</span>}
+              {toggle ? <span aria-hidden="true" className={`switch${item.checked ? " on" : ""}`}><span /></span>
+                : page === "properties" && <span className="game-property-end"><MenuIcon>{item.value && !item.opens ? glyph.choose : glyph.go}</MenuIcon></span>}
             </button>
             {page === "properties" && item.note && <div className={`game-property-note${noteRow === item.id ? " is-shown" : ""}`}>
               <p id={`${noteId}-${item.id}`} role="note" className="setting-sub">{item.note}</p>
             </div>}</Fragment>;
           })}
+          {page === "properties" && section?.id === "files" && facetList(paths.map(([key, path]) => [key, path === current.installDir ? path
+            : <span className="game-menu-fact-file">
+              <span className="game-menu-fact-file-name">{fileName(path)}</span>
+              <span className="game-menu-fact-file-path">{path}</span>
+            </span>]), " is-paths")}
         </div>
       </div>
       {driverNeeded && <ControllerDriverNeeded id={driverNeeded} close={() => setDriverNeeded(null)} />}
@@ -1095,7 +1174,26 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
         initial={executablePath ? parentFolder(executablePath) : current.installDir ?? null}
         onDone={(path) => { void changeExecutable(path); }} />}</AnimatePresence>
     </SetupScroll>;
-  if (page === "properties") return <GameWorkspace game={current} title={title} hero className="game-workspace-quick game-menu">{content}</GameWorkspace>;
+  if (page === "properties") return <GameWorkspace game={current} title={title} hero
+    className={`game-workspace-quick game-menu${arriving ? " is-arriving" : ""}`}>
+    <div className="game-properties">
+      <div className="game-properties-side">
+        {sections.length > 1 && <div className="game-sections" role="tablist" aria-orientation="vertical" aria-label={title}>
+          {sections.map(({ id }) => {
+            const [name, icon] = sectionNames[id];
+            const chosen = id === section.id;
+            return <button key={id} type="button" role="tab" aria-selected={chosen} tabIndex={chosen ? 0 : -1}
+              className={`game-section${chosen ? " is-current" : ""}${chosen && !inRows ? " is-focused" : ""}`}
+              onClick={() => { if (!saving) chooseSection(id); }}>
+              <MenuIcon>{icon}</MenuIcon><span>{name}</span>
+            </button>;
+          })}
+        </div>}
+        {facetList(facts)}
+      </div>
+      {content}
+    </div>
+  </GameWorkspace>;
   return <motion.div className="game-menu-overlay" data-core-sheet={coreItems.sheet || undefined} {...backdropDismiss(back)} inert={!present}
     initial={false} animate={{ opacity: 1 }}
     exit={{ opacity: 0, transition: { duration: reduced ? 0 : .2, ease: "easeIn" } }}>

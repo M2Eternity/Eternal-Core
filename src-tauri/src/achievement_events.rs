@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Progress confirmed by the connected store during a detected game session.
 
 use std::collections::{HashMap, HashSet};
@@ -309,6 +310,14 @@ fn steam_identity(accounts: &crate::store::Accounts, client: Option<u64>) -> cra
 
 async fn observe(app: &AppHandle, game: Game, mut started_at: i64) {
     let Some(provider) = provider(&game) else { return };
+    // Most local games keep no achievements, and some tell of theirs on their own: nothing to follow.
+    if provider == "local" {
+        let own = game.clone();
+        if !tauri::async_runtime::spawn_blocking(move || crate::local_achievements::to_follow(&own)).await.unwrap_or(false) {
+            WATCHING.lock().unwrap_or_else(|e| e.into_inner()).remove(&game.id);
+            return;
+        }
+    }
     let mut progress = Progress::default();
     let mut ea_progress = EaProgress::default();
     let mut epic_progress = EpicProgress::default();
@@ -524,7 +533,7 @@ async fn observe(app: &AppHandle, game: Game, mut started_at: i64) {
                 provider,
                 achievement_name: &item.name,
                 description: &item.description,
-                // Web pictures, or the trophy pictures Aster keeps for emulated games (rpcs3_trophies.rs).
+                // Web pictures, or the ones Aster keeps for emulated and local games (rpcs3_trophies.rs).
                 icon: item.icon.as_deref().filter(|url| url.starts_with("https://") || crate::rpcs3_trophies::is_cached_icon(url)),
                 unlocked_at: item.unlocked_at,
             });

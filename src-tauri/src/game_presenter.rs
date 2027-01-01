@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Aster's game compositor, the way gamescope works: the game never shows itself on the TV. Windows
 //! hands Aster every frame the game draws (Windows.Graphics.Capture, the API of the Game Bar and OBS),
 //! and Aster puts it on its own full-screen surface, in HDR (scRGB), scaled to the TV with the game's proportions and

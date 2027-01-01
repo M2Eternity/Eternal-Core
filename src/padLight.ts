@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /**
  * Andrea, 14 Dec: the DualSense light bar shows the colour Aster shows. The interface's accent is the base; a
  * colour the focus is resting on (the accent swatches in Settings, the colour in Aster's eye in the onboarding)

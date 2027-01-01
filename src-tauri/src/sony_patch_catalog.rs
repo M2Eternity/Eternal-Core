@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Supplemental PS1 and PS2 records from PeterDelta. Match exact native filenames and
 //! import only the named section the player chose. Nothing is written while browsing.
 use super::{pinned, section_header, write_game_config, MAX_TEXT, READ, UNAVAILABLE};

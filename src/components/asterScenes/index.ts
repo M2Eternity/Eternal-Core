@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /** Aster's scenes: looping cartoons with the eye and one monochrome object. See director.tsx. */
 import "./scenes.css";
 

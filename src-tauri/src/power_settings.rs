@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows power-plan and processor-boost policy. Every write is scoped to the current plan.
 
 use serde::Serialize;

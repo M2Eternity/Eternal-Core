@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The local side of cloud saves: what a save folder holds, whether it changed since the last
 //! sync, and a copy of it kept aside before anything from the cloud is written over it.
 use std::collections::BTreeMap;

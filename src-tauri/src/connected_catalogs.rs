@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Store catalogs obtained with the user's own store sessions (Amazon Games natively, GOG,
 //! Battle.net, itch.io, EA, Ubisoft). Epic uses the account session in external_stores.
 use crate::store::{Accounts, AppState};

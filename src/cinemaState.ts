@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { isTauri } from "./api";
 import { coreDirectAction, coreDirectAdd, coreDirectJobs, isCoreDirect } from "./eternal/directDownload";
 import { stremioMock } from "./stremioMockGate";

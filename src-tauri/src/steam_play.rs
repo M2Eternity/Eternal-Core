@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Try the same Play action as Steam's desktop Library. The check is read-only
 //! and the launch is sent once, on that same verified connection.
 use super::{connect, evaluate_on, TransferSession, PAGE};

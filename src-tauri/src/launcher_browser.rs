@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Adopt the browser window opened by a link or an Aster website app.
 
 use super::{app_return, exe_of, explorer_path_key, focus_window, open_uri, open_uri_process, window_owner};

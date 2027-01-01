@@ -1,0 +1,17 @@
+# Parole che per Aster dicono la stessa cosa, una riga per gruppo.
+gioco, videogioco, titolo
+preparare, cucinare
+schermo, televisore, monitor
+computer, pc
+controller, pad, joypad, gamepad
+bello, stupendo, fantastico
+brutto, orribile
+felice, contento
+veloce, rapido
+spaventoso, terrificante
+barzelletta, battuta
+consigliare, suggerire
+canzone, brano, pezzo
+amico, amica
+lontano, distante
+costoso, caro

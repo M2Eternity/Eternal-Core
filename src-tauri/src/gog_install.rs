@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! GOG games installed by Aster itself, with the GOG account signed in under Settings → General → Accounts
 //! (external_stores keeps its session): the build list and build manifest from GOG's content
 //! system, the depots for the chosen language (and the extras the account owns), secure links to

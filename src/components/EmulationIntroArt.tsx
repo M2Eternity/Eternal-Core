@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useId, useState } from "react";
 import { animate, motion, useMotionValue } from "motion/react";
 import { COUNTER_PATH, MONOGRAM_BOX, MONOGRAM_PATH, PUPIL } from "../brandMark";

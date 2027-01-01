@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 11 Dec (E60): «Quegli obiettivi si devono vedere, punto e basta». An emulated game finds its RetroAchievements
 //! game by itself: a cartridge by the same fingerprint RetroAchievements uses for that ROM, so the exact version
 //! (region, revision) is known; a disc by its title in the console's list. A cartridge whose title is there but whose

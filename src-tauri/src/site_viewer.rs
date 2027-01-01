@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! YouTube's television interface hosted as a child of Aster's main window.
 
 use serde::Deserialize;
@@ -62,13 +63,16 @@ fn youtube_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-fn tv_url(video_id: Option<&str>) -> Result<Url, String> {
+fn tv_url(video_id: Option<&str>, search: Option<&str>) -> Result<Url, String> {
     let mut url = Url::parse(HOME).map_err(|error| error.to_string())?;
     if let Some(id) = video_id {
         if !youtube_id(id) {
             return Err(UNAVAILABLE.into());
         }
         url.set_fragment(Some(&format!("/watch?v={id}")));
+    } else if let Some(words) = search.map(str::trim).filter(|words| !words.is_empty() && words.len() <= 400) {
+        let words: String = words.bytes().map(|byte| if byte.is_ascii_alphanumeric() { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect();
+        url.set_fragment(Some(&format!("/search?q={words}")));
     }
     Ok(url)
 }
@@ -130,12 +134,12 @@ html.aster-enter{background:#000!important}html.aster-enter body{animation:aster
 r.classList.remove('aster-enter');void r.offsetWidth;r.classList.add('aster-enter');setTimeout(()=>r.classList.remove('aster-enter'),450)})()";
 
 #[tauri::command]
-pub(crate) async fn open_youtube_site(caller: Webview, video_id: Option<String>) -> Result<(), String> {
+pub(crate) async fn open_youtube_site(caller: Webview, video_id: Option<String>, search: Option<String>) -> Result<(), String> {
     let parent = main(&caller)?;
     let mut layout = VIEWER.lock().await;
     let bounds = Layout::Tv.rect(parent.inner_size().map_err(|error| error.to_string())?).ok_or(UNAVAILABLE)?;
     let app = caller.app_handle();
-    let url = tv_url(video_id.as_deref())?;
+    let url = tv_url(video_id.as_deref(), search.as_deref())?;
     if let Some(view) = app.get_webview(LABEL) {
         #[cfg(windows)]
         keys::stop();
@@ -366,11 +370,14 @@ mod keys {
 
     pub(super) fn start(owner: isize) {
         OWNER.store(owner, Ordering::Release);
+        // ESC over the viewer can be the assistant's.
+        crate::guide::shortcuts_follow_front();
     }
 
     pub(super) fn stop() {
         OWNER.store(0, Ordering::Release);
         GENERATION.fetch_add(1, Ordering::AcqRel);
+        crate::guide::shortcuts_follow_front();
     }
 
     fn foreground(owner: isize) -> bool {
@@ -533,11 +540,12 @@ mod tests {
 
     #[test]
     fn youtube_video_opens_inside_the_tv_route() {
-        assert_eq!(tv_url(None).unwrap().as_str(), HOME);
-        let url = tv_url(Some("aqz-KE-bpKQ")).unwrap();
+        assert_eq!(tv_url(None, None).unwrap().as_str(), HOME);
+        assert_eq!(tv_url(None, Some("guida & trucchi")).unwrap().fragment(), Some("/search?q=guida%20%26%20trucchi"));
+        let url = tv_url(Some("aqz-KE-bpKQ"), None).unwrap();
         assert!(tv_page(&url));
         assert_eq!(url.fragment(), Some("/watch?v=aqz-KE-bpKQ"));
-        assert!(tv_url(Some("not/an/id")).is_err());
+        assert!(tv_url(Some("not/an/id"), None).is_err());
         assert!(!tv_page(&Url::parse("https://www.youtube.com/watch?v=aqz-KE-bpKQ").unwrap()));
     }
 }

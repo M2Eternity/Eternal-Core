@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 11 Dec (E59): «se faccio un collegamento a RetroAchievements in Aster, io mi aspetto che questo collegamento
 //! venga applicato automaticamente a tutti gli emulatori… esattamente come fa EmuDeck». The RetroAchievements sign-in is
 //! written into each emulator's own configuration, as the emulator itself would after signing in: user name and

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .batch-dialog-progress { display: grid; gap: .8rem; margin-top: 1.4rem; }
 .batch-dialog-card > :is(.keyflow-title, .batch-dialog-progress, .keyflow-error) { text-align: center; }
 .batch-dialog-outcome { display: grid; justify-items: center; gap: .6rem; }

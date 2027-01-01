@@ -528,6 +528,28 @@ pub(crate) fn game_of_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Opti
     foreground_game_pid(hwnd).and_then(window_game_id)
 }
 
+/// The game being played: the one in front, a dialog of its own included. With one of Aster's screens in front, the
+/// one being launched, or the one under the panel; with neither, the only one open.
+#[cfg(windows)]
+pub(crate) fn game_in_play(front: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    let owner = window_owner(front);
+    let game = |hwnd, owner| game_of_window(hwnd).or_else(|| window_game_id(owner)).filter(|id| !id.starts_with("app:"));
+    // Windows puts a window of its own, «Ghost», in place of one that no longer answers: it says nothing of whose it is.
+    if owner != std::process::id() && !window_class_is(front, "Ghost") { return game(front, owner); }
+    if owner == std::process::id() {
+        if let Some((id, _)) = crate::launch_curtain::covered() { return Some(id).filter(|id| !id.starts_with("app:")); }
+        if let Some(behind) = crate::guide::presented_window() {
+            let behind = behind as windows_sys::Win32::Foundation::HWND;
+            let owner = window_owner(behind);
+            if owner != 0 && owner != std::process::id() && !window_class_is(behind, "Ghost") { return game(behind, owner); }
+        }
+    }
+    let games = GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut open = games.iter().filter(|(id, processes)| !id.starts_with("app:") && !processes.is_empty()).map(|(id, _)| id);
+    let game = open.next()?;
+    open.next().is_none().then(|| game.clone())
+}
+
 /// The same, with the process that draws it: for a Windows app that is not the one its window belongs to.
 #[cfg(windows)]
 pub(crate) fn game_and_pid(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<(String, u32)> {
@@ -535,9 +557,77 @@ pub(crate) fn game_and_pid(hwnd: windows_sys::Win32::Foundation::HWND) -> Option
     Some((window_game_id(pid)?, pid))
 }
 
+/// The game the player has in front now: its window, and the process that draws it.
+#[cfg(windows)]
+pub(crate) fn game_in_front() -> Option<(isize, crate::audio_devices::GameProcess)> {
+    let window = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    let (_, pid) = game_and_pid(window).filter(|(id, _)| !id.starts_with("app:"))?;
+    Some((window as isize, crate::audio_devices::GameProcess { pid, created: crate::launch_curtain::live_process_creation(pid)? }))
+}
+
+/// A hidden or cloaked window of another program (NVIDIA's service windows, YASB #699) holding the foreground: the
+/// player sees nothing of it.
+#[cfg(windows)]
+fn unseen_in_front(front: windows_sys::Win32::Foundation::HWND) -> bool {
+    let owner = window_owner(front);
+    owner != 0 && owner != std::process::id()
+        && crate::window_dashboard::front_facts(front, false).is_some_and(|facts| !crate::window_dashboard::seen_by_player(facts))
+}
+
+/// With the desktop or nothing in front, this game comes back there: whether it did. `None`: there is nothing to give
+/// back, because something is in front already or the game is gone.
+#[cfg(windows)]
+pub(crate) fn give_front_back(window: isize, game: crate::audio_devices::GameProcess) -> Option<bool> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let front = unsafe { GetForegroundWindow() };
+    if !front.is_null() && !game_return::desktop_in_front() && !unseen_in_front(front) || crate::guide::presented() || crate::launch_curtain::covering_main() { return None; }
+    if crate::launch_curtain::live_process_creation(game.pid) != Some(game.created) {
+        crate::log::info(&format!("power: game pid={} did not come through the sleep", game.pid));
+        return None;
+    }
+    let window = window as windows_sys::Win32::Foundation::HWND;
+    // Some games make their window again when the screen comes back.
+    let window = if game_and_pid(window).is_some_and(|(_, pid)| pid == game.pid) { window } else { main_windows(&[game.pid]).into_iter().next()? };
+    Some(focus_window_firmly(window) && unsafe { GetForegroundWindow() } == window)
+}
+
 #[cfg(windows)]
 fn has_game_processes() -> bool {
     !GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
+/// A game is running, not only an app.
+#[cfg(windows)]
+pub(crate) fn game_running() -> bool {
+    GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(id, processes)| !id.starts_with("app:") && !processes.is_empty())
+}
+
+/// The processes that show the open games. One still starting is left out, and so are the apps.
+#[cfg(windows)]
+pub(crate) fn open_game_processes() -> Vec<crate::audio_devices::GameProcess> {
+    let games: Vec<_> = GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|e| e.into_inner()).iter()
+        .filter(|(id, _)| !id.starts_with("app:")).map(|(id, processes)| (id.clone(), processes.clone())).collect();
+    let mut open: Vec<crate::audio_devices::GameProcess> = Vec::new();
+    for (_, processes) in games.into_iter().filter(|(id, _)| !crate::launch_curtain::watching(id)) {
+        let pids: Vec<u32> = processes.iter().map(|process| process.pid).collect();
+        let mut shown: HashSet<u32> = main_windows(&pids).into_iter().map(window_owner).collect();
+        // A Store game shows itself in a window of Windows' own.
+        if shown.is_empty() { shown.extend(hosted_frame(&pids).and_then(|frame| hosted_by(frame, window_owner(frame)))); }
+        for process in processes { if shown.contains(&process.pid) && !open.contains(&process) { open.push(process); } }
+    }
+    open
+}
+
+/// The programs of the games still under their finestra d'avvio and of those at rest: their sound isn't to be changed now.
+#[cfg(windows)]
+pub(crate) fn games_without_sound() -> Vec<u32> {
+    let games: Vec<_> = GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|e| e.into_inner()).iter()
+        .map(|(id, processes)| (id.clone(), processes.clone())).collect();
+    games.into_iter().flat_map(|(id, processes)| {
+        let starting = crate::launch_curtain::watching(&id);
+        processes.into_iter().map(|process| process.pid)
+            .filter(move |&pid| starting || crate::panel_hold::holds(pid) || crate::sleep_rest::holds(pid))
+    }).collect()
 }
 
 #[cfg(windows)]
@@ -611,6 +701,23 @@ fn owners_of(matched: &[&Target], claimed: Option<&str>, path: Option<&str>) -> 
         owners.extend(matched.iter().find(|t| t.window && t.id != first).map(|t| t.id.clone()));
     }
     owners
+}
+
+/// Several games of one recomp share a folder, which can't tell them apart. The one Aster started keeps the
+/// programs that come later too, as when the recomp's own menu starts the game.
+fn sharing(matched: &[&Target], started: impl Fn(&str) -> bool) -> Option<String> {
+    matched.iter().find(|target| target.id.starts_with("recomp:") && started(&target.id)).map(|target| target.id.clone())
+}
+
+#[test]
+fn games_of_one_recomp_belong_to_the_one_started() {
+    let target = |id: &str| Target { id: id.into(), dir: Some(r"d:\recomps\pack\".into()), exes: vec![], exact_exe: None, window: false };
+    let (one, two) = (target("recomp:pack--one"), target("recomp:pack--two"));
+    let exe = Some(r"d:\recomps\pack\game.exe");
+    assert!(owners_of(&[&one, &two], None, exe).is_empty());
+    assert_eq!(owners_of(&[&one, &two], Some("recomp:pack--two"), exe), ["recomp:pack--two"]);
+    assert_eq!(sharing(&[&one, &two], |id| id.ends_with("two")).as_deref(), Some("recomp:pack--two"));
+    assert!(sharing(&[&one, &two], |_| false).is_none());
 }
 
 /// The processes the tracker last saw for a game, or the one Aster just started for it.
@@ -771,6 +878,122 @@ fn skip_launch(app: &AppHandle, id: &str, reason: SkippedLaunch, timing: Option<
     SkippedLaunch::Superseded
 }
 
+/// How an emulated game gets the Steam Controller. Always one way, and the other is shut.
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SteamPadWay {
+    /// The emulator reads it, sensors and motors included: no Xbox pad and no motion server.
+    Own,
+    /// An Xbox pad stands for it, and this emulator does not see the real one.
+    Xbox,
+    /// The emulator does not know it and another pad plays: it stays out.
+    Out,
+}
+
+/// `reads`: the installed copy knows the pad. `others`: other pads are connected.
+#[cfg(windows)]
+fn steam_pad_way(preset: &str, reads: bool, others: bool, in_hand: bool) -> SteamPadWay {
+    // Those whose settings Aster writes, by the pad's name, its GUID or its number.
+    if reads && matches!(preset, "dolphin" | "eden" | "rpcs3" | "pcsx2" | "duckstation") { return SteamPadWay::Own; }
+    // Azahar takes the first pad it finds: with two, nobody knows which.
+    if !others || in_hand && preset != "azahar" { return SteamPadWay::Xbox; }
+    // On the table: no Xbox pad comes before the one who plays.
+    if reads { SteamPadWay::Own } else { SteamPadWay::Out }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn an_emulator_never_sees_the_steam_controller_twice() {
+    for preset in ["dolphin", "eden", "rpcs3", "pcsx2", "duckstation", "xemu", "xenia", "cemu", "azahar", "retroarch", ""] {
+        for bits in 0..8 {
+            let [reads, others, in_hand] = [1, 2, 4].map(|bit| bits & bit != 0);
+            let way = steam_pad_way(preset, reads, others, in_hand);
+            let (real, xbox) = (reads && way != SteamPadWay::Xbox, way == SteamPadWay::Xbox);
+            // None only where the emulator does not know it and another pad plays.
+            let none = !reads && others && (!in_hand || preset == "azahar");
+            assert_eq!(usize::from(real) + usize::from(xbox), usize::from(!none), "{preset} {reads} {others} {in_hand}");
+            assert_eq!(way == SteamPadWay::Out, none);
+        }
+    }
+}
+
+/// SDL reads this from the environment before anything a program sets, and leaves these pads alone. Only the 2026 ones:
+/// the first Steam Controller stays as it is.
+#[cfg(windows)]
+fn without_steam_controller(theirs: Option<&str>) -> String {
+    const OURS: &str = "0x28de/0x1302,0x28de/0x1303,0x28de/0x1304,0x28de/0x1305";
+    theirs.filter(|list| !list.trim().is_empty()).map_or_else(|| OURS.to_owned(), |list| format!("{list},{OURS}"))
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn hiding_the_steam_controller_keeps_what_the_player_hides() {
+    assert!(without_steam_controller(None).starts_with("0x28de/0x1302,") && without_steam_controller(Some(" ")).ends_with("0x28de/0x1305"));
+    assert!(without_steam_controller(Some("0x1234/0x5678")).starts_with("0x1234/0x5678,0x28de/0x1302,"));
+}
+
+/// The Steam Controller in an emulated game. An emulator's settings name the pads it will find, so this is decided, and
+/// the Xbox pad made, before they are written. With no Steam Controller everything stays as it was.
+#[cfg(windows)]
+struct EmulatorPad { id: String, at: Instant, xbox: bool, hides: bool, waiting: std::sync::Arc<()> }
+
+#[cfg(windows)]
+impl EmulatorPad {
+    fn new(app: &AppHandle, game: &Game) -> Option<Self> {
+        use crate::guide::EmulatorPads;
+        if game.source != "custom" || !game.source_id.starts_with("emu-") || game.is_app()
+            || !crate::guide::steam_controller_connected()
+            || !crate::eternal::aster_guards::ASTER_STEAM_PAD_IN_EMULATORS { return None; } // Core 4.1.0: Core Control does it
+        let others = || crate::guide::connected_pads().iter().filter(|pad| !pad.steam_controller).count();
+        let at = Instant::now();
+        let mut pad = Self { id: game.id.clone(), at, xbox: false, hides: false, waiting: std::sync::Arc::new(()) };
+        if crate::guide::steamless_manages_pad() {
+            // Its Xbox pad already stands for the Steam Controller.
+            if !crate::guide::connected_pads().iter().any(|pad| !pad.steam_controller && pad.xinput_slot.is_some()) { return None; }
+            crate::guide::emulator_pads(EmulatorPads::Others);
+            pad.hides = true;
+            return Some(pad);
+        }
+        let (preset, reads) = crate::emulators::steam_controller_in(app, game)?;
+        // One made for a game still open is there already: no other arrives.
+        let had = crate::dualsense_xbox::made();
+        let (before, in_hand) = (others(), crate::guide::steam_controller_in_hand());
+        let way = steam_pad_way(&preset, reads, before > usize::from(had), in_hand);
+        crate::log::info(&format!("Steam Controller in {preset}: {way:?}, reads_it={reads} other_pads={before} in_hand={in_hand}"));
+        if way != SteamPadWay::Xbox {
+            crate::guide::emulator_pads(match way {
+                SteamPadWay::Out => EmulatorPads::Others,
+                _ if in_hand => EmulatorPads::SteamFirst,
+                _ => EmulatorPads::All,
+            });
+            return Some(pad);
+        }
+        crate::xbox360_pad::choose(app, &game.id);
+        crate::dualsense_xbox::prepare(&game.id, at, true, false, false, true, std::sync::Arc::downgrade(&pad.waiting));
+        (pad.xbox, pad.hides) = (true, true);
+        if !crate::dualsense_xbox::made() { return None; }
+        let motion = crate::steam_motion::start();
+        // Its name and number are what SDL reads, at its next look at the pads.
+        if !crate::guide::expect_pad(|| others() > if had { 0 } else { before }) {
+            crate::log::warn("virtual Xbox pad: not seen in time for the emulator's settings");
+            return None;
+        }
+        crate::guide::emulator_pads(EmulatorPads::Xbox);
+        if motion { crate::steam_motion::wait(); }
+        crate::log::info(&format!("virtual Xbox pad: the emulator is set up for it instead of the Steam Controller, ready_ms={}", at.elapsed().as_millis()));
+        Some(pad)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for EmulatorPad {
+    fn drop(&mut self) {
+        crate::guide::emulator_pads(crate::guide::EmulatorPads::All);
+        // Nothing to end once the launch has made the pad its own.
+        if self.xbox { crate::dualsense_xbox::end(&self.id, self.at); }
+    }
+}
+
 pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     #[cfg(windows)] timing: Option<crate::launch_curtain::Timing>) -> Result<Option<SkippedLaunch>, String> {
     // Core 3.4.0: launching a game that waits suspended wakes it instead of starting a second copy.
@@ -805,6 +1028,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         }
     }
     crate::eternal::display_probe::launching(&game.id); // Core 3.1.0 (A5): the display as the game starts, read only
+    #[cfg(windows)]
+    let emulator_pad = EmulatorPad::new(app, game);
     let mut resolved = crate::emulators::game_for_launch(app, game).map_err(|error| {
         crate::log::emulation("ERROR", "launch", &game.id, format_args!("[{}] preparation failed: {error}", crate::failure::Code::LaunchPreparationFailed));
         error
@@ -818,6 +1043,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         }
         // Owned elsewhere: hand over to the store's install dialog, nothing to track yet.
         crate::log::info(&format!("install {} via {:?}", game.id, game.launch));
+        #[cfg(windows)]
+        if crate::library::launchers::SOURCES.contains(&game.source.as_str()) { return open_launcher(app, &game.source).map(|_| None); }
         return match &game.launch {
             #[cfg(windows)]
             Launch::Uri { uri } if web_protocol(uri).is_some() => open_native_external(app, uri, None).map(|_| ()),
@@ -826,6 +1053,11 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         }.map(|_| None);
     }
     crate::eternal::resume::before_launch(app, &game.id); // Core 2.1.0: Quick Resume makes room for the new game
+    // The game can still be on the disk after its launcher is gone, and its link then leads nowhere.
+    #[cfg(windows)]
+    if matches!(game.source.as_str(), "hydra" | "kryoto") && crate::library::launchers::client(&game.source).is_none() {
+        return Err("external-install-client-missing".into());
+    }
     // OptiScaler's files are looked at further down, under the launch screen: never between the press and the picture.
     let extra = if resolved.is_some() { Vec::new() } else { crate::launch_arguments::configured(app, game)? };
     // Aster waits for the game before starting it (Mantel 0.5.5). Through the shell, a program
@@ -926,28 +1158,39 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     // for them, so the Steam Controller (which their older SDL can't read) gave them nothing; there it takes only that pad.
     let core_control = (resolved.is_none() || game.emulation_platform.is_some()) && !game.is_app() && game.site.is_none()
         && crate::eternal::control::prepare(game, requested_at, curtain.as_ref().map(|guard| std::sync::Arc::downgrade(&guard.pad_lifetime)));
+    // Aster 1.4.0's Xbox pad for the Steam Controller in an emulator (off in Core: aster_guards::ASTER_STEAM_PAD_IN_EMULATORS).
+    #[cfg(windows)]
+    if let Some(guard) = curtain.as_ref().filter(|_| !core_control && resolved.is_some() && emulator_pad.as_ref().is_some_and(|pad| pad.xbox)) {
+        crate::dualsense_xbox::prepare(&game.id, requested_at, true, false, false, true, std::sync::Arc::downgrade(&guard.pad_lifetime));
+    }
     #[cfg(windows)]
     if !core_control && resolved.is_none() && !game.is_app() && game.site.is_none() && game.emulation_platform.is_none() {
         let state = app.state::<AppState>();
         let enabled = state.user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
             .and_then(|prefs| prefs.get("gameDualSenseAsXbox")).and_then(|games| games.get(&game.id))
             .and_then(serde_json::Value::as_bool);
-        // Steam handles its own controller. Outside Steam we can reuse the Xbox
-        // bridge, if already available, without installing a device or a driver.
+        // Steam handles its own controller in the games it starts. In every other game we can reuse
+        // the Xbox bridge, if already available, without installing a device or a driver: also with
+        // Steam open, which gives those games no pad. SteamlessController makes an Xbox pad by itself.
         // Core 3.3.0: none of it by itself where the game is to see the real controller (Direct, "Show my controllers to every
         // program", the guitar, the Wii Remote): only what he turned on in the game's Properties.
         let alone = crate::eternal::control::automatic_pad_allowed(game);
-        let steam_controller = alone && crate::guide::steam_controller_connected()
-            && !game.source.eq_ignore_ascii_case("steam") && !crate::guide::physical_dualsense_connected();
+        let through_steam = starts_through_steam(game);
+        // In the hand: one left on the table makes no pad for who plays with another (bridge_steam_controller).
+        let steam_controller = alone && crate::guide::steam_controller_connected() && crate::guide::steam_controller_in_hand()
+            && !crate::guide::steamless_manages_pad() && !through_steam;
         let bridged = steam_controller || crate::guide::xbox_bridge_pad_connected();
         // The player's own choice first; without one, a DualSense the game can't read becomes an Xbox pad.
-        let automatic = alone && enabled.is_none() && crate::guide::physical_dualsense_connected();
+        let automatic = alone && enabled.is_none() && crate::dualsense_support::matters(app);
         if automatic { crate::dualsense_support::ensure(app, game, Duration::from_millis(2500)); }
-        let wanted = enabled.unwrap_or_else(|| alone && game_store_app(game) || automatic && crate::dualsense_support::needs_xbox_pad(app, game));
+        let wanted = enabled.unwrap_or_else(|| alone && (game_store_app(game) || crate::dualsense_support::needs_xbox_pad(app, game)));
         if automatic { crate::log::info(&format!("input/dualsense-as-xbox game={} automatic={wanted}", game.id)); }
         if let Some(guard) = curtain.as_ref().filter(|_| steam_controller || wanted) {
             crate::xbox360_pad::choose(app, &game.id);
-            crate::dualsense_xbox::prepare(&game.id, requested_at, bridged,
+            // By the choice for every game, an idle pad would only take the first place from a controller turned on later.
+            let idle = enabled == Some(true) || game_store_app(game);
+            // A pad made only for the Steam Controller leaves a DualSense that the game reads by itself as it is.
+            crate::dualsense_xbox::prepare(&game.id, requested_at, bridged, idle, through_steam, !wanted,
                 std::sync::Arc::downgrade(&guard.pad_lifetime));
         }
     }
@@ -963,13 +1206,18 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     #[cfg(windows)] // Core 2.0.0: a menu launcher skipped by starting the game's own program (eternal/launch_skip.rs)
     let core_direct = match &game.launch { Launch::Uri { uri } if !game.managed_install => crate::eternal::launch_skip::direct_program(
         &app.state::<AppState>().user.lock().unwrap_or_else(|e| e.into_inner()).settings, game, uri), _ => None };
+    // Started by Aster or by Epic's own launcher.
+    #[cfg(windows)]
+    if game.id.starts_with("epic:") { crate::epic_overlay::hide(app.state::<AppState>().dir(), &game.id); }
     let started: Result<Option<u32>, String> = (|| Ok(if game.managed_install {
         crate::store_game_operations::launch(app, game, &extra)?
     } else { match &game.launch {
         // Installed without the Steam window while Steam was open: that Steam doesn't know the
         // game until it restarts, so the game's own program starts beside it (aurelia_steam.rs).
         #[cfg(windows)]
-        Launch::Uri { uri } if crate::aurelia_steam::waiting_for_steam(game, uri) => {
+        Launch::Uri { uri } if { let direct = crate::aurelia_steam::waiting_for_steam(game, uri);
+            if !direct && crate::launch_arguments::steam_id(game, uri).is_some() { crate::aurelia_library::game_needs_steam(); }
+            direct } => {
             let child = crate::aurelia_steam::start_directly(game, uri, &extra)?;
             spawned_process = child_identity(&child);
             Some(child.id())
@@ -1092,6 +1340,10 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                         cmd.env("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
                     }
                     cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+                    if emulator_pad.as_ref().is_some_and(|pad| pad.hides) {
+                        const IGNORED: &str = "SDL_GAMECONTROLLER_IGNORE_DEVICES";
+                        cmd.env(IGNORED, without_steam_controller(std::env::var(IGNORED).ok().as_deref()));
+                    }
                 }
             }
             #[cfg(not(windows))]
@@ -1194,6 +1446,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
             crate::dualsense_xbox::end(&game.id, requested_at);
             #[cfg(windows)]
             crate::window_swipe::cancel(app);
+            #[cfg(windows)]
+            epic_over(app, &game.id);
             let id = game.id.clone();
             drop(resolved);
             if let Some(cleanup) = video_cleanup.take() {
@@ -1221,7 +1475,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         windows.record_dispatched_process(Some((process.pid, process.created)));
     }
     // A website does not create a game session, even if the shell returns a browser process.
-    let client_process = game.source == "battlenet" || (game.source == "gog" &&
+    // RecompLauncher's process isn't the game either: the game's own folder tells it.
+    let client_process = matches!(game.source.as_str(), "battlenet" | "recomp") || crate::library::launchers::starts_for_the_game(game) || (game.source == "gog" &&
         matches!(&game.launch, Launch::Exe { path, .. }
             if Path::new(path).file_name().is_some_and(|name| name.eq_ignore_ascii_case("GalaxyClient.exe"))));
     let pid = if game.site.is_some() || client_process { None } else { pid };
@@ -1256,6 +1511,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         && matches!(&game.launch, Launch::Exe { path, .. } if file_name(path).eq_ignore_ascii_case("azahar.exe")))
         .and_then(|pid| crate::launch_curtain::live_process_creation(pid)
             .map(|created| crate::audio_devices::GameProcess { pid, created }));
+    // Who nobody waits for any more: this game, closed or replaced while it was starting, or the one it replaces.
+    let mut dropped = vec![game.id.clone()];
     {
         let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
         started_as(&mut pending, &game.id, requested_at, pid, trackable);
@@ -1267,9 +1524,11 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                 waiting.checking_emulator_dialog = dialog_process.is_some();
             }
             // A late spawn must not evict another game's undetected row.
-            launched(&mut app.state::<AppState>().running.lock().unwrap_or_else(|e| e.into_inner()), &waiting.id, now());
+            dropped = launched(&mut app.state::<AppState>().running.lock().unwrap_or_else(|e| e.into_inner()), &waiting.id, now());
         }
     }
+    #[cfg(windows)]
+    for id in &dropped { epic_over(app, id); }
     // Issue #16: a local game's executable can be a launcher. What it goes on to start is followed
     // from here, so the game it starts is the game (game_process.rs).
     #[cfg(windows)]
@@ -1610,11 +1869,14 @@ fn gave_up(pending: &mut Option<Pending>, id: &str, requested_at: Instant, earli
     }
 }
 
-fn launched(running: &mut Vec<Running>, id: &str, at: i64) {
+/// Gives back the earlier launches it dropped.
+fn launched(running: &mut Vec<Running>, id: &str, at: i64) -> Vec<String> {
+    let dropped = running.iter().filter(|r| !r.detected && r.id != id).map(|r| r.id.clone()).collect();
     running.retain(|r| r.detected);
     if !running.iter().any(|r| r.id == id) {
         running.push(Running { id: id.to_string(), started_at: at, detected: false, asleep: 0 });
     }
+    dropped
 }
 
 /// A game's process appeared. A launch from Aster keeps the time it was started.
@@ -1632,21 +1894,107 @@ const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// its memory.
 const KILL_WAIT: Duration = Duration::from_secs(3);
 
+/// How long a game whose windows are already gone may take to end behind Aster. Spider-Man 2 was still giving the
+/// graphics card back when the five seconds were over (30 Dec): it was ended by force, and Aster said it had failed.
+#[cfg(windows)]
+const ENDING_GRACE: Duration = Duration::from_secs(20);
+
+/// Games closed as far as the player can tell, whose processes are still ending ([`finish_closing`]).
+#[cfg(windows)]
+static ENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// Filled by [`close`] once a game is gone, so its session ends without the usual grace.
 static CLOSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Games the player has just asked Aster to close. A game's own exit wakes the tracker before `close_session` has looked
 /// again and filled CLOSED: it must not be taken for one that ended by itself.
 static CLOSING: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
-/// More than CLOSE_GRACE and KILL_WAIT together.
+/// More than CLOSE_GRACE and KILL_WAIT together. A game that ends behind Aster has its time renewed until it is gone.
 const CLOSING_FOR: Duration = Duration::from_secs(15);
 
 fn asked_to_close(id: &str) -> bool {
     CLOSING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(asked, at)| asked == id && at.elapsed() < CLOSING_FOR)
 }
 
+/// A game or an app was asked for and has not shown up yet.
+#[cfg(windows)]
+pub(crate) fn launch_pending() -> bool { PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some() }
+
+fn note_closing(id: &str) {
+    let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
+    closing.retain(|(asked, at)| asked != id && at.elapsed() < CLOSING_FOR);
+    closing.push((id.to_owned(), Instant::now()));
+}
+
+/// Aster is what the player sees while a closed game ends. With the desktop in front, or the black cover of a game that
+/// quits (exit_cover.rs), the game keeps the usual five seconds: nobody waits twenty in front of those.
+#[cfg(windows)]
+fn ends_unseen() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, IsWindowVisible};
+    let front = unsafe { GetForegroundWindow() };
+    if !front.is_null() && window_owner(front) != std::process::id() { return false; }
+    let cover = unsafe { FindWindowW(windows_sys::core::w!("Aster.ExitCover"), std::ptr::null()) };
+    cover.is_null() || unsafe { IsWindowVisible(cover) } == 0
+}
+
+/// The game's windows are gone and its processes are still ending: the player has closed it, and nobody waits for the
+/// rest. The tracker ends the session as the last process goes; one that never does is ended by force.
+#[cfg(windows)]
+fn finish_closing(id: String, processes: Vec<crate::audio_devices::GameProcess>, launched: Option<Instant>, asked: Instant) {
+    crate::log::info(&format!("close {id}: its window is gone, {} processes still ending", processes.len()));
+    ENDING.lock().unwrap_or_else(|e| e.into_inner()).push(id.clone());
+    let game = id.clone();
+    let started = std::thread::Builder::new().name("Aster game ending".into()).spawn(move || {
+        let mut left = processes;
+        let mut forced: Option<Instant> = None;
+        loop {
+            left.retain(|process| crate::launch_curtain::live_process_creation(process.pid) == Some(process.created));
+            if left.is_empty() { break; }
+            note_closing(&game);
+            match forced {
+                Some(at) if at.elapsed() >= KILL_WAIT => break,
+                None if asked.elapsed() >= if ends_unseen() { ENDING_GRACE } else { CLOSE_GRACE } => {
+                    forced = Some(Instant::now());
+                    for &process in &left {
+                        if let Err(e) = crate::launch_curtain::terminate_session_process(process) {
+                            crate::log::warn(&format!("close {game}: couldn't end process {}: {e}", process.pid));
+                        }
+                    }
+                }
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if left.is_empty() {
+            crate::log::info(&format!("close {game}: ended after {} ms, forced={}", asked.elapsed().as_millis(), forced.is_some()));
+            let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+            let newer = pending.as_ref().is_some_and(|request| request.id == game && launched != Some(request.requested_at));
+            if !newer { mark_closed(game.clone()); }
+        } else {
+            // Its session stays open until Windows lets the process go.
+            crate::log::warn(&format!("close {game}: {} processes still there after their forced end", left.len()));
+        }
+        no_longer_ending(&game);
+    });
+    if started.is_err() { no_longer_ending(&id); }
+}
+
+#[cfg(windows)]
+fn no_longer_ending(id: &str) {
+    let mut ending = ENDING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = ending.iter().position(|one| one == id) { ending.remove(at); }
+}
+
+/// These processes with the moment each was started, or nothing while one of them cannot be told apart.
+#[cfg(windows)]
+fn identities(pids: &[u32]) -> Option<Vec<crate::audio_devices::GameProcess>> {
+    pids.iter().map(|&pid| crate::launch_curtain::live_process_creation(pid)
+        .map(|created| crate::audio_devices::GameProcess { pid, created })).collect()
+}
+
 /// Closes a running game: asks its windows to close, as Alt+F4 would, then terminates
 /// whatever is left. Anti-cheat can refuse the second step, and a game stuck inside Windows
-/// can outlive it; that's when this returns an error.
+/// can outlive it; that's when this returns an error. A game whose windows are gone is closed: what is left of
+/// it ends in the background.
 pub fn close(app: &AppHandle, id: &str) -> Result<(), String> {
     if let Some(closed) = crate::eternal::resume::close_unlisted(app, id) { return closed; } // Core 3.3.0: suspended, and not in the running list
     crate::eternal::resume::before_close(app, id); // Core 2.1.0: a suspended game is let go first, so it can save
@@ -1765,18 +2113,27 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
                 drop(pending);
                 #[cfg(windows)]
                 if let Some(requested_at) = current { crate::dualsense_xbox::end(id, requested_at); }
+                #[cfg(windows)]
+                epic_over(app, id);
             }
         }
         #[cfg(windows)]
         if let Some(tracker) = TRACKER_THREAD.get() { tracker.unpark(); }
         return Ok(());
     }
+    #[cfg(windows)]
+    let ending = ENDING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|one| one == id);
+    #[cfg(windows)]
+    let had_window = has_window(&found);
+    // Closed already, and still ending behind Aster.
+    #[cfg(windows)]
+    if ending && !had_window && !tracked_only { return Ok(()); }
     crate::log::info(&format!("close {}: {} processes", running.id, found.len()));
-    {
-        let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
-        closing.retain(|(asked, at)| *asked != running.id && at.elapsed() < CLOSING_FOR);
-        closing.push((running.id.clone(), Instant::now()));
-    }
+    note_closing(&running.id);
+    #[cfg(windows)]
+    if !target.is_some_and(|t| t.window) { crate::crash_watch::game_ending(identities(&found).unwrap_or_default()); }
+    #[cfg(windows)]
+    let asked = Instant::now();
     // A frozen window cannot act on the request to close: the log says so, and the usual grace
     // then ends the game as on any close that is not obeyed.
     #[cfg(windows)]
@@ -1834,6 +2191,11 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
         }
     }
     let mut left = found;
+    #[cfg(windows)]
+    let launched = launch_request.as_ref().map(|request| request.requested_at);
+    // Checks in a row without a window: a game can put another one in place of the first.
+    #[cfg(windows)]
+    let mut bare = 0;
 
     while !left.is_empty() && Instant::now() < deadline {
         #[cfg(windows)]
@@ -1843,6 +2205,17 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
         std::thread::sleep(poll);
         left = alive(&mut sys);
         if crate::eternal::warp::prompt_up(&left) { break; } // Core: a "Quit?" box ends the game at once
+        // Aster itself is about to quit when `tracked_only`: nobody would be left to end the game.
+        #[cfg(windows)]
+        if had_window && !tracked_only && dolphin.is_none() && !left.is_empty() {
+            bare = if has_window(&left) { 0 } else { bare + 1 };
+            if bare >= 2 {
+                if let Some(processes) = identities(&left) {
+                    finish_closing(running.id, processes, launched, asked);
+                    return Ok(());
+                }
+            }
+        }
     }
     #[cfg(windows)]
     if let Some(pending) = dolphin.as_ref() {
@@ -1876,6 +2249,14 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
             left = alive(&mut sys);
             if left.is_empty() || Instant::now() >= deadline {
                 break;
+            }
+        }
+        // Ended, with its window gone, and Windows is still taking it apart: closed all the same.
+        #[cfg(windows)]
+        if (had_window || ending) && !left.is_empty() && !has_window(&left) {
+            if let Some(processes) = identities(&left) {
+                finish_closing(running.id, processes, launched, asked);
+                return Ok(());
             }
         }
     }
@@ -2241,7 +2622,7 @@ pub(crate) fn focus_window_firmly(hwnd: windows_sys::Win32::Foundation::HWND) ->
         }
         let attached = taken;
         if !taken {
-            let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+            let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: crate::steam_keys::OURS } } };
             let taps = [key(0), key(KEYEVENTF_KEYUP)];
             // Aster's own key: not the player's input (launch_curtain.rs player_switched).
             crate::guide::note_virtual_pad_report();
@@ -2770,7 +3151,10 @@ pub fn spawn_tracker(app: AppHandle) {
                                 || (launch.pid.is_none() && !launch.checking_emulator_dialog()
                                     && matched.iter().any(|t| t.id == launch.id))
                         });
-                        let owners = owners_of(&matched, requested.map(|launch| launch.id.as_str()), path.as_deref());
+                        let mut owners = owners_of(&matched, requested.map(|launch| launch.id.as_str()), path.as_deref());
+                        if owners.is_empty() {
+                            owners.extend(sharing(&matched, |id| sessions.get(id).is_some_and(|session| session.launched_at.is_some())));
+                        }
                         if let Some(launch) = requested {
                             claims.insert(pid, Claim { name, started_at: p.start_time(), owners: owners.clone(),
                                 #[cfg(windows)]
@@ -2971,6 +3355,7 @@ pub fn spawn_tracker(app: AppHandle) {
                 }).collect();
                 *GAME_CLOSE_PROCESSES.lock().unwrap_or_else(|e| e.into_inner()) = closeable;
                 *GAME_AUDIO_PROCESSES.lock().unwrap_or_else(|state| state.into_inner()) = audio;
+                crate::guide::shortcuts_follow_front();
             }
             alive.extend(app_pids.into_iter().filter(|(_, pids)| has_window(pids)).map(|(id, _)| id));
             // A session whose processes are gone has none, rather than whatever else runs its program.
@@ -3198,7 +3583,7 @@ fn current_game_process(sys: &System, pid: u32) -> Option<crate::audio_devices::
     (started == unix).then_some(crate::audio_devices::GameProcess { pid, created })
 }
 
-fn is_app(app: &AppHandle, id: &str) -> bool {
+pub(crate) fn is_app(app: &AppHandle, id: &str) -> bool {
     app.state::<AppState>().cache.lock().unwrap_or_else(|e| e.into_inner()).library.iter().any(|g| g.id == id && g.is_app())
 }
 
@@ -3215,6 +3600,8 @@ fn started(app: &AppHandle, id: &str) -> (bool, Option<Instant>, i64) {
         detected(&mut state.running.lock().unwrap_or_else(|e| e.into_inner()), id, started_at);
         started
     };
+    #[cfg(windows)]
+    crate::epic_overlay::hide_again(state.dir(), id);
     let from_aster = launched_at.is_some();
     // Apps have lines of their own, so a "session start" without an end always means a game.
     let an_app = is_app(app, id);
@@ -3286,7 +3673,7 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
         if let Some(requested_at) = session.launched_at {
             crate::dualsense_xbox::end(id, requested_at);
             curtain_owns_return = crate::launch_curtain::session_ended(id, requested_at);
-        } else { crate::dualsense_xbox::stop_live(id); }
+        } else { crate::dualsense_xbox::stop_live(id, false); }
     }
     let state = app.state::<AppState>();
     // The game was gone for every missed poll. The hours the PC slept with the game open were not played.
@@ -3322,6 +3709,8 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
     }
     state.running.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.id != id);
     #[cfg(windows)]
+    epic_over(app, id);
+    #[cfg(windows)]
     if session.game {
         let ubisoft = id.starts_with("ubisoft:") || crate::find_game(&state, id)
             .as_ref().is_some_and(crate::launch_curtain::uses_ubisoft);
@@ -3336,6 +3725,15 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
     let what = if an_app { "app closed" } else { "session end" };
     crate::log::info(&format!("{what} {id} after {seconds}s"));
     let _ = app.emit("game-stopped", Stopped { id: id.to_string(), seconds });
+    // Its launcher writes the time played and what was unlocked as the game closes.
+    #[cfg(windows)]
+    if let Some(source) = std::iter::once("recomp").chain(crate::library::launchers::SOURCES).find(|source| id.split_once(':').is_some_and(|(own, _)| own == *source)) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            crate::library::watch::refresh_now(&app, &[source]);
+        });
+    }
     // E92: RPCS3 makes its trophy folder on its first run; the first game after that links it.
     if !an_app { crate::achievement_links::auto_link_rpcs3(app.clone()); }
     // A game Aster started and saw end only by its processes going away leaves the desktop in
@@ -3351,6 +3749,13 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
     #[cfg(windows)]
     if session.game { close_left_launcher(app, id); }
     true
+}
+
+/// The window in front is this program's, or one of a program it started, and not a game's.
+#[cfg(windows)]
+pub(crate) fn program_in_front_of(program: u32) -> bool {
+    let front = window_owner(unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() });
+    front == program || crate::pad_front::opened_by(front, &[program]).is_some_and(|_| front != std::process::id())
 }
 
 /// Issue #16: the game a local launcher started has ended and only the launcher is still open. It is
@@ -3573,6 +3978,17 @@ pub(crate) mod game_return {
     }
 }
 
+/// A game of Epic's is over, or never came: Epic's overlay is there again, unless it still runs or another one needs it away.
+#[cfg(windows)]
+fn epic_over(app: &AppHandle, id: &str) {
+    // And a Steam that Aster opened for it goes, whatever kind of end this is.
+    crate::aurelia_library::put_steam_back(app);
+    if !id.starts_with("epic:") { return; }
+    let state = app.state::<AppState>();
+    let running = state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|game| game.id == id);
+    if !running { crate::epic_overlay::show(state.dir(), id); }
+}
+
 /// Puts Aster back in front of whatever the player was sent to.
 pub fn to_front(app: &AppHandle) {
     if let Some(w) = app.get_window("main") {
@@ -3603,6 +4019,8 @@ fn expire_pending(app: &AppHandle, sessions: &HashMap<String, Session>) {
     crate::log::warn(&format!("launch {id}: no process seen within {}s", limit.as_secs()));
     let _ = app.emit("game-launch-timeout", &id);
     crate::optiscaler::not_started(app, &id);
+    #[cfg(windows)]
+    epic_over(app, &id);
 }
 
 #[cfg(windows)]
@@ -3610,13 +4028,18 @@ pub(crate) fn window_timeout(app: &AppHandle, id: &str, requested_at: Instant) {
     if end_launch(id, requested_at, app) {
         let _ = app.emit("game-launch-timeout", id);
         crate::optiscaler::not_started(app, id);
+        epic_over(app, id);
     }
 }
 
 /// The player left the game's launcher without starting the game: no notice, Aster is simply back.
 pub(crate) fn launcher_closed(app: &AppHandle, id: &str, requested_at: Instant) {
     crate::optiscaler::only_the_launcher(id);
-    if end_launch(id, requested_at, app) { let _ = app.emit_to("main", "game-launch-dismiss", id); }
+    if end_launch(id, requested_at, app) {
+        let _ = app.emit_to("main", "game-launch-dismiss", id);
+        #[cfg(windows)]
+        epic_over(app, id);
+    }
 }
 
 // Ends only this launch (same id and request time). Detected games, their processes and
@@ -3654,10 +4077,12 @@ pub(crate) fn discard_pending_child(app: &AppHandle, id: &str, process: crate::a
 /// only learns it at the next library read; the copy alone covers launchers hidden by default.
 fn hidden_ids(app: &AppHandle) -> HashSet<String> {
     let state = app.state::<AppState>();
-    let chosen: HashMap<String, bool> = state.user.lock().unwrap_or_else(|e| e.into_inner()).meta.iter()
-        .map(|(id, meta)| (id.clone(), meta.hidden)).collect();
     let cache = state.cache.lock().unwrap_or_else(|e| e.into_inner());
-    cache.library.iter().filter(|g| chosen.get(&g.id).copied().unwrap_or(g.hidden)).map(|g| g.id.clone()).collect()
+    let user = state.user.lock().unwrap_or_else(|e| e.into_inner());
+    let in_steam = crate::library::steam_hidden::ids(&user, &cache);
+    // An emulator opened by itself is not the launcher's game that uses it: only a launch from Aster says so.
+    cache.library.iter().filter(|g| g.source != "custom" && g.emulated_title_path.is_some() || user.meta.get(&g.id).map_or(g.hidden, |meta| meta.hidden) || in_steam.contains(&g.id))
+        .map(|g| g.id.clone()).collect()
 }
 
 fn followed_despite_hidden(ignored: &HashSet<String>, launched: &HashSet<&str>, id: &str) -> bool {
@@ -3792,9 +4217,17 @@ fn keep_game_in_front(app: AppHandle) {
     let mut tick = 0u32;
     let mut screen_kept_on = false;
     let mut hang = signals::HangWatch::default();
+    let mut shown: Vec<crate::audio_devices::GameProcess> = Vec::new();
     loop {
         std::thread::sleep(Duration::from_millis(250));
         tick = tick.wrapping_add(1);
+        if tick % 2 == 0 {
+            // A game whose window has just gone, however it was closed, is giving the graphics card back.
+            let open = open_game_processes();
+            let gone: Vec<_> = shown.iter().copied().filter(|process| !open.contains(process)).collect();
+            if !gone.is_empty() { crate::crash_watch::game_ending(gone); }
+            shown = open;
+        }
         if tick % 8 == 0 {
             keep_screen_on_while_playing(&app, &mut screen_kept_on);
             // Open item 80: a game frozen while quitting left the player in front of it with no way back.
@@ -3809,12 +4242,9 @@ fn keep_game_in_front(app: AppHandle) {
         // Gamescope never lets a game minimize itself away (it fakes the iconic state and keeps the
         // window shown): on Windows a game that minimized itself leaves the desktop or the taskbar in
         // front, and that counts as empty here too.
-        // A hidden or cloaked window of another program (NVIDIA's service windows, YASB #699) holding
-        // the foreground shows nothing either.
+        // The foreground can also be held by a window nobody sees.
         let owner = window_owner(front);
-        let unseen = owner != 0 && owner != std::process::id()
-            && crate::window_dashboard::front_facts(front, false).is_some_and(|facts| !crate::window_dashboard::seen_by_player(facts));
-        if !front.is_null() && owner != 0 && !unseen && !game_return::desktop_in_front() {
+        if !front.is_null() && owner != 0 && !unseen_in_front(front) && !game_return::desktop_in_front() {
             empty_since = None;
             tries = 0;
             came_forward = false;
@@ -3828,6 +4258,7 @@ fn keep_game_in_front(app: AppHandle) {
             && now.saturating_duration_since(since) >= EMPTY_FRONT_GRACE * (u32::from(EMPTY_FRONT_TRIES) + 1);
         if !focus_recovery_due(now.saturating_duration_since(since), tries) && !last_resort { continue; }
         if !crate::gaming_mode::active() || crate::guide::presented() || crate::launch_curtain::covering_main()
+            || crate::sleep_rest::active()
             || crate::launch_curtain::preparing_cover() || !crate::app_controller::input_desktop_matches() { continue; }
         let state = app.state::<AppState>();
         let running: Vec<String> = state.running.lock().unwrap_or_else(|e| e.into_inner()).iter()
@@ -3863,8 +4294,10 @@ fn keep_screen_on_while_playing(app: &AppHandle, kept_on: &mut bool) {
     let state = app.state::<AppState>();
     let ids: Vec<String> = state.running.lock().unwrap_or_else(|e| e.into_inner()).iter()
         .filter(|session| session.detected).map(|session| session.id.clone()).collect();
-    let playing = ids.iter().any(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())
-        && !crate::eternal::resume::parked(id)); // Core 2.1.0: a suspended game doesn't keep the screen on
+    // A game at rest, or a PC that woke by itself with nobody there, is not being played: it may go back to sleep.
+    let playing = !crate::sleep_rest::active() && crate::system::nobody_came().is_none()
+        && ids.iter().any(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())
+            && !crate::eternal::resume::parked(id)); // Core 2.1.0: a suspended game doesn't keep the screen on
     if playing == *kept_on { return; }
     let flags = if playing { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
     if unsafe { SetThreadExecutionState(flags) } == 0 {
@@ -3872,7 +4305,7 @@ fn keep_screen_on_while_playing(app: &AppHandle, kept_on: &mut bool) {
     }
     *kept_on = playing;
     crate::log::info(if playing { "screen keep-on: a game is running, the screen stays on" }
-        else { "screen keep-on: no game running, normal screen timeout again" });
+        else { "screen keep-on: no game being played, normal screen timeout again" });
 }
 
 #[cfg(windows)]
@@ -3886,6 +4319,7 @@ unsafe extern "system" fn front_changed(_hook: windows_sys::Win32::UI::Accessibi
             crate::game_resources::release();
             crate::gaming_mode::emulator_screen::refresh();
             check_front(app);
+            crate::guide::shortcuts_follow_front();
             // A game starting or ending usually changes the window in front: look at the processes now.
             signals::wake_tracker();
         } else if event == EVENT_SYSTEM_MINIMIZESTART || (object == 0 && child == 0 && matches!(event, EVENT_OBJECT_DESTROY | EVENT_OBJECT_HIDE)) {
@@ -5347,9 +5781,11 @@ fn install_images(scheme: &str, client: &Path) -> Vec<String> {
     let Some(dir) = client.parent().filter(|_| client.is_absolute() && !crate::emulators::rom_discovery::network_rom_path(client))
         else { return vec![]; };
     let names: &[&str] = match scheme {
+        "hydra" | "kryoto" | "ascendara" => crate::library::launchers::client_names(scheme),
         "goggalaxy" => &["GalaxyClient.exe"],
         "battlenet" => &["Battle.net.exe"],
         "itch" => &["itch.exe"],
+        "recomp" => &["recomplauncher.exe"],
         "uplay" => &["uplay.exe", "upc.exe", "UbisoftConnect.exe"],
         "origin2" => &["EADesktop.exe", "EALauncher.exe"],
         _ => return vec![],
@@ -5376,6 +5812,31 @@ pub(crate) fn open_install_client(app: &AppHandle, scheme: &str, client: &Path,
     app_return::follow_install(app.clone(), images, dispatch)
 }
 
+/// Opens Hydra, Kryoto or Ascendara: none of them has a link to a game's page. One already open comes forward itself.
+#[cfg(windows)]
+pub(crate) fn open_launcher(app: &AppHandle, source: &str) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+    let client = crate::library::launchers::client(source).ok_or("external-install-client-missing")?;
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    open_install_client(app, source, &client, || {
+        std::process::Command::new(&client).spawn().map(|_| ()).map_err(|_| "external-install-client-open-failed".into())
+    })
+}
+
+/// Opens RecompLauncher on a recomp's page, or on its question about updating or uninstalling it. Its links go on its own
+/// command line, so they also work where Windows has not registered them.
+#[cfg(windows)]
+pub(crate) fn open_recomp_launcher(app: &AppHandle, id: &str, ask: crate::library::recomp::Ask) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+    let client = crate::library::recomp::launcher().ok_or("external-install-client-missing")?;
+    let link = crate::library::recomp::link(id, ask).ok_or("Game not found — refresh the library")?;
+    // One already open takes the link from the copy started here, and comes forward itself.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    open_install_client(app, "recomp", &client, || {
+        std::process::Command::new(&client).arg(&link).spawn().map(|_| ()).map_err(|_| "external-install-client-open-failed".into())
+    })
+}
+
 pub(crate) fn open_store_target(app: &AppHandle, uri: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -5397,6 +5858,10 @@ fn installer_navigation_requires_the_registered_client_and_directory() {
         ("origin2", "EALauncher.exe", "EADesktop.exe"),
         ("uplay", "UbisoftConnect.exe", "upc.exe"),
         ("itch", "itch.exe", "itch.exe"),
+        ("recomp", "recomplauncher.exe", "recomplauncher.exe"),
+        ("hydra", "Hydra Neo.exe", "Hydra Neo.exe"),
+        ("kryoto", "kryoto-desktop.exe", "kryoto-desktop.exe"),
+        ("ascendara", "Ascendara.exe", "Ascendara.exe"),
         ("goggalaxy", "GalaxyClient.exe", "GalaxyClient.exe"),
         ("battlenet", "Battle.net.exe", "Battle.net.exe"),
     ];
@@ -5467,31 +5932,72 @@ fn settings_pad_tracks_only_windows_settings_content() {
 }
 
 #[cfg(windows)]
-fn confirm_settings_foreground(app: &AppHandle, ticket: u64) -> bool {
+fn settings_window(window: windows_sys::Win32::Foundation::HWND) -> Option<u32> {
+    if window.is_null() { return None; }
+    let owner = window_owner(window);
+    let root = std::env::var_os("SystemRoot")?;
+    settings_content(owner, Path::new(&root), exe_of, || frame_content(window, owner))
+}
+
+/// The Xbox app's own process, when this window is the app's.
+#[cfg(windows)]
+pub(crate) fn xbox_app_content(window: windows_sys::Win32::Foundation::HWND) -> Option<u32> {
+    if window.is_null() { return None; }
+    let owner = window_owner(window);
+    let exe = exe_of(owner)?;
+    if is_xbox_app(&exe) { return Some(owner); }
+    if !file_name(&exe).eq_ignore_ascii_case("ApplicationFrameHost.exe") { return None; }
+    frame_content(window, owner).filter(|&pid| exe_of(pid).is_some_and(|exe| is_xbox_app(&exe)))
+}
+
+#[cfg(windows)]
+fn is_xbox_app(exe: &str) -> bool {
+    ["XboxPcApp.exe", "XboxPcAppCE.exe", "XboxPcAppFT.exe"].iter().any(|name| file_name(exe).eq_ignore_ascii_case(name))
+}
+
+/// Waits for the window of an app opened by its address, brings it in front of Aster and follows it like any app opened
+/// from here. `content`: the process that draws in a window, when the window is that app's. `request`, for an app that
+/// takes long: a game started meanwhile, or a program the player went to, ends the wait, and nothing is brought forward.
+#[cfg(windows)]
+fn confirm_app_foreground(app: &AppHandle, ticket: u64, wait: Duration,
+    content: fn(windows_sys::Win32::Foundation::HWND) -> Option<u32>, request: Option<PackageRequest>) -> Option<u32> {
     use windows_sys::Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::*};
 
-    fn settings_window(window: HWND) -> Option<u32> {
-        if window.is_null() { return None; }
-        let owner = window_owner(window);
-        let root = std::env::var_os("SystemRoot")?;
-        settings_content(owner, Path::new(&root), exe_of, || frame_content(window, owner))
-    }
-
-    unsafe extern "system" fn seek(window: HWND, found: LPARAM) -> i32 {
-        if IsWindowVisible(window) != 0 && GetWindow(window, GW_OWNER).is_null() && settings_window(window).is_some() {
-            *(found as *mut HWND) = window;
+    struct Search { content: fn(HWND) -> Option<u32>, found: HWND }
+    unsafe extern "system" fn seek(window: HWND, search: LPARAM) -> i32 {
+        let search = &mut *(search as *mut Search);
+        if IsWindowVisible(window) != 0 && GetWindow(window, GW_OWNER).is_null() && (search.content)(window).is_some() {
+            search.found = window;
             return 0;
         }
         1
     }
 
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while app_return::current_ticket(ticket) && Instant::now() < deadline {
+    let deadline = Instant::now() + wait;
+    let current = || app_return::current_ticket(ticket) && !superseded(request);
+    let mut elsewhere = false;
+    let mut away: Option<(u32, Instant)> = None;
+    while current() && Instant::now() < deadline {
         let front = unsafe { GetForegroundWindow() };
-        if let Some(pid) = settings_window(front) {
+        if let Some(pid) = content(front) {
             if let Some(created) = crate::launch_curtain::live_process_creation(pid) {
-                if unsafe { GetForegroundWindow() } == front && settings_window(front) == Some(pid) {
-                    return app_return::bind_process(app, ticket, pid, created, None);
+                if unsafe { GetForegroundWindow() } == front && content(front) == Some(pid) {
+                    return app_return::bind_process(app, ticket, pid, created, None).then_some(pid);
+                }
+            }
+        }
+        let owner = window_owner(front);
+        if request.is_some() && !front.is_null() {
+            if owner == std::process::id() {
+                if elsewhere { return None; }
+                away = None;
+            }
+            // The desktop passes in front between two windows, and the app's frame comes before the app. A program that
+            // stays for a second is where the player went: a game can come back for a moment under the panel.
+            else if exe_of(owner).is_some_and(|exe| !["explorer.exe", "ApplicationFrameHost.exe"].iter().any(|name| file_name(&exe).eq_ignore_ascii_case(name))) {
+                match away {
+                    Some((pid, since)) if pid == owner => elsewhere |= since.elapsed() >= Duration::from_secs(1),
+                    _ => away = Some((owner, Instant::now())),
                 }
             }
         }
@@ -5500,17 +6006,18 @@ fn confirm_settings_foreground(app: &AppHandle, ticket: u64) -> bool {
             std::thread::sleep(Duration::from_millis(50));
             continue;
         }
-        let mut settings: HWND = std::ptr::null_mut();
-        unsafe { EnumWindows(Some(seek), &mut settings as *mut _ as LPARAM); }
-        if !settings.is_null() && app_return::current_ticket(ticket) && unsafe { GetForegroundWindow() } == front {
-            if unsafe { IsIconic(settings) } != 0 {
-                unsafe { ShowWindowAsync(settings, SW_RESTORE) };
+        let mut search = Search { content, found: std::ptr::null_mut() };
+        unsafe { EnumWindows(Some(seek), &mut search as *mut _ as LPARAM); }
+        let window = search.found;
+        if !window.is_null() && current() && unsafe { GetForegroundWindow() } == front {
+            if unsafe { IsIconic(window) } != 0 {
+                unsafe { ShowWindowAsync(window, SW_RESTORE) };
             }
-            unsafe { SetForegroundWindow(settings) };
+            unsafe { SetForegroundWindow(window) };
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    false
+    None
 }
 
 fn checked_folder(path: &str) -> Result<&Path, String> {
@@ -5728,10 +6235,32 @@ fn open_native_external(app: &AppHandle, uri: &str, id: Option<String>) -> Resul
     let origin = unsafe { GetForegroundWindow() };
     if window_owner(origin) != std::process::id() { open_uri(uri)?; return Ok(false); }
     let ticket = app_return::reserve_native();
+    // In Gaming Mode an app like this starts only with Explorer's desktop, opened under Aster as for the others.
+    let xbox_app = uri.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("msxbox:"));
+    // The desktop may be there already for another app: this one keeps it too.
+    let request = PackageRequest::App(ticket);
+    let lease = xbox_app.then(|| {
+        // Any launch from here on puts an end to this request.
+        PACKAGE_APP.store(ticket, Ordering::Release);
+        crate::gaming_mode::PackageLease::begin()
+    });
+    if xbox_app && shell_without_explorer() {
+        if let Err(error) = crate::gaming_mode::open_package_desktop(Some(request)) {
+            crate::log::warn(&format!("Xbox app: Explorer's desktop did not open ({error})"));
+        }
+        if !request.current() { return Ok(false); }
+    }
     let process = open_uri_process(uri, origin as isize, false)?;
     // ShellExecute can reuse Settings or report a broker. Bind the actual content instead.
-    if uri.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("ms-settings")) {
-        return Ok(confirm_settings_foreground(app, ticket));
+    let scheme = uri.split_once(':').map_or("", |(scheme, _)| scheme);
+    if scheme.eq_ignore_ascii_case("ms-settings") {
+        return Ok(confirm_app_foreground(app, ticket, Duration::from_secs(3), settings_window, None).is_some());
+    }
+    // The Xbox app lives in a frame of Windows and names no process of its own. The first start takes a while.
+    if let Some(lease) = lease {
+        let shown = confirm_app_foreground(app, ticket, Duration::from_secs(20), xbox_app_content, Some(request));
+        if let Some(pid) = shown { lease.activated(pid); }
+        return Ok(shown.is_some());
     }
     let Some((pid, created)) = process else { return Ok(false); };
     Ok(app_return::bind_process(app, ticket, pid, created, id))
@@ -5931,6 +6460,48 @@ fn dispatch_shell(uri: &str, owner: isize, wait_for_dispatch: bool, ticket: Opti
             Err(refused_start(error as i32).map_or_else(|| format!("Windows couldn't open the requested link (code {error})"), str::to_owned))
         }
     }).join().map_err(|_| "ShellExecute panicked".to_owned())?
+}
+
+/// Steam starts this game, and gives it its own controller.
+#[cfg(windows)]
+fn starts_through_steam(game: &Game) -> bool {
+    game.source.eq_ignore_ascii_case("steam")
+        || matches!(&game.launch, Launch::Uri { uri } if uri.to_ascii_lowercase().starts_with("steam://"))
+}
+
+/// A game that sees the Steam Controller only as an Xbox pad of Aster's, made at any moment. An emulator finds its pads
+/// by what its settings said when it started.
+#[cfg(windows)]
+fn takes_steam_controller(game: &Game) -> bool {
+    !game.is_app() && game.site.is_none() && game.emulation_platform.is_none() && !game.source_id.starts_with("emu-")
+        && !starts_through_steam(game)
+}
+
+/// A Steam Controller turned on or picked up after the game, or a game started outside Aster: it gets its Xbox pad now.
+#[cfg(windows)]
+pub(crate) fn bridge_steam_controller(app: &AppHandle, renderer: crate::audio_devices::GameProcess) {
+    let Some(game) = window_game_id(renderer.pid).and_then(|id| crate::find_game(&app.state::<AppState>(), &id))
+        .filter(takes_steam_controller) else { return; };
+    // Added to Steam and started from its library: Steam gives it its own pad, and two would press twice.
+    if crate::aurelia_steam::steam_instance().is_some_and(|(steam, _)| crate::pad_front::opened_by(renderer.pid, &[steam]).is_some()) { return; }
+    // Core 4.1.0: not where Core Control already gives the game its pads, nor where the game is to see the real ones.
+    if crate::eternal::control::has_session(&game.id) || !crate::eternal::control::automatic_pad_allowed(&game) { return; }
+    let Some((launched_at, _)) = live_game(&game.id) else { return; };
+    crate::xbox360_pad::choose(app, &game.id);
+    crate::dualsense_xbox::start_live(&game.id, launched_at, Some(renderer), true);
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn only_a_pc_game_that_steam_does_not_start_takes_the_steam_controller() {
+    let uri = |source: &str, uri: &str| Game::new(source, "1", "Game", Launch::Uri { uri: uri.into() });
+    assert!(takes_steam_controller(&uri("epic", "com.epicgames.launcher://apps/1")));
+    assert!(takes_steam_controller(&uri("custom", r"C:\Games\Game.lnk")));
+    assert!(!takes_steam_controller(&uri("steam", "steam://rungameid/1")));
+    assert!(!takes_steam_controller(&uri("custom", "Steam://rungameid/1")));
+    let mut emulated = uri("custom", r"C:\Games\Game.lnk");
+    emulated.emulation_platform = Some("ps2".into());
+    assert!(!takes_steam_controller(&emulated));
 }
 
 /// What Properties shows, and a launch does, while the player has not chosen.
@@ -6414,7 +6985,7 @@ fn opens_maximized(game: &Game) -> bool {
 
 #[test]
 fn games_are_never_started_maximized() {
-    for source in ["steam", "epic", "gog", "xbox", "ea", "ubisoft", "amazon", "itch", "custom", "emulation"] {
+    for source in ["steam", "epic", "gog", "xbox", "ea", "ubisoft", "amazon", "itch", "recomp", "hydra", "kryoto", "ascendara", "custom", "emulation"] {
         let game = Game::new(source, "id", "A game", Launch::Exe { path: r"C:\Games\game.exe".into(), args: Vec::new(), cwd: None });
         assert!(!opens_maximized(&game), "{source}");
         let game = Game::new(source, "id", "A game", Launch::Uri { uri: format!("{source}://launch/id") });

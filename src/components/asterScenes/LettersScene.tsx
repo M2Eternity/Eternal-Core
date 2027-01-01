@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { motion } from "motion/react";
 import { useId } from "react";
 import { WORDMARK_BOX, WORDMARK_EYE_OFFSET, WORDMARK_PATH } from "../../brandMark";

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .music-bp {
   --music-surface: color-mix(in srgb, var(--ink) 7%, var(--bg));
   --music-focus-space: clamp(25px, 2.2rem, 62px);

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { siAmd } from "simple-icons";
 import gamePass from "../assets/game-pass.svg";
 import retroAchievements from "../assets/retroachievements-gray.webp";
@@ -6,7 +7,7 @@ import type { Source } from "../types";
 import { AsterIcon } from "./AsterIcon";
 import { SourceIcon } from "./Glyph";
 
-const stores = new Set<string>(["steam", "xbox", "epic", "gog", "amazon", "ubisoft", "ea", "battlenet", "itch"] satisfies Source[]);
+const stores = new Set<string>(["steam", "xbox", "epic", "gog", "amazon", "ubisoft", "ea", "battlenet", "itch", "recomp", "hydra", "kryoto", "ascendara"] satisfies Source[]);
 const media = new Set(["stremio", "spotify", "youtubeMusic", "discord"]);
 const masks: Readonly<Record<string, string>> = {
   gamepass: gamePass,

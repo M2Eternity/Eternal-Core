@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Google News article links (`news.google.com/rss/articles/<id>`) lead to the publisher only through a script
 //! on Google's page. The address can be asked for without a browser, the way that script does: older ids carry
 //! it in their own base64 payload; newer ones (`AU_yqL…`) need the signature and timestamp of the article page

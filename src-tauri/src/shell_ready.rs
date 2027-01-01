@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Child side of the sign-in launcher's private P/W/U pipe. Ordinary Aster starts never open it.
 
 use tauri::Webview;

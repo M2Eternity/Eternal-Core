@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::io;
 use std::mem::{size_of, size_of_val};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};

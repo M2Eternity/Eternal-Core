@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { AsterLoader } from "./AsterLoader";
 import { backdropDismiss } from "./backdropDismiss";
 import { CancelIcon } from "./ShortcutGlyph";

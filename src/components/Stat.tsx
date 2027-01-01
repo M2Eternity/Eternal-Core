@@ -28,6 +28,8 @@ export function InstallStat({ install, total }: { install: InstallProgress; tota
 
 /** Unlocked out of total, or a percentage when the store gives no total (most newer Xbox titles). */
 export function AchievementsStat({ a, onOpen }: { a: Achievements; onOpen?: () => void }) {
+  // A launcher can know how many were unlocked and not out of how many.
+  if (!a.total && !a.percent && a.unlocked > 0) return <Stat value={String(a.unlocked)} label={t("Achievements")} />;
   const [value, unit] = a.total > 0 ? [a.unlocked, `/${a.total}`] : [a.percent, "%"];
   const Wrapper = onOpen ? "button" : "div";
   return (

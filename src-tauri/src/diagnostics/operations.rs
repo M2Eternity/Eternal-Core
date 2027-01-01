@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Decode only typed fields from Aster's own log. Paths, window titles,
 //! raw IPC failures and identifiers from local libraries stay on the PC.
 use super::{store_game, Stage};

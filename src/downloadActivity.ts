@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { ActivityRow } from "./activityTransfers";
 
 export function activeDownload({ kind, state, id, downloading }: Pick<ActivityRow, "kind" | "state" | "id" | "downloading">) {

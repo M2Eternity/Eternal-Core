@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { emulationConsoleName } from "./components/EmulationConsoleMark";
 import { CORE_NAMES } from "./components/EmulatorNativeSettings";
 import { retroArchCorePath } from "./emulator";

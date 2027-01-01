@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The event stream. Writing: one event is one readable line of aster.log (`area/event key=value`).
 //! Reading: the whole log, old part first, becomes a bounded list of events for a report, with
 //! everything that names the person taken out on the way.

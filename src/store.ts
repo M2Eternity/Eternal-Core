@@ -4,6 +4,7 @@ import { measureStartup, startupMark } from "./startupTrace";
 import { gamePassPartner, partnerLibrary } from "./gamePassPartners";
 import { gameBusy, setGameBusy, waitForGameIdle } from "./gameIdle";
 import { stampAppUse } from "./appOrder";
+import { emulatedMenuReady, prepareEmulatedMenu } from "./emulatedMenu";
 import { rememberActivityOrigin, type ActivityOrigin } from "./activityFlights";
 import { create } from "zustand";
 import { api, isTauri, type XboxOwnership } from "./api";
@@ -20,7 +21,7 @@ import type { AccountsStatus, ArtKind, Editions, Game, InstallProgress, Running,
 import { accentFor, baseTitle, DEFAULT_ACCENT, downloadComplete, money, SOURCE_NAME } from "./util";
 import { emulationConsoleName } from "./components/EmulationConsoleMark";
 
-import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall, startBattlenetUpdate, startEaUpdate } from "./storeInstall";
+import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall, startBattlenetUpdate, startEaUpdate, throughLauncher } from "./storeInstall";
 import { linkUbisoftAccount } from "./asterApi";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
 import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
@@ -74,6 +75,8 @@ interface State {
   accounts: AccountsStatus | null;
   /** Settings is to open this store's sign-in. */
   signInAsk: "steam" | "xbox" | "discord" | null;
+  /** The account asked for has a sign-in that no longer works: its page offers a new one. */
+  signInExpired: boolean;
   /** Installs under way, by game id. */
   installs: Record<string, InstallProgress & { queuedLoanFor?: string | null }>;
   /** Whether catalog games are on the player's Microsoft account, as far as the Store says. */
@@ -113,6 +116,7 @@ interface State {
   /** The game that covers the performance overlay, until the player has been told. */
   overlayCovered: string | null;
   youtubeSiteVideo?: string;
+  youtubeSiteSearch?: string;
   /** Andrea (E20): games of a console not set up yet were found at startup. */
   consoleOffer?: { platform: string; folder: string; count: number; paths?: string[] };
   emulationSetupCount?: number;
@@ -120,6 +124,8 @@ interface State {
   detailsId: string | null;
   detailsBackToSearch: boolean;
   resumeSearch: boolean;
+  /** What the search starts with, once: the voice assistant asked for it. */
+  searchAsk?: string;
   mediaFromHome: boolean;
   mediaFolderId: string | null;
   overlay: Overlay;
@@ -169,6 +175,7 @@ export const useStore = create<State>(() => ({
   storeGames: {},
   accounts: null,
   signInAsk: null,
+  signInExpired: false,
   installs: {},
   access: {},
   xboxOwned: savedOwnership(),
@@ -573,9 +580,9 @@ export function installEdition(from: Game, found: Editions) {
   set({ detailsId: target.id, installAsk: target.installed ? null : { id: target.id, packages: [found.game], anyway: true } });
 }
 
-/** Settings, with this store's sign-in open. */
-export function openSignIn(store: "steam" | "xbox") {
-  set({ view: "settings", detailsId: null, signInAsk: store });
+/** Settings, with this store's sign-in open. `expired`: the account is still named there, but only signing in again helps. */
+export function openSignIn(store: "steam" | "xbox", expired = false) {
+  set({ view: "settings", detailsId: null, signInAsk: store, signInExpired: expired });
 }
 
 export async function loadCatalog() {
@@ -782,6 +789,7 @@ export function setFocus(game: Game | null, immediate = false) {
   if (get().focusId === game.id) return;
   const apply = async () => {
     set({ focusId: game.id });
+    prepareEmulatedMenu(game);
     // Andrea, 10 Dec: the accent follows the game in focus in the Library, Emulation and own tabs too, not only in the Home.
     const view = get().view;
     // Andrea, 11 Dec: and in «For you», where the automatic colour stayed the same whatever game was chosen.
@@ -914,6 +922,7 @@ export function closeSetup() {
     mediaFromHome: false,
     mediaFolderId: null,
     signInAsk: null,
+    signInExpired: false,
     gameMenu: null,
     cancelAsk: null,
     accountAsk: null,
@@ -1402,7 +1411,10 @@ export async function saveSettings(patch: Partial<Settings>) {
       await ready;
       if (pendingSettingsSave === batch) pendingSettingsSave = undefined;
       const removed = await removal?.catch(() => undefined);
-      await api.saveSettings(removed ? withoutRemovedThemes(batch.settings, removed) : batch.settings);
+      await api.saveSettings(removed ? withoutRemovedThemes(batch.settings, removed) : batch.settings).catch((error) => {
+        api.log("warn", `settings not saved: ${String(error)}`);
+        throw error;
+      });
     });
     pendingSettingsSave = batch;
     settingsSave = batch.persist;
@@ -1440,7 +1452,17 @@ export async function setHidden(game: Game, value: boolean) {
 }
 
 export function openGameMenu(game: Game, fromHome = false) {
-  if (isGame(game)) set({ gameMenu: game, gameMenuFromHome: fromHome });
+  if (!isGame(game)) return;
+  const open = () => set({ gameMenu: game, gameMenuFromHome: fromHome });
+  const ready = emulatedMenuReady(game);
+  if (!ready) return open();
+  const { gameMenu, focusId, detailsId, view, overlay } = get();
+  void ready.then(() => {
+    const now = get();
+    // The focus reaches the game asked for a moment after the press: that is no change of mind.
+    if (now.gameMenu === gameMenu && now.detailsId === detailsId && now.view === view && now.overlay === overlay
+      && (now.focusId === focusId || now.focusId === game.id)) open();
+  });
 }
 
 /** Takes a game off Home's row (issue #15). It stays in the library as it is and comes back when played again. */
@@ -1475,7 +1497,7 @@ export function closeGameDetails(restoreSearch = true) {
 }
 
 export function closeYouTubeSite() {
-  set({ youtubeSiteOpen: false, youtubeSiteBackground: false, youtubeSiteVideo: undefined });
+  set({ youtubeSiteOpen: false, youtubeSiteBackground: false, youtubeSiteVideo: undefined, youtubeSiteSearch: undefined });
 }
 
 export async function launch(game: Game) {
@@ -1552,7 +1574,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
       await api.launchGame(game.id);
       toast(t("Opening {store} to install {name}", { store: sourceLabel(game), name: game.name }));
     } catch (e) {
-      toast(errorText(e), "warn");
+      toast(launcherInstallFeedback(game.source, e) ?? errorText(e), "warn");
     }
     return;
   }
@@ -1662,7 +1684,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
       set({ running: running.filter((r) => r !== pending) });
       return;
     }
-    const message = errorText(e);
+    const message = launcherInstallFeedback(game.source, e) ?? errorText(e);
     const withCurtain = launching?.request === pending && !hideCurtain;
     set((s) => ({
       launching: withCurtain ? { id: game.id, phase: "error", message } : null,
@@ -2269,7 +2291,7 @@ export async function uninstall(game: Game) {
   uninstallAsked.set(game.id, Date.now());
   // An EA game has its own uninstaller, which Aster runs; without one the EA app opens instead.
   // A Ubisoft game is removed by Aster itself, whoever installed it.
-  const inStore = !game.managedInstall && ["itch", "battlenet", "gog"].includes(game.source);
+  const inStore = !game.managedInstall && (throughLauncher(game.source) || ["itch", "battlenet", "gog"].includes(game.source));
   const opening = () => toast(t("Opening {store} to uninstall {name}", { store: sourceLabel(game), name: game.name }));
   const activity = game.source === "steam" || game.source === "ea" || game.source === "ubisoft" ? trackActivityTransfer({
     id: `uninstall:${game.id}`, kind: "uninstall", gameId: game.id, state: "processing",
@@ -2296,7 +2318,7 @@ export async function uninstall(game: Game) {
     }, 10 * 60_000);
   } catch (e) {
     if (get().uninstalling.includes(game.id)) set(s => ({ uninstalling: s.uninstalling.filter(id => id !== game.id) }));
-    toast(t("Couldn't uninstall {name}: {error}", { name: game.name, error: errorText(e) }), "warn", "installs", game.id);
+    toast(t("Couldn't uninstall {name}: {error}", { name: game.name, error: launcherInstallFeedback(game.source, e) ?? errorText(e) }), "warn", "installs", game.id);
   } finally {
     // Core: Steam's reply comes at once and it removes the game afterwards; its row ends when the page's word does.
     if (game.source === "steam" && activity && get().uninstalling.includes(game.id)) {

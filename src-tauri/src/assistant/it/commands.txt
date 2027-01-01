@@ -1,0 +1,354 @@
+# Quello che si può chiedere ad Aster in italiano. I nomi dei comandi sono gli stessi in ogni lingua.
+# (a|b) una delle due · [a] facoltativo · {undefined} parole libere · <gruppo> scritto una volta sola · %lista elenco chiuso
+
+%service = spotify: spotify, spoti fai, spotifai | ytmusic: youtube music, you tube music, yt music, iutub music | local: musica locale, la mia musica, i miei file, locale
+%site = youtube: youtube, you tube, iutub | twitch: twitch, tuic | netflix: netflix | prime: prime video, primevideo, amazon prime | disney: disney plus, disney | stremio: stremio | tv: live tv, tv in diretta
+%platform = pc: pc, computer, steam | ps1: playstation 1, ps1, play 1, playstation uno, play uno, prima playstation | ps2: playstation 2, ps2, play 2, playstation due, play due | ps3: playstation 3, ps3, play 3, playstation tre, play tre | psp: psp, playstation portable | vita: ps vita, psvita | xbox: xbox, prima xbox | xbox360: xbox 360 | gamecube: gamecube, game cube | wii: wii | wiiu: wii u | switch: switch, nintendo switch | n64: nintendo 64 | snes: super nintendo, snes | ds: nintendo ds, ds | 3ds: nintendo 3ds, 3ds | gba: game boy advance, gameboy advance | dreamcast: dreamcast
+%page = home: home, schermata principale | library: libreria, i miei giochi, giochi | settings: impostazioni | music: musica | friends: amici, lista amici | store: negozio, negozi, store | achievements: trofei, obiettivi | news: notizie, novita | downloads: download, scaricamenti | cinema: film, cinema, streaming | emulation: emulazione, giochi emulati
+%section = audio: audio, suono | video: video, schermo | devices: dispositivi, controller, bluetooth | system: sistema | gaming: gaming mode | emulation: emulazione, emulatori | general: generali | controlcenter: centro di controllo
+%number = 1: uno, un, 1 | 2: due, 2 | 3: tre, 3 | 4: quattro, 4 | 5: cinque, 5 | 6: sei, 6 | 7: sette, 7 | 8: otto, 8 | 9: nove, 9 | 10: dieci, 10 | 11: undici, 11 | 12: dodici, 12 | 13: tredici, 13 | 14: quattordici, 14 | 15: quindici, 15 | 16: sedici, 16 | 17: diciassette, 17 | 18: diciotto, 18 | 19: diciannove, 19 | 20: venti, 20 | 21: ventuno, 21 | 22: ventidue, 22 | 23: ventitre, 23 | 24: ventiquattro, 24 | 25: venticinque, 25 | 26: ventisei, 26 | 27: ventisette, 27 | 28: ventotto, 28 | 29: ventinove, 29 | 30: trenta, 30 | 31: trentuno, 31 | 32: trentadue, 32 | 33: trentatre, 33 | 34: trentaquattro, 34 | 35: trentacinque, 35 | 36: trentasei, 36 | 37: trentasette, 37 | 38: trentotto, 38 | 39: trentanove, 39 | 40: quaranta, 40 | 41: quarantuno, 41 | 42: quarantadue, 42 | 43: quarantatre, 43 | 44: quarantaquattro, 44 | 45: quarantacinque, 45 | 46: quarantasei, 46 | 47: quarantasette, 47 | 48: quarantotto, 48 | 49: quarantanove, 49 | 50: cinquanta, meta, 50 | 51: cinquantuno, 51 | 52: cinquantadue, 52 | 53: cinquantatre, 53 | 54: cinquantaquattro, 54 | 55: cinquantacinque, 55 | 56: cinquantasei, 56 | 57: cinquantasette, 57 | 58: cinquantotto, 58 | 59: cinquantanove, 59 | 60: sessanta, 60 | 61: sessantuno, 61 | 62: sessantadue, 62 | 63: sessantatre, 63 | 64: sessantaquattro, 64 | 65: sessantacinque, 65 | 66: sessantasei, 66 | 67: sessantasette, 67 | 68: sessantotto, 68 | 69: sessantanove, 69 | 70: settanta, 70 | 71: settantuno, 71 | 72: settantadue, 72 | 73: settantatre, 73 | 74: settantaquattro, 74 | 75: settantacinque, 75 | 76: settantasei, 76 | 77: settantasette, 77 | 78: settantotto, 78 | 79: settantanove, 79 | 80: ottanta, 80 | 81: ottantuno, 81 | 82: ottantadue, 82 | 83: ottantatre, 83 | 84: ottantaquattro, 84 | 85: ottantacinque, 85 | 86: ottantasei, 86 | 87: ottantasette, 87 | 88: ottantotto, 88 | 89: ottantanove, 89 | 90: novanta, 90 | 91: novantuno, 91 | 92: novantadue, 92 | 93: novantatre, 93 | 94: novantaquattro, 94 | 95: novantacinque, 95 | 96: novantasei, 96 | 97: novantasette, 97 | 98: novantotto, 98 | 99: novantanove, 99 | 100: cento, massimo, 100
+%day = today: oggi, adesso, ora, stasera | tomorrow: domani, domattina | after: dopodomani | weekend: weekend, nel weekend, questo weekend, fine settimana, nel fine settimana, sabato, domenica
+%network = discord: discord | steam: steam | xbox: xbox
+%mood = calm: rilassante, tranquilla, tranquillo, calma, calmo, dolce, per dormire, per rilassarmi | happy: allegra, allegro, felice, divertente | energy: carica, energica, che mi carichi, che spacchi, forte, potente, per allenarmi, da palestra | sad: triste, malinconica, malinconico | focus: per studiare, per concentrarmi, per lavorare | party: da festa, per ballare, da ballare, da discoteca
+%yes = yes: si, certo, ok, okay, va bene, vai, confermo, esatto, procedi, sicuro | no: no, annulla, lascia stare, lascia perdere, niente, fermo, non importa
+%unit = second: secondi, secondo | minute: minuti, minuto | hour: ore, ora
+%half = half: mezz ora, mezzora, mezza ora
+%sound = music: musica, canzone, canzoni | game: gioco, partita, videogioco
+%lossless = yes: lossless scaling, lossless, loss less scaling, loss less, loseless scaling, loseless, los les
+%with = frames: moltiplicatore frame, moltiplicatore di frame, moltiplicatore dei frame, moltiplicatore dei fotogrammi, moltiplicatore di fotogrammi, moltiplicatore fotogrammi, moltiplicatore, generazione dei fotogrammi, generazione di fotogrammi, generazione fotogrammi, generazione dei frame, generazione di frame, generazione frame, frame generation, frame gen | upscale: upscaling, ingrandimento dell immagine, ingrandimento immagine, ingrandimento dell immagini, ingrandimento
+%times = 2: 2, due, doppio, 2x, x2, 2 volte, due volte | 3: 3, tre, 3x, x3, 3 volte, tre volte | 4: 4, quattro, 4x, x4, 4 volte, quattro volte | 5: 5, cinque, 5x, x5 | 6: 6, sei, 6x, x6 | 7: 7, sette, 7x | 8: 8, otto, 8x, x8 | 9: 9, nove, 9x | 10: 10, dieci, 10x, x10
+
+@can = (mi sai|sai|sapresti|mi puoi|mi potresti|riusciresti a|vorrei che mi|puoi|potresti|riesci a|vorrei|voglio|mi piacerebbe|fammi il favore di|ti va di)
+@put = (mi metti|mi fai sentire|mi fai ascoltare|mi suoni|metti|mettimi|metti su|mettimi su|fai partire|fammi partire|fammi sentire|fammi ascoltare|fai sentire|riproduci|suona|suonami|voglio ascoltare|voglio sentire|vorrei ascoltare|vorrei sentire|avrei voglia di sentire|avrei voglia di ascoltare|mettiamo su|mi va|mi va di sentire|ho voglia di sentire|ho voglia di ascoltare|mettiamo|ascoltiamo|spara|parti con|<can> (mettere|mettermi|mettere su|mettermi su|far partire|farmi sentire|farmi ascoltare|riprodurre|suonare))
+@of = (di|dei|degli|delle|della|dello|del|da)
+@open = (andiamo (a|al|alla|alle|nella|nelle|nel|nei|su)|apri|aprimi|avvia|avviami|lancia|lanciami|fai partire|fammi partire|vai su|vai a|vai in|vai nel|vai nello|torna a|torna alla|torna al|torna nella|torna nelle|entra in|entra nel|entra nella|vai nelle|vai nella|vai alla|vai alle|vai al|portami su|portami a|portami in|portami nel|portami nello|portami ai|vai ai|vai agli|portami dagli|portami nelle|portami nella|portami alla|portami alle|portami al|mostrami|fammi vedere|<can> (aprire|avviare|lanciare|far partire|aprirmi|avviarmi|mostrarmi|farmi vedere))
+@the = (il|lo|la|i|gli|le|l)
+@play = (vorrei fare una partita a|voglio fare una partita a|giochiamo a|gioca a|voglio giocare a|vorrei giocare a|fammi giocare a|ho voglia di giocare a|facciamo una partita a|facciamoci una partita a|mi va di giocare a|mi va una partita a|facciamo|riprendi a giocare a|torniamo a giocare a|mettimi|metti)
+@raise = (alza|alzami|aumenta|tira su|alza un po|alza un poco|<can> (alzare|aumentare))
+@lower = (abbassa|abbassami|diminuisci|riduci|tira giu|abbassa un po|abbassa un poco|<can> (abbassare|diminuire|ridurre))
+@when = (oggi|domani|domattina|domani mattina|domani pomeriggio|domani sera|stasera|stanotte|stamattina)
+@enable = (attiva|attivami|accendi|abilita|inserisci|riattiva|<can> (attivare|attivarmi|accendere|abilitare))
+@disable = (disattiva|disattivami|spegni|disabilita|togli|leva|<can> (disattivare|spegnere|disabilitare|togliere))
+@set = (metti|mettimi|imposta|impostami|porta|passa|regola|cambia|alza|abbassa|<can> (mettere|impostare|portare|cambiare|regolare))
+@unit = (per cento|hertz|fps|watt|punti)
+@at = (a|ad|al|all|alla|su|sul|sulla|in|per)
+
+== music.play
+<put> [un po di] {music} [su {service}|con {service}|da {service}]
+<put> (la musica|le canzoni|i brani|qualcosa|un po di musica|una canzone|un pezzo|un brano) <of> {artist} [su {service}|con {service}|da {service}]
+<put> (l album|il disco|l ultimo album|l ultimo disco|il cd) [<of>] {album} [su {service}|con {service}|da {service}]
+<put> (la canzone|il brano|il pezzo|il singolo) {song} [su {service}|con {service}|da {service}]
+<put> (la playlist|la mia playlist|la lista) {playlist} [su {service}|con {service}|da {service}]
+(su|da|con) {service} <put> {music}
+
+== music.any
+<put> [un po di|della|la|qualche|un altro po di] (musica|canzone|canzoni) [su {service}|con {service}|da {service}]
+<put> (qualcosa|qualcosa di bello|quello che vuoi|quello che ti pare|una canzone a caso|una canzone|una playlist a caso)
+scegli tu (la musica|una canzone|cosa ascoltare)
+
+== music.mood
+(ho voglia di|avrei voglia di|mi va) [un po di|della] (musica|canzoni|qualcosa di|qualcosa) {mood}
+[<put>] (qualcosa|un po di musica|musica|una musica|una playlist|una canzone) [di] {mood}
+
+== music.pause
+(metti pausa|metti in pausa|fai pausa|dai pausa) [alla|la] (musica|canzone)
+(pausa|metti in pausa|metti pausa|ferma un attimo|ferma un momento|ferma|fermala|stoppa|stop|blocca|interrompi|spegni|togli) [la|questa] [musica|canzone|riproduzione]
+<can> (fermare|mettere in pausa|spegnere|togliere|interrompere) [la|questa] (musica|canzone)
+basta [con la] musica
+
+== music.resume
+(riprendi|continua|riparti|fai ripartire|rimetti|play|togli la pausa) [con] [la|questa] [musica|canzone|riproduzione]
+
+== music.next
+(avanti|prossima|successiva|salta|skip|cambia|vai avanti|passa alla prossima|vai alla prossima|manda avanti|la prossima|un altra) [la|questa|di] [canzone|brano|traccia|musica]
+(salta|cambia|togli) (questa|questo|sta) [canzone|brano|pezzo|roba]
+non mi piace [questa|sta] [canzone]
+
+== music.previous
+(indietro|precedente|torna indietro|quella di prima|rimetti quella di prima|la canzone di prima|torna alla canzone di prima|torna alla precedente|vai alla precedente|ricomincia la canzone|rimettila da capo|da capo)
+
+== music.what
+(che|quale|qual e|come si chiama|come si intitola|cos e|di chi e|chi canta|chi e che canta|dimmi) [il titolo di|il nome di] [la|questa|sta] [e] (canzone|musica|brano|pezzo) [e questa|e questo|e|sta suonando|stiamo ascoltando|sto ascoltando]
+(cosa|che cosa|che) (sta suonando|stiamo ascoltando|sto ascoltando|c e in riproduzione)
+(chi la canta|chi canta|chi sta cantando|chi la suona|di chi e questa)
+
+== music.shuffle
+(riproduzione casuale|attiva la riproduzione casuale|metti in ordine casuale|mescola|mescola le canzoni|a caso)
+
+== music.repeat
+(ripeti|metti in loop|ripeti all infinito|lascia in ripetizione) [questa|la] [canzone|musica|playlist]
+
+== volume.up
+<raise> [il|di|un po] [volume] [un po|di poco|un pochino|ancora]
+<raise> (il volume|l audio|tutto|la voce) [<of> {number}] [per cento]
+(piu forte|non sento niente|non si sente niente|non sento|si sente poco)
+<raise> [<the>] {sound} [un po|di poco|un pochino|ancora] [<of> {number}] [per cento]
+<raise> [<the>] (volume|audio|suono) [<of>|al|alla|l] {sound} [un po|di poco|un pochino|ancora] [<of> {number}] [per cento]
+(metti|mettimi) [<the>] {sound} [un po] piu (forte|alta|alto)
+[<the>] {sound} [e] troppo (bassa|basso|piano)
+
+== volume.down
+<lower> [il|di|un po] [volume] [un po|di poco|un pochino|ancora]
+<lower> (il volume|l audio|tutto|la voce) [<of> {number}] [per cento]
+[(il volume|l audio) e] (piu piano|troppo forte|troppo alta|troppo alto|e troppo alto|e troppo forte|piu basso)
+<lower> [<the>] {sound} [un po|di poco|un pochino|ancora] [<of> {number}] [per cento]
+<lower> [<the>] (volume|audio|suono) [<of>|al|alla|l] {sound} [un po|di poco|un pochino|ancora] [<of> {number}] [per cento]
+(metti|mettimi) [<the>] {sound} [un po] piu (piano|bassa|basso)
+[<the>] {sound} [e] troppo (alta|alto|forte)
+
+== volume.set
+(metti|imposta|porta|alza|abbassa|fissa) (il volume|l audio|volume) (al|a|all) {number} [per cento]
+volume (al|a|all) {number} [per cento]
+(volume al massimo|alza al massimo|a tutto volume)
+(metti|imposta|porta|alza|abbassa|fissa) [<the>] {sound} (al|a|all) {number} [per cento]
+(metti|imposta|porta|alza|abbassa|fissa) [<the>] (volume|audio) [<of>|l] {sound} (al|a|all) {number} [per cento]
+[<the>] volume [<of>|l] {sound} (al|a|all) {number} [per cento]
+
+== volume.mute
+(muto|silenzia|togli l audio|togli il volume|zittisci tutto|disattiva l audio|silenzio) [tutto|il pc]
+
+== volume.unmute
+(riattiva l audio|rimetti l audio|togli il muto|ridammi l audio|riaccendi l audio)
+
+== microphone.off
+(spegni|disattiva|silenzia|chiudi|muta) [il|il mio] microfono
+
+== microphone.on
+(accendi|attiva|riattiva|apri) [il|il mio] microfono
+
+== volume.output
+(voglio|vorrei|metti|manda|voglio sentire) l audio (alle|sulle|nelle|dalle|dal|dalla|sul|sulla) {output}
+(passa|sposta l audio|metti l audio|fai uscire l audio|cambia l audio) (alle|sulle|nelle|al|sul|alla|sulla|dalle|dal|dalla) {output}
+
+== lossless.on
+<enable> [<the>] {lossless} [(con|e|per|usando|a) [<the>] {with} [(a|per|da|al)] [{times}]]
+<enable> [<the>] {lossless} [con|a|per] {times}
+<enable> [<the>] {with} [(a|per|da|al)] [{times}] [(<of>|con|su) {lossless}]
+
+== lossless.set
+(metti|imposta|porta|cambia|alza|abbassa) [<the>] {with} [<of> {lossless}] (a|al|per) {times}
+
+== lossless.off
+<disable> [<the>] {lossless}
+<disable> [<the>] {with} [(<of>|da) {lossless}]
+
+== setting.on
+<enable> [<the>] {setting}
+
+== setting.off
+<disable> [<the>] {setting}
+
+== setting.up
+<raise> [<the>] {setting} [un po|di poco|ancora] [<of> {number}] [<unit>]
+
+== setting.down
+<lower> [<the>] {setting} [un po|di poco|ancora] [<of> {number}] [<unit>]
+
+== setting.set
+<set> [<the>] {setting} <at> {number} [<unit>]
+<set> [<the>] {setting} <at> [<the>] {choice}
+(cambia|scegli|imposta|regola) [<the>] {setting}
+
+== open.app
+(<open>|avvia|lancia|fai partire) [<the>] [app|programma|applicazione] {app}
+
+== game.play
+(ho voglia di|mi va di|mi andrebbe di|avrei voglia di) giocare (a|ad|con) {game}
+<open> [<the>] [gioco] {game} [per|su|della|del|versione|quello per|quello della] {platform}
+<open> [<the>] [gioco] {game}
+<play> {game} [[quello] (per|su|della|del|versione)] {platform}
+<play> {game}
+
+== game.resume
+(riprendi|continua|riapri) [<the>] (ultimo gioco|gioco di prima|gioco di ieri|l ultimo gioco|quello di ieri|partita|la partita|l ultima partita)
+(a cosa|cosa) stavo giocando
+(riprendi|riprendiamo|ripartiamo|riparti) da dove (ero rimasto|eravamo rimasti|avevo lasciato)
+
+== game.close
+(chiudi|termina|esci dal|esci da|spegni|arresta) [<the>|questo] [gioco|partita]
+chiudi {game}
+(basta giocare|ho finito di giocare|per oggi basta)
+
+== game.suggest
+(a cosa|a che|a quale) [gioco] (gioco|giochiamo|posso giocare|potrei giocare|mi fai giocare) [oggi|stasera|adesso|ora]
+(consigliami|suggeriscimi|consiglia|suggerisci|dammi) [un|qualche] (gioco|un gioco|qualcosa da giocare|qualcosa a cui giocare) [per stasera|per oggi]
+(cosa|che) (gioco|mi consigli|posso giocare|mi consigli di giocare) [stasera|oggi]
+(scegli un gioco [per me|a caso]|scegli tu|decidi tu|scegli tu un gioco|non so a cosa giocare|gioco a caso|avvia un gioco a caso|sorprendimi)
+
+== game.time
+(quanto|quante ore|da quanto|quanto tempo) [ci] (ho giocato|sto giocando|gioco|ho passato|ho fatto) [a|su] [{game}]
+(quanto|quante ore) (ho giocato|ho passato|ho fatto) [a|su] {game}
+quante ore ho [a|su|in] {game}
+
+== game.trophies
+(quanti|che|quali) (trofei|obiettivi|achievement) (ho|mi mancano|mancano|ho sbloccato|ho preso) [a|in|su|di] [{game}]
+(a che punto sono|a quanto sono) (con i trofei|con gli obiettivi) [di|in|a] [{game}]
+
+== game.length
+quanto (dura|e lungo|ci vuole a finire|ci vuole per finire|manca a finire) [{game}]
+
+== game.install
+(installa|installami|scarica|scaricami|mi installi|mi scarichi|mettimi in download|metti in download|<can> (installare|scaricare)) [<the>] [gioco] {game}
+
+== game.installed
+(quali|che|quanti) giochi (ho|ho installato|ho installati|sono installati|posso giocare)
+
+== pc.space
+quanto spazio (ho|mi resta|c e|rimane|e rimasto) [libero|sul disco|ancora]
+(il disco e pieno|ho spazio)
+
+== downloads.status
+(a che punto e|come va|quanto manca al|quanto manca per il|come sta andando) [il|lo] (download|scaricamento|scaricare)
+
+== downloads.pause
+(metti in pausa|ferma|sospendi) (il download|i download|gli scaricamenti)
+
+== downloads.resume
+(riprendi|continua) (il download|i download|gli scaricamenti)
+
+== open.page
+<open> [<the>] {page}
+
+== open.settings
+<open> [<the>] impostazioni [<of>|del|dell|sull] {section}
+<open> {section}
+
+== open.site
+<open> {site}
+
+== search.video
+(cerca|cercami|trova|trovami) {query} (su|in) {site}
+(cerca|cercami|trova|trovami) (su|in) {site} {query}
+[cerca|cercami|trova|trovami|mi serve|ho bisogno di] [la|una] (guida|soluzione|trucchi) [per|di|su|a] {query} [(su|in) {site}]
+
+== search.all
+(cerca|cercami|trova|trovami|dov e|<can> (cercare|cercarmi|trovare|trovarmi)) {query}
+
+== friends.online
+(chi c e|chi e|ci sono|quali) [dei miei|i miei|degli|gli] [amici] [e|sono|miei] (online|in linea|collegato|collegati|connesso|connessi) [adesso|ora]
+(chi c e online|chi e online|qualcuno e online|c e qualcuno online|chi sta giocando|a cosa giocano i miei amici)
+
+== friends.call
+(chiama|chiamami|fai una chiamata a|telefona a|videochiama) {friend} [su {network}]
+
+== friends.answer
+(rispondi|accetta la chiamata|rispondi alla chiamata|prendi la chiamata|tira su)
+
+== friends.decline
+(rifiuta|rifiuta la chiamata|non rispondere)
+
+== friends.hangup
+(riaggancia|chiudi la chiamata|metti giu|butta giu|esci dalla chiamata|termina la chiamata)
+
+== friends.write
+(scrivi|manda un messaggio|di|invia un messaggio|messaggia) (a|ad) {friend} (che|di|dicendo|e digli che|e dille che) {message}
+(scrivi|manda un messaggio|invia un messaggio) (a|ad) {friend}
+
+== friends.read
+(leggi|leggimi|fammi sentire) (il messaggio|i messaggi|l ultimo messaggio|cosa mi hanno scritto|i messaggi nuovi)
+(chi mi ha mandato un messaggio|chi mi ha cercato|chi mi ha scritto|qualcuno mi ha scritto|mi hanno scritto|mi e arrivato qualcosa|ho [ricevuto] messaggi|ci sono messaggi|ho notifiche|ci sono notifiche|leggimi le notifiche)
+
+== time
+<can> (dirmi|dire) (l ora|che ore sono|che ora e|l orario)
+(che ore sono|che ora e|dimmi l ora|sai che ore sono|sai dirmi l ora|mi dici l ora|mi dici che ore sono|l ora)
+
+== date
+(che giorno e|che giorno e oggi|quanti ne abbiamo|quanti ne abbiamo oggi|che data e|che data e oggi|in che giorno siamo|oggi che giorno e)
+
+== weather
+(che tempo fa|com e il tempo|che tempo c e|che meteo c e|il meteo|meteo|previsioni|le previsioni|dimmi il meteo|che tempo fara|come sara il tempo) [{day}] [(a|ad|in|di|per) {place}] [{day}]
+(che tempo fa|com e il tempo|il meteo|meteo|previsioni|che tempo fara) [{day}] {place} [{day}]
+[{day}] [(a|ad|in|di|per) {place}] (che tempo fa|che tempo fara|com e il tempo|come sara il tempo|piove|piovera|nevica|nevichera|fa freddo|fara freddo|fa caldo|fara caldo|c e il sole)
+{day} (piove|piovera|nevica|nevichera|fa freddo|fara freddo|fa caldo|fara caldo|che tempo fa|che tempo fara) [(a|ad|in) {place}]
+(piove|piovera|nevica|nevichera|fa freddo|fa caldo|c e il sole|fara freddo|fara caldo|ci sara il sole|come sara il tempo|quanti gradi ci sono|quanti gradi fanno|che temperatura c e|devo prendere l ombrello|serve l ombrello|mi serve l ombrello) [{day}] [(a|ad|in) {place}] [{day}]
+
+== alarm.set
+(svegliami|mi svegli|mi svegliate|<can> svegliarmi) [<when>] (alle|all|a|per le|verso le) {clock}
+(metti|mettimi|mi metti|imposta|impostami|mi imposti|fammi|crea|attiva|punta|puntami|programma|<can> (mettere|mettermi|impostare|impostarmi|puntare)) (una sveglia|la sveglia|un allarme) [<when>] (alle|all|a|per le|per|sulle) {clock}
+sveglia [<when>] (alle|all|a|per le) {clock}
+(avvisami|avvertimi|ricordamelo|<can> (avvisarmi|avvertirmi)) [<when>] (alle|all|a) {clock}
+(ricordami di|ricordami che devo|ricordami che) {what} [<when>] (alle|all|a) {clock}
+(ricordami|avvisami) [<when>] (alle|all|a) {clock} (di|che devo|che) {what}
+[<when>] (alle|all|a) {clock} (svegliami|avvisami|avvertimi)
+(metti|mettimi|mi metti|imposta|impostami|crea|attiva|punta|puntami) (una sveglia|un allarme) [<when>]
+
+== timer.set
+(metti|mettimi|mi metti|imposta|impostami|fai partire|avvia|fammi|crea) (un timer|un conto alla rovescia|il timer|una sveglia) (di|da|per|tra|fra) ({number} {unit}|{half})
+(avvisami|avvertimi|svegliami|ricordamelo) (tra|fra) ({number} {unit}|{half})
+(ricordami di|ricordami che devo) {what} (tra|fra) ({number} {unit}|{half})
+(metti|mettimi|mi metti|imposta|impostami|fai partire|avvia|crea) un timer
+
+(tra|fra) ({number} {unit}|{half}) (avvisami|avvertimi|svegliami)
+
+== timer.cancel
+(togli|annulla|cancella|ferma) (il timer|la sveglia|il promemoria)
+(togli|annulla|cancella|elimina|disattiva|spegni|leva|<can> (togliere|annullare|cancellare|eliminare|disattivare|spegnere)) (il timer|la sveglia|il promemoria|l allarme|un timer|una sveglia|la mia sveglia)
+(togli|annulla|cancella|elimina|disattiva|spegni|leva|ferma|<can> (togliere|annullare|cancellare|eliminare|disattivare|spegnere)) [tutte|tutti] (le sveglie|i timer|i promemoria|le mie sveglie|i miei timer)
+(togli|annulla|cancella|elimina|disattiva|spegni|leva|ferma) (la sveglia|il timer|il promemoria) (delle|dell|di|da|del) {clock}
+
+== timer.left
+quanto manca (al timer|allo scadere del timer|alla sveglia)
+(quando|a che ora) (suona|e|e impostata|ho messo|ho impostato) la [mia] sveglia
+(che|quali|quante|quanti) (sveglie|timer|promemoria) (ho|ci sono|hai|sono|ho impostato|ho messo) [impostato|impostati|impostate|attivi|attive|messo]
+(ho|ci sono|hai) [delle|dei] (sveglie|timer|promemoria|una sveglia|un timer) [impostate|impostati|attive|attivi|impostata|attivo]
+
+== sum
+quanto fa {sum}
+(calcola|calcolami) {sum}
+
+== brightness.up
+(alza|aumenta) (la luminosita|la luce dello schermo)
+
+== brightness.down
+(abbassa|diminuisci) (la luminosita|la luce dello schermo)
+
+== brightness.set
+(luminosita|metti la luminosita|alza la luminosita|abbassa la luminosita|porta la luminosita) (al|a) {number} [per cento]
+
+== screenshot
+(fai uno screenshot|fai una foto|fai una foto allo schermo|screenshot|cattura lo schermo|scatta uno screenshot|fai uno scatto|salva questa schermata)
+
+== hdr.on
+(attiva|accendi) l hdr
+
+== hdr.off
+(disattiva|spegni|togli) l hdr
+
+== pc.battery
+(quanta batteria (ho|resta|mi resta|rimane|ha il controller|ha il pad)|quanto e carico [il] (controller|pad)|com e la batteria|a quanto sta la batteria|batteria)
+
+== pc.performance
+([a] quanti fps (faccio|sto facendo|ho|fa|va|gira|sta andando|sto andando|sta girando)|quanti frame faccio|mostra gli fps|fammi vedere gli fps|mostrami gli fps|temperatura della scheda video|[a] quanti gradi (e|ha|fa) (la scheda video|il processore|il pc)|quanto scalda il pc|a quanto sta la scheda video|come sta [andando] (il pc|il computer)|come va (il pc|il computer)|com e messo il pc)
+
+== pc.off
+(spegni|spegnimi) (il pc|il computer|tutto)
+(spegniti|vado a dormire|vado a letto|buonanotte spegni tutto)
+
+== pc.hibernate
+(iberna|sospendi|metti in ibernazione|manda in ibernazione|metti a dormire|addormenta) [il pc|il computer]
+
+== pc.restart
+(riavvia|fai ripartire) [il pc|il computer]
+
+== pc.desktop
+(vai al desktop|torna al desktop|esci dalla gaming mode|portami sul desktop|torna a windows)
+
+== pc.home
+(torna alla home|vai alla home|home|torna indietro alla home|esci da qui)
+
+== reply
+{yes} pure
+{yes} [{yes}] [{yes}]
+
+== goodbye
+[ok] [no] [grazie] (basta cosi|a posto cosi|sono a posto|siamo a posto|abbiamo finito|ho finito grazie|non mi serve altro|nient'altro|niente altro|e tutto|puoi andare) [grazie] [aster]
+
+== hush
+(zitto|stai zitto|taci|fai silenzio|basta parlare|smettila|ho capito basta)
+
+== again
+(ripeti|come|cosa hai detto|non ho sentito|non ti ho sentito|puoi ridirlo|puoi ripetere|non ho capito|ripeti per favore|eh)
+
+== help
+(in cosa|come) (mi puoi aiutare|puoi aiutarmi|puoi essermi utile)
+(cosa sai fare|cosa puoi fare|che sai fare|aiuto|aiutami|cosa posso chiederti|cosa ti posso chiedere|quali comandi conosci|come funzioni|che comandi ci sono)

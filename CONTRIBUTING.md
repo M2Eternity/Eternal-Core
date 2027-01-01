@@ -13,8 +13,6 @@ send.
 
 ## License of contributions
 
-Mantel is licensed under GPL-3.0-or-later. By submitting a contribution you agree that it
-is licensed under the same terms, and you also grant the maintainer permission to
-distribute your contribution under other licenses as part of Mantel. This keeps options
-such as a differently licensed build open without having to track down every
-contributor.
+Aster is licensed under GPL-3.0-or-later. By submitting a contribution you agree that it
+is licensed under the same terms, including the ones in [NOTICE.md](NOTICE.md). You keep the
+copyright of what you write, and your name goes in [CREDITS.md](CREDITS.md).

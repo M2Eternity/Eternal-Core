@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export const TIME_FORMATS = [["system", "System"], ["12", "12-hour"], ["24", "24-hour"]] as const;
 const writtenFormats = {
   monthShort: { day: "numeric", month: "short" },

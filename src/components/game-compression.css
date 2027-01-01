@@ -1,0 +1,14 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* «Compress the game»: what Windows will do and how much it frees, above the same rows as Properties. */
+.game-compression-intro { display: grid; gap: max(9px, 1.1rem); padding: max(3px, .3rem) 0 max(16px, 1.9rem); }
+.game-compression-intro p { margin: 0; color: var(--ui-ink-2); font-size: max(13px, 1.25rem); font-weight: 500; line-height: 1.5; }
+.game-compression-figures {
+  display: flex;
+  justify-content: space-between;
+  gap: max(9px, 1.1rem);
+  margin-top: max(6px, .7rem);
+  color: var(--ui-ink-1);
+  font-size: max(12px, 1.15rem);
+  font-weight: 600;
+}
+.game-compression-figures > :last-child { color: var(--ui-ink-2); text-align: end; }

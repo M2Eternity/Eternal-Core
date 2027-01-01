@@ -85,4 +85,4 @@ arcade — xmb/monochrome/png/MAME.png
 
 Extended horizontal console marks — Dan Patrick’s Platform Clear Logos on the LaunchBox community forums.
 https://forums.launchbox-app.com/files/file/3402-v2-platform-logos-professionally-redrawn-official-versions-new-bigbox-defaults/
-The Arcade mark uses “Arcade (Gotham - Ultra Italic)-18.svg” from the Dark - Black & White set. The NES, Game Boy Advance, Mega Drive and Arcade headings use the same marks as the library tabs.
+The Arcade mark uses “Arcade (Gotham - Ultra Italic)-18.svg” from the Dark - Black & White set. FinalBurn Neo uses “Final Burn Neo-02.svg”, MS-DOS “MS-DOS-04.svg”, ScummVM “ScummVM-01-01.svg” and SEGA CD “Sega CD---10.svg” from the Light - Just White set. The NES, Game Boy Advance, Mega Drive, Arcade, FinalBurn Neo, MS-DOS, ScummVM and SEGA CD headings use the same marks as the library tabs.

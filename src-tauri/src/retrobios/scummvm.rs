@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Data for the ScummVM core shipped with Aster's RetroArch 1.22.2 package.
 //! A newer daily bundle can contain incompatible themes and translations.
 //! Keep upstream ZIPs intact. Do not write to scummvm.ini or the games folder.

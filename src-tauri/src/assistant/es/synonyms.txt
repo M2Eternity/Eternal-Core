@@ -1,0 +1,37 @@
+# Words that mean the same to Aster, one line per group.
+juego, videojuego, titulo, jugar
+hacer, hago, preparar, cocinar
+pantalla, televisor, monitor
+ordenador, computadora, computador, compu, pc
+mando, control, controlador, joystick, gamepad
+movil, celular
+bonito, precioso, hermoso, lindo, guapo
+feo, horrible
+contento, feliz, alegre
+rapido, veloz
+recomendar, recomiendame, sugerir, sugiereme, aconsejar, aconsejame
+cancion, tema
+amigo, colega
+lejos, lejano, distancia
+caro, costoso
+pelicula, peli, films
+coche, auto, carro
+gracioso, divertido, chistoso
+enfadado, enojado, cabreado
+alto, elevado
+grande, extenso
+acabar, terminar
+gafas, lentes
+tarta, pastel
+conducir, manejar
+dinero, plata
+dormir, duermes
+decir, dime, dices
+contar, cuenta
+empezar, empieza
+morir, muero
+poder, puedo
+encontrar, encuentra
+perder, pierdo
+ensuciar, sucio
+limpiar, limpio

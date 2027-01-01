@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export type CinemaDirection = "left" | "right" | "up" | "down";
 
 export function nextCinemaFocus(items: HTMLElement[], current: HTMLElement, direction: CinemaDirection) {

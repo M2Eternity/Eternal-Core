@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .music-provider .aster-panel-heading { flex: none; }
 .music-provider-scroll { display: grid; align-content: start; gap: clamp(15px, 2.5rem, 36px); padding: 8px 9px 22px; }
 .music-provider-feature { row-gap: clamp(10px, 1.1rem, 18px); }

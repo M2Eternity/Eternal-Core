@@ -3711,13 +3711,12 @@ fn handle_user_message<T: UserEvent>(
             let _ = webview.print();
           }
           WebviewMessage::Close => {
-            #[allow(unknown_lints, clippy::manual_inspect)]
-            windows.0.borrow_mut().get_mut(&window_id).map(|window| {
-              if let Some(i) = window.webviews.iter().position(|w| w.id == webview.id) {
-                window.webviews.remove(i);
-              }
-              window
+            // The list is let go before the view is dropped, as when a window closes.
+            let closed = windows.0.borrow_mut().get_mut(&window_id).and_then(|window| {
+              let i = window.webviews.iter().position(|w| w.id == webview.id)?;
+              Some(window.webviews.remove(i))
             });
+            drop(closed);
           }
           WebviewMessage::SetBounds(bounds) => {
             let bounds: RectWrapper = bounds.into();
@@ -4254,8 +4253,12 @@ fn handle_event_loop<T: UserEvent>(
             on_close_requested(callback, window_id, windows);
           }
           TaoWindowEvent::Destroyed => {
-            let removed = windows.0.borrow_mut().remove(&window_id).is_some();
-            if removed {
+            // Dropping a WebView2 can come back here before it ends: the list is let go first.
+            // From https://github.com/tauri-apps/tauri/commit/1df0c180c
+            let removed = windows.0.borrow_mut().remove(&window_id);
+            let was_here = removed.is_some();
+            drop(removed);
+            if was_here {
               let is_empty = windows.0.borrow().is_empty();
               if is_empty {
                 let (tx, rx) = channel();
@@ -4380,11 +4383,15 @@ fn on_close_requested<'a, T: UserEvent>(
 }
 
 fn on_window_close(window_id: WindowId, windows: &WindowsStore) {
-  if let Some(window_wrapper) = windows.0.borrow_mut().get_mut(&window_id) {
-    window_wrapper.inner = None;
-    #[cfg(windows)]
-    window_wrapper.surface.take();
-  }
+  // The list is let go before the native window is dropped, as above.
+  let mut store = windows.0.borrow_mut();
+  let window_wrapper = store.get_mut(&window_id);
+  #[cfg(windows)]
+  let closed = window_wrapper.map(|w| (w.inner.take(), w.surface.take()));
+  #[cfg(not(windows))]
+  let closed = window_wrapper.map(|w| w.inner.take());
+  drop(store);
+  drop(closed);
 }
 
 fn parse_proxy_url(url: &Url) -> Result<ProxyConfig> {

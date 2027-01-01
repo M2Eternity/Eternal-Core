@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -24,6 +25,7 @@ function relativePreview(frame: Bounds) {
 
 export function YouTubeSite({ suspended, preview }: { suspended: boolean; preview?: Bounds }) {
   const videoId = useStore((state) => state.youtubeSiteVideo);
+  const search = useStore((state) => state.youtubeSiteSearch);
   const dialog = useRef<HTMLElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
   const exiting = useRef(false);
@@ -74,7 +76,7 @@ export function YouTubeSite({ suspended, preview }: { suspended: boolean; previe
       }
       if (!active) return;
       created = true;
-      await invoke("open_youtube_site", { videoId });
+      await invoke("open_youtube_site", { videoId, search });
     }).catch((error) => {
       window.clearTimeout(timeout);
       if (active) setFailure(errorText(error));
@@ -87,7 +89,7 @@ export function YouTubeSite({ suspended, preview }: { suspended: boolean; previe
       cleanup.forEach((remove) => remove());
       lastClose = opened.then(async () => { if (created) await invoke("close_youtube_site"); }).catch(() => {});
     };
-  }, [generation, videoId]);
+  }, [generation, videoId, search]);
 
   useEffect(() => {
     if (suspended) return;

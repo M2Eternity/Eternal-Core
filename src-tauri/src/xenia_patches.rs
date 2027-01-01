@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -130,11 +131,15 @@ async fn prepare(root: &Path, switch_on: bool) -> Result<(), String> {
     let target = root.join("xenia");
     let binary = target.join("xenia_canary.exe");
     let patches = target.join("patches");
-    if !can_seed(&patches) || !plain_path(root) || !plain_path(&target)
+    let mark = target.join(".aster-game-patches");
+    if !plain_path(root) || !plain_path(&target)
         || !crate::emulators::managed_emulator(&binary, "xenia", "xenia_canary.exe", ".aster-package") {
         return Ok(());
     }
     let pin = pin().ok_or(INVALID)?;
+    if !can_seed(&patches) && (!patches.is_dir() || !plain_path(&patches)
+        || fs::read_to_string(&mark).is_ok_and(|version| version == pin.version)
+        || crate::emulators::managed_binary_running(&binary).unwrap_or(true)) { return Ok(()); }
     let stage = Staging::create(root).map_err(|error| error.to_string())?;
     let source = DownloadSource { url: pin.url, bytes: pin.size, sha256: pin.sha256 };
     let archive_path = stage.0.join("catalog.zip");
@@ -148,9 +153,74 @@ async fn prepare(root: &Path, switch_on: bool) -> Result<(), String> {
             if patches.is_dir() { fs::remove_dir(&patches).map_err(|error| error.to_string())?; }
             fs::rename(output, patches).map_err(|error| error.to_string())?;
             crate::log::info(&format!("Xenia: installed performance patches for {count} game versions"));
+        } else {
+            let (new, changed) = merge(&patches, &output)?;
+            crate::log::info(&format!("Xenia: {new} new game patch files, {changed} updated"));
         }
-        Ok(())
+        fs::write(mark, pin.version).map_err(|error| error.to_string())
     }).await.map_err(|error| error.to_string())?
+}
+
+fn read_profile(path: &Path) -> Option<(String, DocumentMut)> {
+    let mut text = String::new();
+    File::open(path).ok()?.take(128 * 1024 + 1).read_to_string(&mut text).ok()?;
+    let document = (text.len() <= 128 * 1024).then(|| text.parse::<DocumentMut>().ok()).flatten()?;
+    Some((text, document))
+}
+
+/// Each patch of a file with its name, which of the same name it is, and whether it is on.
+fn switches(document: &DocumentMut) -> Vec<((String, usize), bool)> {
+    let mut seen = BTreeMap::new();
+    document.get("patch").and_then(Item::as_array_of_tables).into_iter().flatten().map(|patch| {
+        let name = patch.get("name").and_then(Item::as_str).unwrap_or_default().trim().to_owned();
+        let count = seen.entry(name.clone()).or_insert(0);
+        *count += 1;
+        ((name, *count), patch.get("is_enabled").and_then(Item::as_bool) == Some(true))
+    }).collect()
+}
+
+/// A newer list over the one that is here: what the player has on stays on, a new patch in a file already here arrives
+/// off. A file with a patch or a game version the new one does not have is left as it is.
+fn merge(here: &Path, newer: &Path) -> Result<(usize, usize), String> {
+    let text = |error: std::io::Error| error.to_string();
+    let mut known = BTreeMap::new();
+    for path in fs::read_dir(here).map_err(text)?.flatten().map(|entry| entry.path()) {
+        if !path.to_string_lossy().ends_with(".patch.toml") || !plain_path(&path) { continue; }
+        let Some((title, hashes)) = read_profile(&path).and_then(|(_, document)| identity(&document)) else { continue };
+        for hash in hashes { known.insert((title, hash), path.file_name().unwrap_or_default().to_owned()); }
+    }
+    let (mut new, mut changed) = (0, 0);
+    for path in fs::read_dir(newer).map_err(text)?.flatten().map(|entry| entry.path()) {
+        let name = path.file_name().unwrap_or_default().to_owned();
+        let Some((_, mut document)) = read_profile(&path) else { continue };
+        let Some((title, hashes)) = identity(&document) else { continue };
+        // Two files for one version of a game would hide its patches.
+        if hashes.iter().any(|hash| known.get(&(title, *hash)).is_some_and(|other| *other != name)) { continue; }
+        let target = here.join(&name);
+        if fs::symlink_metadata(&target).is_err() {
+            match fs::copy(&path, &target) { Ok(_) => new += 1, Err(error) => crate::log::warn(&format!("Xenia: a new patch file could not be written ({error})")) }
+            continue;
+        }
+        if !plain_path(&target) { continue; }
+        let Some((before, old)) = read_profile(&target) else { continue };
+        let chosen: BTreeMap<_, _> = switches(&old).into_iter().collect();
+        let offered = switches(&document);
+        if identity(&old).is_none_or(|(id, before)| id != title || before.iter().any(|hash| !hashes.contains(hash)))
+            || chosen.keys().any(|patch| !offered.iter().any(|(one, _)| one == patch)) { continue; }
+        for (patch, (key, _)) in document.get_mut("patch").and_then(Item::as_array_of_tables_mut).map(|tables| tables.iter_mut()).into_iter().flatten().zip(&offered) {
+            if patch.contains_key("is_enabled") { patch["is_enabled"] = toml_edit::value(chosen.get(key) == Some(&true)); }
+        }
+        let after = document.to_string();
+        if after == before { continue; }
+        // Values changed by hand are kept beside it, under a name nobody reads as a patch.
+        let copy = here.join(format!("{}.aster-backup", name.to_string_lossy()));
+        let kept = fs::symlink_metadata(&copy).is_ok() || fs::write(&copy, &before).is_ok();
+        match kept.then(|| crate::store::write_whole(&target, after.as_bytes())) {
+            Some(Ok(())) => changed += 1,
+            _ => crate::log::warn("Xenia: a patch file could not be updated"),
+        }
+    }
+    Ok((new, changed))
 }
 
 fn can_seed(path: &Path) -> bool {
@@ -303,6 +373,31 @@ is_enabled = false
         for i in 1..=3 { fs::remove_file(folder.join(format!("12345678_{i}.patch.toml"))).unwrap(); }
         fs::remove_dir(folder).unwrap();
         fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn a_newer_list_keeps_what_the_player_chose() {
+        let stage = Staging::create(&std::env::temp_dir()).unwrap();
+        let (here, newer) = (stage.0.join("here"), stage.0.join("newer"));
+        let file = |folder: &Path, name: &str, hash: &str, patches: &[(&str, bool)]| {
+            fs::create_dir_all(folder).unwrap();
+            let mut text = format!("title_id = \"12345678\"\nhash = \"{hash}\"\n");
+            for (name, on) in patches { text += &format!("\n[[patch]]\nname = \"{name}\"\nis_enabled = {on}\n"); }
+            fs::write(folder.join(name), text).unwrap();
+        };
+        file(&here, "12345678 - A.patch.toml", "0123456789ABCDE1", &[("60 FPS", true), ("No blur", false)]);
+        file(&newer, "12345678 - A.patch.toml", "0123456789ABCDE1", &[("No blur", true), ("60 FPS", false), ("New", true)]);
+        file(&here, "12345678 - Mine.patch.toml", "0123456789ABCDE2", &[("My own", true)]);
+        file(&newer, "12345678 - Mine.patch.toml", "0123456789ABCDE2", &[("60 FPS", false)]);
+        file(&here, "12345678 - Old name.patch.toml", "0123456789ABCDE3", &[("60 FPS", true)]);
+        file(&newer, "12345678 - New name.patch.toml", "0123456789ABCDE3", &[("60 FPS", false)]);
+        file(&newer, "12345678 - B.patch.toml", "0123456789ABCDE4", &[("60 FPS", true)]);
+        assert_eq!(merge(&here, &newer).unwrap(), (1, 1));
+        let on = |name: &str| switches(&read_profile(&here.join(name)).unwrap().1).into_iter().map(|((name, _), on)| (name, on)).collect::<Vec<_>>();
+        assert_eq!(on("12345678 - A.patch.toml"), [("No blur".to_owned(), false), ("60 FPS".into(), true), ("New".into(), false)]);
+        assert_eq!(on("12345678 - Mine.patch.toml"), [("My own".to_owned(), true)]);
+        assert!(!here.join("12345678 - New name.patch.toml").exists() && here.join("12345678 - B.patch.toml").exists());
+        assert_eq!(merge(&here, &newer).unwrap(), (0, 0));
     }
 
     #[test]

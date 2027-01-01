@@ -46,7 +46,7 @@ import { eyeSound, introSound, sound } from "../sound";
 import { beginHomeIntro, introPupil } from "../homeIntro";
 import { transitionTheme } from "../themeTransition";
 import { storeHidden } from "../eternal/storeSwitchRules"; // Core 3.3.0
-import { ASTER_SHORTCUTS_IN_SETUP } from "../eternal/asterGuards"; // Core
+import { ASTER_ASSISTANT, ASTER_SHORTCUTS_IN_SETUP } from "../eternal/asterGuards"; // Core
 import { closeSetup, setupDone, commitSettings, isGame, saveSettings, toast, useStore } from "../store";
 import { guideLines, accentLines } from "../components/setupGuideLines";
 import type { AsterSettings, Game } from "../types";
@@ -55,14 +55,15 @@ import { EmulationCoverStage, useLaunchBoxExamples } from "../components/SetupEm
 import { SetupBoxExample, useBoxExample } from "../components/SetupBoxExample";
 import "../components/startup-welcome.css";
 
-const ALL_STEPS = ["language", "appearance", "artwork", "iidb", "games", "folders", "coverShape", "emulationCoverShape", "emulation", "retroAchievements", "music", "streaming", "discord", "weather", "news", "gameBar", "padShortcuts", "setupPad", "start", "done"] as const;
+const ALL_STEPS = ["language", "appearance", "artwork", "iidb", "games", "folders", "coverShape", "emulationCoverShape", "emulation", "retroAchievements", "music", "streaming", "discord", "weather", "news", "gameBar", "padShortcuts", "assistant", "setupPad", "start", "done"] as const;
 // Andrea (173): emulated games follow the games' cover shape, so their own step is no longer shown.
 // Andrea, 21 Dec: the controller in game installers is part of accepting the setup's terms, so its step is gone too.
 const STEPS: readonly (typeof ALL_STEPS)[number][] = ALL_STEPS.filter((step) => step !== "emulationCoverShape" && step !== "setupPad"
-  && (ASTER_SHORTCUTS_IN_SETUP || step !== "padShortcuts")); // Core: its own shortcuts, not these
-const STEP_LABEL: Record<(typeof STEPS)[number], string> = {
+  && (ASTER_SHORTCUTS_IN_SETUP || step !== "padShortcuts") && (ASTER_ASSISTANT || step !== "assistant")); // Core: its own shortcuts, not these; Jarvis, not Hey Aster
+type Step = (typeof ALL_STEPS)[number];
+const STEP_LABEL: Record<Step, string> = {
   language: "Language", appearance: "Appearance", games: "Libraries", folders: "Your games", emulation: "Emulation", retroAchievements: "RetroAchievements", music: "Music", streaming: "Stremio", discord: "Discord", weather: "Weather",
-  coverShape: "Game cover shape", emulationCoverShape: "Emulated game cover shape", news: "News", artwork: "SteamGridDB", iidb: "iiDB", gameBar: "Xbox Game Bar", padShortcuts: "Controller shortcuts", setupPad: "Game installers", start: "Startup mode", done: "Let's start",
+  coverShape: "Game cover shape", emulationCoverShape: "Emulated game cover shape", news: "News", artwork: "SteamGridDB", iidb: "iiDB", gameBar: "Xbox Game Bar", padShortcuts: "Controller shortcuts", assistant: "Voice assistant", setupPad: "Game installers", start: "Startup mode", done: "Let's start",
 };
 
 /** A language was confirmed in this setup. Module state: choosing one remounts the interface. */
@@ -212,7 +213,7 @@ type Focus = { className: string; onClick: () => void };
 const EMULATION_SEARCH_SLOT: GuideSlot = { selector: ".setup-emulation-content:last-child .setup-guide-slot.is-scan", bubble: "above", ghost: true };
 
 /** Where Aster stands on each screen of setup: the slot the step keeps for it, and its bubble's side. */
-type GuideKey = (typeof STEPS)[number] | "appearance-theme" | "appearance-accent";
+type GuideKey = Step | "appearance-theme" | "appearance-accent";
 const SLOT = ".setup-guide-slot";
 /** How long the focus rests on a language or a colour before Aster's bubble says it (Andrea, 17 Dec). */
 const BUBBLE_REST_MS = 500;
@@ -224,6 +225,7 @@ const GUIDE_SLOTS: Partial<Record<GuideKey, GuideSlot>> = {
   emulation: { selector: ".setup-emulation-content:last-child .setup-emulation-guide .setup-guide-slot", bubble: "right" },
   music: { selector: SLOT, bubble: "say" },
   weather: { selector: SLOT, bubble: "say" },
+  assistant: { selector: SLOT, bubble: "say" },
   news: { selector: SLOT, bubble: "say" },
   start: { selector: SLOT, bubble: "say" },
   done: { selector: SLOT, bubble: "above" },

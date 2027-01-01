@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Detect conflicts with the physical Guide button without changing Steam's
 //! controller mappings, overlay, or account preferences.
 use crate::audio_devices::GameProcess;

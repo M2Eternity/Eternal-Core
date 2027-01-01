@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A made-up session on a made-up clock: every failure is a script, every run repeats exactly.
 use super::*;
 use std::collections::VecDeque;

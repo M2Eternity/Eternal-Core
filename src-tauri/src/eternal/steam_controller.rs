@@ -96,7 +96,7 @@ fn stand_in(pads: Vec<crate::guide::ConnectedPad>, product: u16) -> Vec<crate::g
         crate::guide::ConnectedPad {
             // SDL's GUID for an XInput pad: USB bus, Microsoft's vendor, the product, 'x' for its XInput driver.
             guid: Some([0x03, 0x00, 0, 0, 0x5e, 0x04, 0, 0, low, high, 0, 0, 0, 0, b'x', 1]),
-            sdl_name: Some(name.into()), sdl_player: pad.sdl_player, xinput_slot: slot,
+            sdl_name: Some(name.into()), sdl_player: pad.sdl_player, xinput_slot: slot, playstation: false, steam_controller: false,
         }
     }).collect()
 }
@@ -136,9 +136,9 @@ mod tests {
     fn a_steam_controller_is_set_up_in_emulators_as_the_virtual_xbox_pad() {
         use crate::guide::ConnectedPad;
         let steam = ConnectedPad { guid: Some([5, 0, 0, 0, 0xde, 0x28, 0, 0, 0x04, 0x13, 0, 0, 0, 0, b'h', 0]),
-            sdl_name: Some("Steam Controller".into()), sdl_player: Some(0), xinput_slot: None };
+            sdl_name: Some("Steam Controller".into()), sdl_player: Some(0), xinput_slot: None, playstation: false, steam_controller: true };
         let xbox = ConnectedPad { guid: Some([3, 0, 0, 0, 0x5e, 0x04, 0, 0, 0x13, 0x0b, 0, 0, 0, 0, b'x', 1]),
-            sdl_name: Some("Xbox Series X Controller".into()), sdl_player: Some(1), xinput_slot: Some(0) };
+            sdl_name: Some("Xbox Series X Controller".into()), sdl_player: Some(1), xinput_slot: Some(0), playstation: false, steam_controller: false };
         let out = super::stand_in(vec![steam, xbox], 0x02ea);
         assert_eq!(out[0].sdl_name.as_deref(), Some("Xbox One S Controller"));
         assert_eq!(out[0].xinput_slot, Some(1), "slot 0 is the real Xbox pad's");

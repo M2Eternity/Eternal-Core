@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom}, path::{Path, PathBuf}, time::{Duration, Instant}};
 use serde::{Deserialize, Serialize};
 
@@ -88,7 +89,7 @@ pub(crate) fn linked_support_executable(path: &Path) -> bool {
         || compact.ends_with("trial") || compact.ends_with("triallauncher")
 }
 
-fn title(path: &Path) -> Option<String> {
+pub(crate) fn title(path: &Path) -> Option<String> {
     if !path.extension()?.eq_ignore_ascii_case("exe") { return None; }
     let stem = path.file_stem()?.to_str()?;
     let lower = stem.to_ascii_lowercase();
@@ -106,6 +107,64 @@ fn title(path: &Path) -> Option<String> {
         .into_iter().find(|suffix| lower.ends_with(*suffix));
     let stem = ending.map_or(stem, |suffix| &stem[..stem.len() - suffix.len()]);
     Some(stem.replace('_', " ").trim().to_string()).filter(|name| !name.is_empty())
+}
+
+/// Folders that hold a build, or many games, and never name one.
+fn structural_folder(name: &str) -> bool {
+    matches!(name.to_lowercase().as_str(), "bin" | "binaries" | "win32" | "win64" | "wingdk" | "x86" | "x64" | "engine" | "game" | "games"
+        | "client" | "build" | "release" | "retail" | "shipping" | "content" | "data" | "app" | "windows" | "windowsnoeditor"
+        | "steamapps" | "steamlibrary" | "common" | "epic games" | "gog games" | "xbox games" | "xboxgames" | "game library" | "installed games")
+}
+
+fn letters(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// How much a program is called like its folder: 3 the same name, 2 one inside the other, 1 a word or the initials.
+fn likeness(folder: &str, name: &str) -> u8 {
+    let (whole, name) = (letters(folder), letters(name));
+    if whole.is_empty() || name.is_empty() { return 0; }
+    if whole == name { return 3; }
+    if whole.chars().count().min(name.chars().count()) >= 4 && (whole.contains(&name) || name.contains(&whole)) { return 2; }
+    let words: Vec<String> = folder.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase).collect();
+    let initials: String = words.iter().filter_map(|word| word.chars().next()).collect();
+    u8::from(words.iter().any(|word| word.chars().count() >= 4 && name.contains(word.as_str()))
+        || words.len() >= 3 && name == initials)
+}
+
+/// The folder that names the game an executable belongs to, below the folder being read: «Way of the Sword», not
+/// «Binaries» nor the Unreal project inside it. None when the executable is in the folder itself.
+pub(crate) fn game_folder(root: &Path, exe: &Path) -> Option<String> {
+    let relative = exe.parent()?.strip_prefix(root).ok()?;
+    let mut parts: Vec<String> = relative.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+    // Unreal keeps a game's program in <Game>\<Project>\Binaries\Win64: the project's name is a code name.
+    if let Some(at) = parts.iter().position(|part| part.eq_ignore_ascii_case("binaries")).filter(|at| *at >= 2) { parts.truncate(at - 1); }
+    let name = title(exe).unwrap_or_default();
+    let mut best: Option<(u8, String)> = None;
+    for part in parts.into_iter().filter(|part| !structural_folder(part)) {
+        let alike = likeness(&part, &name);
+        if best.as_ref().is_none_or(|(known, _)| alike > *known) { best = Some((alike, part)); }
+    }
+    best.map(|(_, part)| part)
+}
+
+/// Programs that come with a game and are not it: its server, its settings, its tools.
+fn auxiliary(name: &str, folder: Option<&str>) -> bool {
+    if folder.is_some_and(|folder| likeness(folder, name) == 3) { return false; }
+    let mut spaced = String::new();
+    let mut before = None;
+    let mut rest = name.chars().peekable();
+    while let Some(c) = rest.next() {
+        // «GameServer», «DXConfig».
+        if c.is_uppercase() && before.is_some_and(|b: char| b.is_lowercase() || b.is_uppercase() && rest.peek().is_some_and(|next| next.is_lowercase())) {
+            spaced.push(' ');
+        }
+        before = Some(c);
+        spaced.push(c);
+    }
+    let last = spaced.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).next_back().unwrap_or_default().to_lowercase();
+    last.ends_with("dedicatedserver") || matches!(last.as_str(), "server" | "config" | "configuration" | "configurator" | "settings"
+        | "tool" | "tools" | "benchmark" | "diagnostics" | "redist" | "installer" | "prerequisites" | "prereq" | "activation")
 }
 
 fn pe_subsystem(mut file: fs::File) -> Option<u16> {
@@ -224,9 +283,10 @@ pub fn scan_linked(
 
 /// What linking `folder` would find, for the import review: each eligible executable with its title
 /// group, so one game's alternatives can be offered together. Executables already in the library
-/// (and titles they already stand for) are left out, as a sync would.
-pub fn scan_linked_preview(folder: &str, known: &HashSet<String>, installed: &HashSet<String>) -> Result<Scan, String> {
-    scan_inner(root(folder)?, known, Some(LinkedScan { exclusions: &[], current: &HashSet::new(), installed, preview: true }))
+/// (and titles they already stand for) are left out, as a sync would. `current` are the linked games'
+/// own, which are always offered first.
+pub fn scan_linked_preview(folder: &str, known: &HashSet<String>, current: &HashSet<String>, installed: &HashSet<String>) -> Result<Scan, String> {
+    scan_inner(root(folder)?, known, Some(LinkedScan { exclusions: &[], current, installed, preview: true }))
 }
 
 fn scan_entry<T>(result: std::io::Result<T>, issue: &mut Option<ScanIssue>) -> Option<T> {
@@ -245,12 +305,61 @@ fn scan_entry<T>(result: std::io::Result<T>, issue: &mut Option<ScanIssue>) -> O
 /// it either. On 9 Dec eight of them (a compiler's and an SDK's folders inside a recompiled game) marked
 /// all of E:\Games\Recomps as «partially scanned». It is skipped like an empty one; a file that cannot be
 /// read (a locked executable) still marks the scan partial, so nothing is dropped from the library for it.
-fn denied_is_empty(result: std::io::Result<fs::ReadDir>) -> std::io::Result<fs::ReadDir> {
+fn denied_is_empty<T>(result: std::io::Result<T>) -> std::io::Result<T> {
     match result {
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied =>
             Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
         other => other,
     }
+}
+
+/// Folders read together, and how many threads read them: most of a scan is waiting for the drive.
+const WALK_BATCH: usize = 64;
+const WALKERS: usize = 4;
+
+/// What a folder holds that matters here: its folders and programs, and how many entries it had in all.
+struct Listing { seen: usize, rows: Vec<std::io::Result<(fs::DirEntry, fs::FileType)>> }
+
+fn list(dir: &Path) -> std::io::Result<Listing> {
+    let mut listing = Listing { seen: 0, rows: Vec::new() };
+    for entry in fs::read_dir(dir)? {
+        listing.seen += 1;
+        let row = entry.and_then(|entry| { let kind = entry.file_type()?; Ok((entry, kind)) });
+        if let Ok((entry, kind)) = &row {
+            if !kind.is_dir() && (!kind.is_file()
+                || !Path::new(&entry.file_name()).extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))) {
+                continue;
+            }
+        }
+        listing.rows.push(row);
+    }
+    Ok(listing)
+}
+
+fn list_all(dirs: &[(PathBuf, usize)]) -> Vec<std::io::Result<Listing>> {
+    if dirs.len() < 2 * WALKERS { return dirs.iter().map(|(dir, _)| list(dir)).collect(); }
+    std::thread::scope(|scope| {
+        let readers: Vec<_> = dirs.chunks(dirs.len().div_ceil(WALKERS))
+            .map(|part| scope.spawn(move || part.iter().map(|(dir, _)| list(dir)).collect::<Vec<_>>())).collect();
+        readers.into_iter().flat_map(|reader| reader.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
+    })
+}
+
+/// An executable the scan found.
+struct Found {
+    known: bool,
+    previous: bool,
+    gui: bool,
+    /// Unity's data folder or Unreal's engine beside it: this is what starts the game.
+    engine: bool,
+    alike: u8,
+    size: u64,
+    depth: usize,
+    name: String,
+    path: String,
+    group: Option<String>,
+    folder: Option<String>,
+    steam_title: Option<String>,
 }
 
 fn scan_inner(
@@ -263,7 +372,7 @@ fn scan_inner(
     }
     let budget = if link.is_some() { LINKED_ENTRIES } else { ENTRIES };
     let mut pending = vec![(root.clone(), 0)];
-    let mut paths = Vec::new();
+    let mut paths: Vec<Found> = Vec::new();
     let mut steam = SteamFolders::default();
     if link.is_some() {
         for ancestor in root.ancestors() { steam.recognize(ancestor); }
@@ -271,89 +380,104 @@ fn scan_inner(
     let mut seen_entries = 0;
     let mut relevant_entries = 0;
     let mut scan_issue = None;
-    'walk: while let Some((dir, depth)) = pending.pop() {
-        if let Some(link) = &link {
-            if below_managed_install(&dir, link.installed) || steam.infrastructure(&dir) { continue; }
-            if depth != 0 { steam.recognize(&dir); }
+    'walk: while !pending.is_empty() {
+        // A folder's own folders join the queue only after it was read, so Steam's libraries are always
+        // recognized before what is inside them.
+        let mut batch: Vec<(PathBuf, usize)> = Vec::new();
+        let mut titles: Vec<(Option<String>, bool)> = Vec::new();
+        while batch.len() < WALK_BATCH {
+            let Some((dir, depth)) = pending.pop() else { break };
+            if let Some(link) = &link {
+                if below_managed_install(&dir, link.installed) || steam.infrastructure(&dir) { continue; }
+                if depth != 0 { steam.recognize(&dir); }
+            }
+            // A manifest can disappear briefly during a commit. Keep a linked
+            // executable that still exists, but do not discover new games there.
+            let steam_title = steam.title(&dir);
+            let existing_only = steam_title == Some(None);
+            if existing_only && !link.as_ref().is_some_and(|link| link.current.iter()
+                .any(|path| path_in_folder(path, &dir.to_string_lossy()))) { continue; }
+            titles.push((steam_title.flatten().map(str::to_owned), existing_only));
+            batch.push((dir, depth));
         }
-        // A manifest can disappear briefly during a commit. Keep a linked
-        // executable that still exists, but do not discover new games there.
-        let steam_title = steam.title(&dir);
-        let existing_only = steam_title == Some(None);
-        if existing_only && !link.as_ref().is_some_and(|link| link.current.iter()
-            .any(|path| path_in_folder(path, &dir.to_string_lossy()))) { continue; }
-        let steam_title = steam_title.flatten();
-        let entries = if dir == root {
-            fs::read_dir(&dir).map_err(|_| "Could not open the selected folder")?
-        } else {
-            let Some(entries) = scan_entry(denied_is_empty(fs::read_dir(&dir)), &mut scan_issue) else { continue };
-            entries
-        };
-        for entry in entries {
-            seen_entries += 1;
-            if seen_entries > budget { scan_issue = Some(ScanIssue::EntryLimit); break 'walk; }
-            let Some(entry) = scan_entry(entry, &mut scan_issue) else { continue };
-            let Some(file_type) = scan_entry(entry.file_type(), &mut scan_issue) else { continue };
-            if !file_type.is_dir() && (!file_type.is_file()
-                || !Path::new(&entry.file_name()).extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))) {
-                continue;
-            }
-            let path = entry.path();
-            if link.as_ref().is_some_and(|link| link.exclusions.iter().any(|item| item.matches(&path.to_string_lossy()))) {
-                continue;
-            }
-            let name = if file_type.is_dir() {
-                if steam_work_directory(&path) || ignored_dir(&path) || (link.is_some() && linked_support_directory(&path)) { continue; }
-                None
+        let listings = list_all(&batch);
+        for (((dir, depth), (steam_title, existing_only)), listing) in batch.into_iter().zip(titles).zip(listings) {
+            let listing = if dir == root {
+                listing.map_err(|_| "Could not open the selected folder")?
             } else {
-                if existing_only && !link.as_ref().is_some_and(|link| link.current.contains(&path_key(&path.to_string_lossy()))) { continue; }
-                if link.is_some() && linked_support_executable(&path) { continue; }
-                let Some(name) = title(&path) else { continue };
-                Some(name)
+                let Some(listing) = scan_entry(denied_is_empty(listing), &mut scan_issue) else { continue };
+                listing
             };
-            // DirEntry metadata does not follow symlinks and uses the directory entry on Windows.
-            let Some(metadata) = scan_entry(entry.metadata(), &mut scan_issue) else { continue };
-            if linked(&metadata) { continue; }
-            relevant_entries += 1;
-            if relevant_entries > LINKED_RELEVANT_ENTRIES {
-                scan_issue = Some(ScanIssue::EntryLimit);
-                break 'walk;
-            }
-            if metadata.is_dir() {
-                pending.push((path, depth + 1));
-                continue;
-            }
-            let Some(name) = name else { continue };
-            if !metadata.is_file() { continue; }
-            let Some(file) = scan_entry(fs::File::open(&path), &mut scan_issue) else { continue };
-            let Some(subsystem) = pe_subsystem(file) else { continue };
-            let group = path.parent().and_then(|parent| parent.strip_prefix(&root).ok()).and_then(|relative| {
-                let mut parts = relative.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase());
-                let specific = |name: &String| !matches!(name.as_str(), "bin" | "binaries" | "win32" | "win64" | "x86" | "x64"
-                    | "engine" | "game" | "games" | "client" | "build" | "release");
-                if link.is_some() {
-                    parts.find(|name| specific(name) && !matches!(name.as_str(), "steamapps" | "steamlibrary" | "common"
-                        | "epic games" | "gog games" | "xbox games" | "game library" | "installed games"))
-                } else {
-                    parts.next().filter(specific)
+            seen_entries += listing.seen;
+            for row in listing.rows {
+                let Some((entry, file_type)) = scan_entry(row, &mut scan_issue) else { continue };
+                let path = entry.path();
+                if link.as_ref().is_some_and(|link| link.exclusions.iter().any(|item| item.matches(&path.to_string_lossy()))) {
+                    continue;
                 }
-            });
-            let path = crate::library::real_path(&path.to_string_lossy());
-            let key = path_key(&path);
-            let duplicate = known.contains(&key);
-            if duplicate && link.is_none() { continue; }
-            let previous = link.as_ref().is_some_and(|link| link.current.contains(&key));
-            paths.push((subsystem == 2, depth, name, path, group, duplicate, previous, steam_title.map(str::to_owned)));
+                let name = if file_type.is_dir() {
+                    if steam_work_directory(&path) || ignored_dir(&path) || (link.is_some() && linked_support_directory(&path)) { continue; }
+                    None
+                } else {
+                    if existing_only && !link.as_ref().is_some_and(|link| link.current.contains(&path_key(&path.to_string_lossy()))) { continue; }
+                    if link.is_some() && linked_support_executable(&path) { continue; }
+                    let Some(name) = title(&path) else { continue };
+                    Some(name)
+                };
+                // DirEntry metadata does not follow symlinks and uses the directory entry on Windows.
+                let Some(metadata) = scan_entry(entry.metadata(), &mut scan_issue) else { continue };
+                if linked(&metadata) { continue; }
+                relevant_entries += 1;
+                if relevant_entries > LINKED_RELEVANT_ENTRIES {
+                    scan_issue = Some(ScanIssue::EntryLimit);
+                    break 'walk;
+                }
+                if metadata.is_dir() {
+                    pending.push((path, depth + 1));
+                    continue;
+                }
+                let Some(name) = name else { continue };
+                if !metadata.is_file() { continue; }
+                let Some(file) = scan_entry(fs::File::open(&path), &mut scan_issue) else { continue };
+                let Some(subsystem) = pe_subsystem(file) else { continue };
+                let group = path.parent().and_then(|parent| parent.strip_prefix(&root).ok()).and_then(|relative| {
+                    let mut parts = relative.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase());
+                    let specific = |name: &String| !matches!(name.as_str(), "bin" | "binaries" | "win32" | "win64" | "x86" | "x64"
+                        | "engine" | "game" | "games" | "client" | "build" | "release");
+                    if link.is_some() {
+                        parts.find(|name| specific(name) && !matches!(name.as_str(), "steamapps" | "steamlibrary" | "common"
+                            | "epic games" | "gog games" | "xbox games" | "game library" | "installed games"))
+                    } else {
+                        parts.next().filter(specific)
+                    }
+                });
+                let folder = game_folder(&root, &path);
+                let path = crate::library::real_path(&path.to_string_lossy());
+                let key = path_key(&path);
+                let duplicate = known.contains(&key);
+                if duplicate && link.is_none() { continue; }
+                let previous = link.as_ref().is_some_and(|link| link.current.contains(&key));
+                // A game already in the library keeps its executable, whatever a newer rule would choose.
+                let settled = previous || duplicate;
+                if link.is_some() && !settled && auxiliary(&name, folder.as_deref()) { continue; }
+                let engine = !settled && Path::new(&path).parent().is_some_and(|dir| dir.join("Engine").is_dir()
+                    || Path::new(&path).file_stem().is_some_and(|stem| dir.join(format!("{}_Data", stem.to_string_lossy())).is_dir()));
+                let alike = folder.as_deref().map_or(0, |folder| likeness(folder, &name));
+                paths.push(Found { known: duplicate, previous, gui: subsystem == 2, engine, alike, size: metadata.len(), depth, name, path, group, folder,
+                    steam_title: steam_title.clone() });
+            }
+            if seen_entries > budget { scan_issue = Some(ScanIssue::EntryLimit); break 'walk; }
         }
     }
-    paths.sort_by(|a, b| b.5.cmp(&a.5).then_with(|| b.6.cmp(&a.6)).then_with(|| b.0.cmp(&a.0))
-        .then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)).then_with(|| a.3.cmp(&b.3)));
+    paths.sort_by(|a, b| b.known.cmp(&a.known).then_with(|| b.previous.cmp(&a.previous)).then_with(|| b.gui.cmp(&a.gui))
+        .then_with(|| b.engine.cmp(&a.engine)).then_with(|| b.alike.cmp(&a.alike)).then_with(|| b.size.cmp(&a.size))
+        .then_with(|| a.depth.cmp(&b.depth)).then_with(|| a.name.cmp(&b.name)).then_with(|| a.path.cmp(&b.path)));
     let limit = if link.is_some() { ENTRIES } else { LIMIT };
     let title_lookup_start = Instant::now();
     let mut suggested = HashSet::new();
     let mut claimed = HashSet::new();
     let mut candidates = Vec::new();
-    for (gui, depth, fallback, path, group, duplicate, previous, steam_title) in paths {
+    for Found { known: duplicate, previous, gui, depth, name: fallback, path, group, folder, steam_title, .. } in paths {
         let grouped_steam = steam_title.as_ref().map(|title| title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect());
         let title_key: String = grouped_steam.or(group).unwrap_or_else(|| fallback.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect());
         let eligible = gui || depth <= 2;
@@ -375,8 +499,10 @@ fn scan_inner(
             scan_issue = Some(ScanIssue::CandidateLimit);
             break;
         }
-        let name = if let Some(title) = steam_title { title } else if !previous && title_lookup_start.elapsed() < TITLE_LOOKUP_TIME {
-            crate::pick::product_name(&path)
+        // The folder first: a program often carries its engine's name or a code name («BootstrapPackagedGame», «OnimushaWotS»).
+        let name = if let Some(title) = steam_title { title } else if let Some(title) = folder.as_deref().and_then(crate::local_metadata::folder_title) { title }
+        else if !previous && title_lookup_start.elapsed() < TITLE_LOOKUP_TIME {
+            crate::pick::game_name(&path)
                 .filter(|name| name.chars().count() <= 160 && !name.chars().any(char::is_control))
                 .unwrap_or(fallback)
         } else {
@@ -438,7 +564,7 @@ mod tests {
         assert!(validate(&fs::canonicalize(&tree.0).unwrap(), &normal).is_ok());
         for result in [
             scan(root, &empty),
-            scan_linked_preview(root, &empty, &empty),
+            scan_linked_preview(root, &empty, &empty, &empty),
             scan_linked(root, &empty, &[], &empty, &empty),
         ] {
             let result = result.unwrap();
@@ -466,7 +592,7 @@ mod tests {
             let sync = scan_linked(root, &empty, &[], &current, &empty).unwrap();
             assert_eq!(sync.candidates.len(), 1);
             assert_eq!(path_key(&sync.candidates[0].path), key);
-            assert!(scan_linked_preview(root, &empty, &empty).unwrap().candidates.is_empty());
+            assert!(scan_linked_preview(root, &empty, &empty, &empty).unwrap().candidates.is_empty());
         }
         fs::write(record, r#""AppState" {
             "appid" "620" "StateFlags" "4" "name" "Platformer" "installdir" "Platformer"
@@ -474,6 +600,42 @@ mod tests {
         let ready = scan_linked(root, &empty, &[], &empty, &empty).unwrap();
         assert_eq!(ready.candidates.len(), 1);
         assert_eq!(ready.candidates[0].name, "Platformer");
+    }
+
+    #[test]
+    fn a_new_game_is_named_by_its_folder_and_started_by_its_own_program() {
+        let tree = TestLibrary::new();
+        let root = tree.0.to_str().unwrap();
+        let empty = HashSet::new();
+        // Unreal: the starter beside the engine, not the program inside the project.
+        let racer = tree.game("STAR WARS Galactic Racer/Launcher.exe");
+        tree.game("STAR WARS Galactic Racer/Racer/Binaries/Win64/Racer-Win64-Shipping.exe");
+        fs::create_dir_all(tree.0.join("STAR WARS Galactic Racer/Engine")).unwrap();
+        let sword = tree.game("Onimusha Way of the Sword/OnimushaWotS.exe");
+        tree.game("Onimusha Way of the Sword/Another.exe");
+        tree.game("Onimusha Way of the Sword/GameServer.exe");
+        tree.game("Onimusha Way of the Sword/AConfig.exe");
+        let found = scan_linked(root, &empty, &[], &empty, &empty).unwrap();
+        let mut games: Vec<_> = found.candidates.iter().map(|game| (game.name.as_str(), path_key(&game.path))).collect();
+        games.sort();
+        assert_eq!(games, [("Onimusha Way of the Sword", path_key(&sword.to_string_lossy())),
+            ("STAR WARS Galactic Racer", path_key(&racer.to_string_lossy()))]);
+        // The one already in the library stays, even where the rules would now choose another.
+        let shipping = tree.0.join("Onimusha Way of the Sword/GameServer.exe");
+        let current = HashSet::from([path_key(&crate::library::real_path(&shipping.to_string_lossy()))]);
+        let kept = scan_linked(root, &empty, &[], &current, &empty).unwrap();
+        assert!(kept.candidates.iter().any(|game| current.contains(&path_key(&game.path))));
+        assert_eq!(kept.candidates.len(), 2);
+    }
+
+    #[test]
+    fn the_folder_that_names_a_game_is_not_the_one_that_holds_its_build() {
+        let folder = |exe: &str| game_folder(Path::new("/games"), Path::new(exe));
+        assert_eq!(folder("/games/Elden Ring/Game/eldenring.exe").as_deref(), Some("Elden Ring"));
+        assert_eq!(folder("/games/Racer/Proj/Binaries/Win64/Proj-Win64-Shipping.exe").as_deref(), Some("Racer"));
+        assert_eq!(folder("/games/Strategy/Tiny Kingdom/TinyKingdom.exe").as_deref(), Some("Tiny Kingdom"));
+        assert_eq!(folder("/games/Alone.exe"), None);
+        assert!(!auxiliary("ToolsUp", Some("Tools Up")) && !auxiliary("Observer", None) && auxiliary("GameServer", Some("Game")));
     }
 
     #[test]

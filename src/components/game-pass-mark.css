@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The logo stands taller than wide (sphere over "XBOX GAME PASS"): it keeps the square of the store
    marks it replaces and fills it, centred. */
 .game-pass-mark { display: inline-block; background: currentColor; mask-repeat: no-repeat; mask-size: contain; mask-position: center; }

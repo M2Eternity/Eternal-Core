@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The conclusion a report opens with, worked out from the events further down: the last runs of
 //! Aster, what failed, how the last launch of each game went, what each store's scan found and
 //! how the controllers changed. Everything here can be checked against `events`.

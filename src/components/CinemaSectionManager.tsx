@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Andrea, 14 Dec: Settings → Stremio → «Manage sections», made like «Manage tabs» (TabManager): the same
 // pop-up, rows and switches, X to move a row and A to confirm. The sections are the rows Stremio's Home has
 // right now; they have no icon to change.

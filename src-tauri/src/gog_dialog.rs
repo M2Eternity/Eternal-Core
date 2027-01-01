@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A GOG game's own message box that offers nothing but OK.
 //!
 //! Andrea, 21 Dec: inside Control and Mafia (GOG) a box said that the progress of the locked

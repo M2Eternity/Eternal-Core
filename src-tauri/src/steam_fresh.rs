@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Only the observer that submitted a new install may cancel it. A restart,
 //! a passive observer and an ambiguous Steam response confer no such right.
 use super::*;

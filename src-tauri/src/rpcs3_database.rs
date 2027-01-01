@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! RPCS3's own database of recommended settings per game (GuiConfigs/config_database.dat, shipped
 //! and updated with the emulator), applied automatically before each launch. RPCS3 itself uses it
 //! only through «Boot with Database + Global Configuration»; with `--no-gui` it never does, so Aster

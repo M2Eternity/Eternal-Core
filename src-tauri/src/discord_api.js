@@ -253,6 +253,24 @@
   const TEXT = new Set([0, 5, 15, 16]), VOICE = new Set([2, 13]);
   const KIND = { 0: "text", 5: "announcement", 15: "forum", 16: "media", 2: "voice", 13: "stage" };
   const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1);
+  const dispatch = event => { const flux = store("VoiceStateStore")?._dispatcher ?? store("UserStore")?._dispatcher; return call(flux, "dispatch", event); };
+  // Discord sends who is in the voice channels only of the servers its client follows, and its hidden page stays on
+  // the friends: the server on screen, or the one of the call, is followed with the client's own action. The client
+  // drops it again when it goes idle or reconnects, so it is asked for now and then; already followed, nothing is sent.
+  function follow(guild) {
+    const asked = window.__asterFollowed ??= new Map();
+    if (!SNOWFLAKE.test(guild || "") || now - (asked.get(guild) ?? 0) < 15_000) return;
+    asked.set(guild, now);
+    dispatch({ type: "GUILD_SUBSCRIPTIONS", guildId: guild });
+  }
+  // Somebody the client has never met has no name yet: it is asked for once.
+  function meet(guild, ids) {
+    const asked = window.__asterMet ??= new Set();
+    const fresh = ids.filter(id => SNOWFLAKE.test(id) && !userById(id) && !asked.has(guild + "/" + id)).slice(0, 50);
+    if (!SNOWFLAKE.test(guild || "") || !fresh.length) return;
+    for (const id of fresh) asked.add(guild + "/" + id);
+    dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [guild], userIds: fresh, presences: false });
+  }
   function voiceUsers(guild, channel, states = store("VoiceStateStore")) {
     let list = call(states, "getVoiceStatesForChannel", channel);
     const values = rows => typeof rows?.values === "function" ? [...rows.values()] : Object.values(rows || {});
@@ -263,6 +281,7 @@
     }
     const speaking = store("SpeakingStore");
     const seen = new Set();
+    meet(guild, list.filter(state => !state?.member?.user).map(state => state?.userId ?? state?.user_id));
     return list.filter(state => {
       const id = state?.userId ?? state?.user_id;
       if (!SNOWFLAKE.test(id) || seen.has(id) || (state.channelId ?? state.channel_id ?? channel) !== channel) return false;
@@ -278,7 +297,17 @@
     });
   }
   let lastChannelRoute = null;
+  // Whoever is heard is in the call, even before their entry has arrived.
+  function callUsers(guild, channel, states, rtc) {
+    const list = voiceUsers(guild, channel, states), here = new Set(list.map(user => user.id));
+    const heard = [...(call(rtc, "getUserIds") ?? [])].filter(id => SNOWFLAKE.test(id) && !here.has(id));
+    meet(guild, heard);
+    const speaking = store("SpeakingStore");
+    return [...list, ...heard.map(userById).filter(user => user?.id).map(user => ({ id: user.id, name: nameOf(user, guild) || user.id,
+      avatar: avatarOf(user, 48), speaking: !!call(speaking, "isSpeaking", user.id) || undefined }))].slice(0, 50);
+  }
   async function guildChannels(guild) {
+    follow(guild);
     const channels = store("ChannelStore");
     let all = [];
     const mutable = call(channels, "getMutableGuildChannelsForGuild", guild);
@@ -417,7 +446,8 @@
     if (!list) {
       // Discord fills the list when the channel is subscribed; ask for its first page and wait a moment.
       const subscriptions = find("subscriptions", value => typeof value?.subscribeChannel === "function");
-      call(subscriptions, "subscribeChannel", guild, channel, [[0, 99]]);
+      if (subscriptions) call(subscriptions, "subscribeChannel", guild, channel, [[0, 99]]);
+      else dispatch({ type: "GUILD_SUBSCRIPTIONS_CHANNEL", guildId: guild, channelId: channel, ranges: [[0, 99]] });
       for (let wait = 0; wait < 10 && !list; wait++) { await sleep(200); list = fromList(); }
     }
     if (list) return { ...list, partial: false };
@@ -471,6 +501,7 @@
     const rtc = answered?.connection ?? store("RTCConnectionStore");
     const rtcMatches = typeof rtc?.getChannelId !== "function" || call(rtc, "getChannelId") === channelId;
     const self = me();
+    if (guild) follow(guild);
     const channelName = channel?.name || answered?.caller || (!guild && (
       voiceRecipientNames(channel?.rawRecipients, self?.id) || voiceRecipientNames(channel?.recipients, self?.id)
     ));
@@ -483,7 +514,7 @@
       connecting, connectedSince: connected ? call(window.__asterDiscordCalls, "connectedSince", channelId, rtc) : undefined,
       inputVolume: audioLevel(engine, actions, true), outputVolume: audioLevel(engine, actions, false),
       muted: selfAudio(engine, "isSelfMute", "mute"), deafened: selfAudio(engine, "isSelfDeaf", "deaf"),
-      users: channelId ? withVolumes(voiceUsers(guild, channelId, answered?.states), engine, self?.id) : [],
+      users: channelId ? withVolumes(callUsers(guild, channelId, answered?.states, connected ? rtc : undefined), engine, self?.id) : [],
       userVolumes: typeof audioActions()?.setLocalVolume === "function" && !!engine || undefined,
       inputDevice: connected ? inputDeviceName(engine) : undefined,
       // The player's own account, from the client's user record: the page's panel does not always draw a picture Aster can read.

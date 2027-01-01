@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .game-menu {
   padding-block-start: clamp(28px, 8vh, 110px);
   background: var(--ui-canvas);
@@ -10,13 +11,25 @@
 .game-menu .game-workspace-heading p { margin: 0; color: var(--ink); font-size: clamp(31px, 4.2vw, 80px); font-weight: 650; line-height: 1.03; letter-spacing: -.055em; }
 
 .game-menu-scroll { overflow: visible; }
-.game-menu-content { flex: 1 1 auto; min-width: 0; min-height: 0; padding: max(7px, .7rem); }
+/* The scrolling box cuts whatever leaves it: it reaches past the rows by the light of the focus (1.25rem, and the
+   growing tile), and the same amount outside gives everything its place back. What scrolls away still fades where it
+   did, and the row in use stops clear of that fade. */
+.game-menu-scroll.is-panel-list > .game-menu-content {
+  --menu-inset: max(7px, .7rem);
+  --menu-light: .95rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  margin: calc(-1 * var(--menu-light));
+  padding: calc(var(--menu-inset) + var(--menu-light));
+  scroll-padding-block: calc(2 * var(--menu-light) + 1.35rem);
+  mask-image: linear-gradient(to bottom, var(--setup-scroll-before, #000) var(--menu-light), #000 calc(var(--menu-light) + .95rem),
+    #000 calc(100% - var(--menu-light) - .95rem), var(--setup-scroll-after, #000) calc(100% - var(--menu-light)));
+}
+.game-menu-scroll.is-panel-list > .game-menu-content:is(.has-before, .has-after) { padding-inline-end: calc(max(18px, 1.65rem) + var(--menu-light)); }
 .game-menu-layout { display: grid; align-content: start; gap: clamp(13px, 2vw, 32px); max-width: clamp(390px, 52vw, 1040px); outline: none; }
-.game-menu-layout.is-properties { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; max-width: min(100%, 75rem); }
 /* Every tile the same size, whatever its label wraps to (Andrea, E3: an emulated game's tiles were uneven). */
 .game-menu-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: clamp(8px, .9vw, 18px); }
-.game-menu-layout.is-properties .game-menu-items { grid-auto-rows: auto; }
-.game-menu-layout.is-properties .game-menu-items { grid-template-columns: minmax(0, 1fr); }
 .game-menu-items .setting {
   display: flex;
   flex-direction: column;
@@ -62,59 +75,157 @@
   min-height: max(46px, 4rem);
 }
 /* A row's explanation opens right under its row while the focus or the pointer is on it. Closed, it takes
-   no room at all: the negative margin gives back the gap the list would leave for it. */
+   no room at all. */
 .game-property-note {
   display: grid;
   grid-template-rows: 0fr;
-  margin-top: calc(-1 * clamp(8px, .9vw, 18px));
   opacity: 0;
   transition: grid-template-rows var(--ui-dur-base) var(--ui-ease-out), opacity var(--ui-dur-base) var(--ui-ease-out);
 }
-.game-property-note > p { min-height: 0; margin: 0; overflow: hidden; padding-inline: max(7px, .7rem); }
+.game-property-note > p { min-height: 0; margin: 0; overflow: hidden; padding-inline: calc(var(--property-inline) + var(--property-mark) + var(--property-inner)) var(--property-inline); }
 .game-property-note.is-shown { grid-template-rows: 1fr; opacity: 1; }
-.game-property-note.is-shown > p { padding-block: max(5px, .4rem) max(2px, .15rem); }
+.game-property-note.is-shown > p { padding-block: calc(var(--property-gap) + max(2px, .15rem)) max(5px, .4rem); }
 @media (prefers-reduced-motion: reduce) { .game-property-note { transition: none; } }
-.game-launch-options-control { display: grid; min-width: 0; gap: max(6px, .45rem); }
-.game-launch-options-control .setup-input {
-  width: 100%;
-  min-height: max(38px, 3.6rem);
-  padding: .55rem max(8px, .8rem);
-  font-size: max(12px, 1.12rem);
-  transition-property: background-color, border-color, color;
-}
-/* «Game language»: Settings' dropdown laid out like the text fields above it, label over a full-width field. */
-.game-launch-options-control > .setup-news-region-row.setup-input-row {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: max(6px, .45rem);
-}
-.game-launch-options-control .settings-label-with-icon { display: inline-flex; align-items: center; gap: max(6px, .55rem); }
-.game-menu .game-launch-options-control .setup-input:is(.is-focused, :focus) {
-  outline: none;
-  box-shadow: 0 0 0 .18rem var(--accent), var(--ui-focus-halo);
-}
 
-.game-menu-facts {
+/* Properties: the sections and what the game is at the left, the rows of the section in use beside them. */
+.game-properties {
+  --property-gap: max(5px, .55rem);
+  --property-inline: max(11px, 1.35rem);
+  --property-inner: max(9px, 1.05rem);
+  --property-mark: max(17px, 1.75rem);
+  --property-row: max(42px, 4rem);
   display: grid;
-  gap: max(9px, .85rem);
-  margin: 0;
-  padding: clamp(14px, 1.4rem, 24px);
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--ui-line);
-  border-radius: var(--ui-radius-lg);
-  corner-shape: var(--ui-corner);
-  background: var(--ui-surface-1);
-  font-size: max(12px, 1.17rem);
+  grid-template-columns: max(168px, 18.4rem) minmax(0, max(330px, 54rem));
+  grid-template-rows: minmax(0, 1fr);
+  gap: max(18px, 3.2rem);
+  flex: 1 1 auto;
+  min-height: 0;
 }
-.game-menu-facts > div { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: max(8px, .75rem); }
-.game-menu-facts dt { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
-.game-menu-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-weight: 620; }
+.game-properties-side { display: flex; flex-direction: column; gap: max(12px, 1.7rem); min-width: 0; min-height: 0; padding-block: max(7px, .7rem); }
+.game-sections { display: grid; flex: none; gap: var(--property-gap); }
+.game-section {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: max(8px, .95rem);
+  min-width: 0;
+  min-height: var(--property-row);
+  padding: max(5px, .5rem) max(9px, 1.2rem);
+  color: var(--ui-ink-2);
+  font-size: max(13px, 1.3rem);
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: start;
+}
+.game-section > svg { flex: none; width: max(16px, 1.55rem); height: max(16px, 1.55rem); }
+.game-section > span { min-width: 0; overflow-wrap: anywhere; }
+.game-section.is-current { color: var(--ui-ink-1); }
+.game-section.is-current::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: max(4px, .45rem);
+  width: max(2px, .24rem);
+  height: max(17px, 1.7rem);
+  border-radius: 99px;
+  background: var(--ui-accent);
+}
+.game-properties .game-menu-layout { display: block; max-width: none; }
+/* A closed explanation is a row of the grid too: the space goes on the rows, or it would count twice there. */
+.game-properties .game-menu-items { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 0; }
+.game-properties .game-menu-items > * + :not(.game-property-note) { margin-top: var(--property-gap); }
+/* A section and a row are the same key: quiet, and lit by the focus. */
+.game-section,
+.game-properties .game-menu-items .setting,
+.game-properties .game-launch-options-control {
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  corner-shape: var(--ui-corner);
+  outline: none;
+  background: var(--ui-surface-1);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  transition: box-shadow var(--ui-dur-base) var(--ui-ease-out);
+}
+.game-properties .game-menu-items .setting,
+.game-properties .game-launch-options-control {
+  display: grid;
+  align-items: center;
+  gap: var(--property-inner);
+  min-height: var(--property-row);
+  padding: max(5px, .55rem) var(--property-inline);
+  color: var(--ui-ink-1);
+}
+.game-properties .game-menu-items .setting { grid-template-columns: auto minmax(0, 1fr) auto auto; justify-content: stretch; scale: none; }
+.game-section.is-current,
+.game-section:is(.is-focused, :focus-visible),
+html[data-pointer-navigation] .game-section:hover,
+.game-properties .game-menu-items .setting:is(.is-focused, :focus-visible),
+html[data-pointer-navigation] .game-properties .game-menu-items .setting:hover,
+.game-properties .game-launch-options-control:is(.is-focused, :focus-within),
+html[data-pointer-navigation] .game-properties .game-launch-options-control:hover { background: var(--ui-surface-3); }
+.game-section:is(.is-focused, :focus-visible),
+html[data-pointer-navigation] .game-section:hover,
+.game-properties .game-menu-items .setting:is(.is-focused, :focus-visible),
+html[data-pointer-navigation] .game-properties .game-menu-items .setting:hover,
+.game-properties .game-launch-options-control:is(.is-focused, :focus-within),
+html[data-pointer-navigation] .game-properties .game-launch-options-control:hover { box-shadow: var(--ui-focus); }
+.game-properties .game-menu-items .setting .game-menu-mark { width: var(--property-mark); color: var(--ui-ink-2); }
+.game-properties .game-menu-items .setting .setting-label { color: inherit; font-size: max(13px, 1.3rem); font-weight: 600; line-height: 1.2; }
+.game-properties .setting-value { max-width: max(110px, 20rem); overflow: hidden; color: var(--ui-ink-2); font-size: max(12px, 1.15rem); font-weight: 560; text-overflow: ellipsis; }
+.game-properties .setting > :is(.switch, .game-property-end) { grid-column: 4; justify-self: end; }
+.game-properties .setting .switch, .game-properties .setting.is-focused .switch:not(.on) { background: var(--ui-surface-3); }
+.game-properties .setting.is-focused .switch:not(.on) { background: color-mix(in oklab, var(--ui-ink-1) 14%, transparent); }
+.game-properties .setting.is-focused .switch:not(.on) > span { background: var(--ui-ink-2); }
+.game-property-end { display: grid; place-items: center; flex: none; width: max(13px, 1.25rem); color: var(--ui-ink-3); pointer-events: none; }
+.game-property-end svg { width: 100%; height: auto; }
+/* Text fields and lists: the name at the left and what they hold at the right, in the row itself. */
+.game-properties .game-launch-options-control { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); cursor: pointer; }
+.game-properties .game-launch-options-control > .setup-news-region-row.setup-input-row { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: var(--property-inner); }
+.game-properties .setup-input-label { display: flex; align-items: center; min-width: 0; color: var(--ui-ink-1); font-size: max(13px, 1.3rem); font-weight: 600; line-height: 1.2; }
+.game-properties .settings-label-with-icon { display: inline-flex; align-items: center; gap: var(--property-inner); min-width: 0; overflow-wrap: anywhere; }
+.game-properties .settings-label-with-icon > :first-child { flex: none; width: var(--property-mark); height: auto; color: var(--ui-ink-2); }
+.game-properties .setup-input-field { position: relative; display: flex; align-items: center; gap: var(--property-inner); min-width: 0; }
+.game-properties .setup-input-field .setup-input,
+.game-properties .setup-input-field .setup-input.setup-news-select {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: var(--property-inner);
+  width: 100%;
+  min-width: 0;
+  min-height: max(30px, 2.85rem);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  color: var(--ui-ink-2);
+  font-size: max(12px, 1.15rem);
+  font-weight: 560;
+  text-align: end;
+}
+/* The whole row is lit: the ring its list has elsewhere would be a second one inside it. */
+.game-properties .game-launch-options-control .setup-input-field .setup-input.setup-news-select:is(.is-focused, :hover) { box-shadow: none; }
+.game-properties .setup-input-field input.setup-input { text-overflow: ellipsis; }
+.game-properties .setup-input-field input.setup-input::placeholder { color: var(--ui-ink-3); }
+.game-properties .setup-news-select > svg { width: max(13px, 1.25rem); color: var(--ui-ink-3); }
+
+.game-menu-facts { display: grid; gap: max(8px, 1rem); margin: 0; }
+.game-menu-facts > div { display: grid; gap: max(1px, .15rem); min-width: 0; }
+.game-menu-facts dt { color: var(--ui-ink-3); font-size: max(11px, 1rem); font-weight: 560; overflow-wrap: anywhere; }
+.game-menu-facts dd { margin: 0; color: var(--ui-ink-1); font-size: max(13px, 1.3rem); font-weight: 640; overflow-wrap: anywhere; }
+.game-properties-side > .game-menu-facts { padding: max(11px, 1.3rem) max(9px, 1.2rem) 0; }
+.game-sections + .game-menu-facts { border-top: 1px solid var(--ui-line); }
+.game-menu-facts.is-paths { gap: max(10px, 1.1rem); padding: max(9px, .95rem) var(--property-inline); }
+.game-menu-facts.is-paths dd { font-size: max(12px, 1.15rem); font-weight: 560; }
 .game-menu-fact-file { display: grid; gap: max(2px, .2rem); min-width: 0; }
 .game-menu-fact-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.game-menu-fact-file-path { min-width: 0; color: var(--ink-2); font-size: .86em; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.game-menu-fact-file-path { min-width: 0; color: var(--ui-ink-2); font-size: .9em; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
-  .game-menu-layout.is-properties { grid-template-columns: minmax(0, 1fr); }
   .game-menu-layout { max-width: min(100%, 27rem); }
   .game-menu-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-properties { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+  .game-properties-side > .game-menu-facts { display: none; }
+  .game-sections { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
 }
 
 .game-menu-overlay {
@@ -128,6 +239,7 @@
   backdrop-filter: blur(10px);
 }
 .game-menu-popover {
+  position: relative;
   min-width: 0;
   overflow: hidden;
   display: flex;
@@ -138,7 +250,19 @@
   border: 0;
   border-radius: var(--ui-radius-xl);
   corner-shape: var(--ui-corner);
-  box-shadow: inset 0 0 0 1px var(--ui-line), var(--ui-elev-3);
+  box-shadow: var(--ui-elev-3);
+}
+/* The window's edge, over the picture too. Andrea, 30 Dec: «Non esiste che sotto c'è e sopra non c'è». The window's own
+   colour is under the line, or the picture would show through and change it. */
+.game-menu-popover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-shadow: inset 0 0 0 1px var(--ui-line), inset 0 0 0 1px var(--ui-surface-1);
+  pointer-events: none;
 }
 .game-menu-popover.is-app-menu .game-menu-items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .game-menu-cover-strip {
@@ -189,16 +313,14 @@
   .game-menu-popover .game-menu-items .setting { padding: .5rem; }
 }
 
-/* Property rows share the same height and icon alignment, with or without a switch. */
-.game-menu-layout.is-properties .game-menu-items .setting {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  justify-content: stretch;
-  gap: clamp(10px, 1.05vw, 18px);
-  min-height: max(46px, 4rem);
+/* Properties arrives in a fifth of a second: only opacity and position move, each on a layer of its own, and the
+   picture lights up behind without keeping the rows waiting. */
+@media (prefers-reduced-motion: no-preference) {
+  .game-menu.is-arriving :is(.game-workspace-header, .game-properties-side, .game-menu-scroll) { animation: game-properties-in .2s var(--ui-ease-out) backwards; }
+  .game-menu.is-arriving .game-workspace-art { animation: game-properties-art .26s linear backwards; }
 }
-
+@keyframes game-properties-in { from { opacity: 0; translate: 0 max(7px, .85rem); } }
+@keyframes game-properties-art { from { opacity: 0; } }
 
 /* Internal navigation is immediate. Keep focus feedback and the outer close animation. */
 .game-menu-pages { display: contents; }

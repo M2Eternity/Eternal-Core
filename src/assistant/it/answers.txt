@@ -1,0 +1,252 @@
+# Quello che Aster risponde in italiano. Una riga: comando[:esito] > una risposta || un'altra
+# ? davanti: la domanda che fa prima di agire. {game}, {friend}...: il nome o il dato. Vince la riga che ne usa di più tra quelli che ci sono.
+# - davanti: quello che la voce dice con un gioco aperto, quando nella nuvoletta c'è un nome o un numero che non è già registrato.
+
+music.play > Ecco {music}, buon ascolto! || {music}, ottima scelta. || Subito! Ecco {music}.
+music.play > Ecco {artist}, buon ascolto! || Metto {artist}.
+music.play > Ecco {album}, dall'inizio alla fine. || Metto {album}, buon ascolto!
+music.play > Ecco {song}, buon ascolto! || Metto {song}.
+music.play > Parte la playlist {playlist}. || Ecco {playlist}, buon ascolto!
+-music.play > Buon ascolto! || Ottima scelta.
+?music.play > Da Spotify o da YouTube Music?
+music.play:missing > Non trovo {wanted}. || {wanted}? Non riesco a trovarlo.
+-music.play:missing > Non lo trovo.
+music:off > {service} non è ancora collegato. Puoi collegarlo dalle impostazioni della musica.
+-music:off > Non è ancora collegato. Puoi collegarlo dalle impostazioni della musica.
+music:nowhere > Non c'è ancora musica in Aster. Collega Spotify o YouTube Music, oppure aggiungi una cartella dalle impostazioni della musica.
+music.any > Ci penso io. Buon ascolto! || Va bene, scelgo io. || Musica in arrivo!
+music.mood > Ho quello che fa per te. || Ecco qualcosa di adatto. Buon ascolto!
+music.pause > In pausa. || Ok, silenzio.
+music.resume > Si riparte! || Riprendo da dove eravamo.
+music.next > Prossima! || Ok, passo alla prossima.
+music.previous > Torno indietro. || Ecco quella di prima.
+music.what > È {title}, di {artist}. || Stai ascoltando {title}, di {artist}.
+music.what > È {title}.
+-music.what > Ecco che cosa stai ascoltando.
+music:none > Adesso non c'è musica.
+music.shuffle > Mescolo le carte. || Riproduzione casuale attiva.
+music.repeat > Va bene, la rimetto finché vuoi. || Ripeto questa.
+music.cannot > Con questo lettore non posso farlo.
+
+volume.up > Più forte. || Alzo un po'.
+volume.down > Più piano. || Abbasso un po'.
+volume.set > Volume al {number} per cento. || Fatto, {number} per cento.
+volume.set:most > Volume al massimo!
+volume.mute > Muto. || Ok, silenzio.
+volume.unmute > L'audio è tornato. || Eccolo di nuovo.
+volume.output > Ora l'audio esce da {output}. || Fatto, sposto tutto su {output}.
+-volume.output > Fatto, ora l'audio esce da lì.
+volume.output:missing > Non trovo questo dispositivo audio.
+microphone.off > Microfono spento. || Fatto, non ti sentono più.
+microphone.on > Microfono acceso. || Fatto, ora ti sentono.
+microphone:nocall > Adesso non sei in una chiamata di Discord.
+microphone:none > Non trovo il microfono.
+
+game.play > {game}, arrivo! || Avvio {game}. Buon divertimento! || Subito, parte {game}.
+-game.play > Buon divertimento! || Si gioca!
+?game.play > Vuoi che apra {game}? || Intendi {game}?
+-?game.play > Vuoi che lo apra? || Intendi questo?
+game.play:back > Si torna su {game}. || Rieccoti {game}.
+-game.play:back > Si torna a giocare!
+?game.play:download > {game} non è installato. Vuoi che lo scarichi?
+-?game.play:download > Non è installato. Vuoi che lo scarichi?
+game:missing > Non trovo {game} nella tua libreria.
+-game:missing > Non lo trovo nella tua libreria.
+game.resume > Riprendiamo da dove eri rimasto. || Si torna a giocare!
+game.resume:none > Non risulta ancora nessuna partita da riprendere.
+game.close > Chiuso. Bella partita! || Fatto, gioco chiuso.
+?game.close > Chiudo il gioco? Se non hai salvato, perdi i progressi. || Lo chiudo davvero? Controlla di avere salvato.
+game:none > Adesso non c'è nessun gioco aperto.
+?game.suggest > Che ne dici di {game}? || Stasera proverei {game}. || Se hai tempo, {game} ti aspetta.
+-?game.suggest > Che ne dici di questo?
+game.suggest:none > Non hai ancora giochi installati. Quando ne avrai, sceglierò volentieri.
+game.time > Hai giocato a {game} per {time}. || A {game} hai dedicato {time}.
+game.time > In tutto hai giocato {time}.
+-game.time > Ecco quanto hai giocato.
+game.time:none > Non risulta ancora nessuna partita a {game}.
+-game.time:none > Non risulta ancora nessuna partita.
+game.trophies > In {game} hai sbloccato {number} obiettivi su {total}.
+-game.trophies > Ecco a che punto sei.
+game.trophies:all > In {game} li hai sbloccati tutti. Complimenti!
+-game.trophies:all > Li hai sbloccati tutti. Complimenti!
+game.trophies:none > Non trovo gli obiettivi di {game}.
+-game.trophies:none > Non trovo i suoi obiettivi.
+game.which > Di quale gioco? Dimmi anche il nome.
+game.length > Per finire {game} ci vogliono circa {time}.
+-game.length > Ecco quanto dura.
+game.length:none > Non so quanto dura {game}.
+-game.length:none > Non so quanto dura.
+game.install > Scarico {game}. Ti avviso appena è pronto. || {game} è in arrivo, ti faccio sapere quando ha finito.
+-game.install > Lo scarico. Ti avviso appena è pronto. || È in arrivo, ti faccio sapere quando ha finito.
+game.install:choose > Ti apro {game}: scegli dove installarlo e parto.
+-game.install:choose > Ecco la sua pagina: scegli dove installarlo e parto.
+?game.install > Vuoi che installi {game}? || Scarico {game}?
+-?game.install > Vuoi che lo installi?
+game.install:already > {game} è già installato.
+-game.install:already > È già installato.
+game.installed > Hai {number} giochi installati.
+-game.installed > Ecco quanti ne hai.
+game.installed:one > Hai un gioco installato.
+game.installed:none > Non hai ancora giochi installati.
+pc.space > Hai ancora {size} liberi.
+-pc.space > Ecco quanto spazio ti resta.
+downloads.status > {game} è al {number} per cento.
+downloads.status > {game} è al {number} per cento, e dopo ce ne sono altri {count}.
+-downloads.status > Ecco a che punto siamo.
+downloads.status:paused > {game} è in pausa al {number} per cento.
+-downloads.status:paused > Il download è in pausa.
+downloads:none > Adesso non ci sono download in corso.
+downloads.pause > Download in pausa. || Fatto, lo metto in pausa.
+downloads.resume > Il download riprende. || Si riparte con il download.
+
+open.page > Eccoci. || Ci siamo.
+open.page:none > Questa pagina non c'è ancora. Puoi aggiungerla dalle impostazioni.
+open.settings > Ecco le impostazioni. || Ci siamo.
+open.site > Apro {site}. || Ecco {site}.
+-open.site > Eccolo.
+open.site:none > {site} non è ancora tra le tue app. Puoi aggiungerlo dalla scheda App.
+-open.site:none > Non è ancora tra le tue app. Puoi aggiungerlo dalla scheda App.
+search.video > Cerco {query} su {site}. || Vediamo cosa c'è su {site}.
+-search.video > Vediamo cosa trovo.
+search.all > Cerco {query}. || Vediamo cosa trovo su {query}.
+-search.all > Vediamo cosa trovo. || Cerco subito.
+
+friends.online > {friend} è online e gioca a {game}.
+friends.online > {friend} è online.
+friends.online:some > Ci sono {number} amici online: {friends}.
+-friends.online > Ecco chi c'è.
+-friends.online:some > Ecco chi c'è.
+friends.online:none > Adesso non c'è nessuno dei tuoi amici online.
+friends:off > Non hai ancora collegato un profilo con gli amici. Puoi farlo dalle impostazioni degli account.
+friends:missing > Non trovo {friend} tra i tuoi amici.
+-friends:missing > Non lo trovo tra i tuoi amici.
+friends.call > Chiamo {friend}. || Provo a sentire se {friend} c'è.
+-friends.call > Faccio partire la chiamata.
+?friends.call > Chiamo {friend}? || Vuoi che chiami {friend}?
+-?friends.call > Faccio partire la chiamata?
+friends.call:discord > Per ora posso chiamare gli amici che hai su Discord e su Steam.
+friends.answer > Rispondo. || Ti passo la chiamata.
+friends.decline > Va bene, non rispondo. || Rifiutata.
+friends.ring:none > Adesso non ti sta chiamando nessuno.
+friends.hangup > Chiamata chiusa. || Ho riagganciato.
+?friends.hangup > Chiudo la chiamata?
+friends.hangup:none > Adesso non sei in una chiamata.
+friends.write > Messaggio inviato a {friend}. || Fatto, {friend} lo riceve subito.
+-friends.write > Messaggio inviato! || Fatto, lo riceve subito.
+?friends.write > Scrivo a {friend}: «{message}». Lo mando? || «{message}», per {friend}. Va bene così?
+-?friends.write > Lo mando così? || Va bene così?
+?friends.write:text > Cosa vuoi scrivere a {friend}?
+-?friends.write:text > Cosa vuoi scrivere?
+friends.read > {friend} ti ha scritto: «{message}»
+-friends.read > Ecco l'ultimo messaggio.
+friends.read:none > Non hai messaggi nuovi su Discord.
+
+time > {time}
+-time > Ecco che ore sono.
+date > Oggi è {date}.
+-date > Ecco la data di oggi.
+weather > A {place} ci sono {now} gradi. {sky}.
+weather:day > {day} a {place}: {sky}, tra {low} e {high} gradi.
+-weather > Ecco che tempo fa.
+-weather:day > Ecco che tempo farà.
+weather:none > Non so ancora in quale città sei. Puoi sceglierla nelle impostazioni del meteo.
+weather:missing > Non trovo {place}.
+-weather:missing > Non trovo questa città.
+timer.set > Va bene, ti avviso tra {time}.
+-timer.set > Va bene, ti avviso io.
+timer.set:how > Tra quanto ti avviso? Dimmi per esempio: avvisami tra venti minuti.
+timer.done > Tempo scaduto!
+timer.done:what > È ora: {what}.
+-timer.done:what > È ora!
+timer.cancel > Timer annullato. || Fatto, niente più timer.
+timer.left > Mancano {time}.
+-timer.left > Ecco quanto manca.
+timer:none > Adesso non c'è nessun timer.
+alarm.set > Va bene, ti avviso {at}.
+-alarm.set > Va bene, ti avviso io.
+?alarm.set > Di mattina o di sera?
+?alarm.set:night > Di notte o di pomeriggio?
+?alarm.set:when > A che ora?
+alarm.set:how > Non ho capito l'ora. Dimmi per esempio: svegliami alle sette e mezza di mattina.
+alarm.done > La tua sveglia sta suonando!
+alarm.cancel > Ho cancellato la sveglia: era {at}.
+-alarm.cancel > Ho cancellato la sveglia.
+alarm.cancel:all > Ho cancellato tutte le sveglie.
+?alarm.cancel > Quale sveglia vuoi cancellare? {list}?
+-?alarm.cancel > Quale sveglia vuoi cancellare?
+alarm:none > Adesso non c'è nessuna sveglia.
+alarm.when > La sveglia suona {at}.
+-alarm.when > La sveglia è impostata.
+alarm.when:more > Le sveglie suonano {at}.
+-alarm.when:more > Hai più di una sveglia.
+timer.cancel:one > Ho annullato il timer da {time}.
+-timer.cancel:one > Timer annullato.
+timer.cancel:all > Ho annullato tutti i timer.
+?timer.cancel > Quale timer vuoi annullare? {list}?
+-?timer.cancel > Quale timer vuoi annullare?
+sum > Fa {number}.
+-sum > Ecco il risultato.
+sum:none > Questo conto non mi riesce.
+
+brightness.set > Luminosità sistemata.
+brightness:none > Da qui non posso cambiare la luminosità di questo schermo.
+screenshot > Fatto! Salvata tra gli screenshot. || Che bella inquadratura. Salvata!
+hdr.on > HDR attivo.
+hdr.off > HDR spento.
+hdr:none > Questo schermo non ha l'HDR.
+setting.on > Attivo {setting}.
+setting.off > Spengo {setting}.
+setting.set > Fatto, {setting}: {value}.
+-setting.on > Fatto.
+-setting.off > Fatto.
+-setting.set > Fatto.
+?setting > Intendi {setting}?
+-?setting > Intendi questo?
+?setting.set > Come vuoi {setting}? Puoi scegliere tra {list}.
+-?setting.set > Come lo vuoi?
+setting.set:none > Per {setting} puoi scegliere solo tra {list}.
+-setting.set:none > Questa scelta non c'è.
+?setting.keep > {setting}: {value}. Va bene così?
+-?setting.keep > Va bene così?
+setting.keep > Fatto.
+setting:none > Su questo computer non c'è {setting}.
+-setting:none > Su questo computer non c'è.
+lossless.on > Lossless Scaling attivo.
+lossless.on > Lossless Scaling attivo, {number}.
+-lossless.on > Lossless Scaling attivo.
+lossless.off > Lossless Scaling spento.
+lossless:nogame > Per Lossless Scaling serve un gioco aperto.
+volume:silent > Adesso il gioco non ha audio.
+pc.battery > Il controller è al {number} per cento.
+pc.battery:charging > Il controller è in carica, al {number} per cento.
+pc.battery:pc > La batteria del computer è al {number} per cento.
+-pc.battery > Ecco quanta batteria resta.
+-pc.battery:charging > È in carica.
+-pc.battery:pc > Ecco quanta batteria resta.
+pc.battery:none > Il controller non mi dice quanta batteria ha.
+pc.performance > Stai facendo {fps} FPS. Il processore è al {cpu} per cento e la scheda video al {gpu} per cento, a {heat} gradi.
+pc.performance > Stai facendo {fps} FPS. Il processore è al {cpu} per cento e la scheda video al {gpu} per cento.
+pc.performance > Il processore è al {cpu} per cento e la scheda video al {gpu} per cento, a {heat} gradi.
+pc.performance > Il processore è al {cpu} per cento e la scheda video al {gpu} per cento.
+pc.performance > Il processore è al {cpu} per cento.
+-pc.performance > Ecco come va.
+pc.off > Spengo il computer. A presto! || Buonanotte! Spengo tutto.
+?pc.off > Spengo il computer? || Vuoi che spenga tutto?
+pc.hibernate > Iberno il computer. Quando lo riaccendi ritrovi tutto com'era. || Buon riposo. Al risveglio ritrovi tutto qui.
+?pc.hibernate > Metto il computer in ibernazione?
+pc.restart > Riavvio il computer. Torno subito!
+?pc.restart > Riavvio il computer?
+pc.desktop > Ti porto sul desktop.
+pc.home > Eccoci a casa. || Home!
+
+goodbye > Va bene, a dopo! || Quando vuoi, sono qui.
+hush > Muto come un pesce. || Ok, non dico più niente.
+help > Puoi chiedermi di aprire un gioco, mettere la musica, chiamare un amico, cambiare il volume, svegliarti alle sette o dirti che tempo fa. E se ti annoi, conosco qualche barzelletta.
+cancelled > Va bene, lascio stare. || Ok, come non detto. || Nessun problema, non faccio niente.
+which > Intendi {game} o {or}?
+-which > Quale dei due?
+nothing > Non ho capito. Puoi ripetere? || Scusa, questa non l'ho capita. || Mi è sfuggito. Me lo ridici?
+failed > Non ci sono riuscito. || Qualcosa è andato storto. Riprova tra poco.
+mind > {answer}
+-mind > Ecco che cosa ho trovato.
+mind:none > Questa non la so. || Non ho trovato una risposta.

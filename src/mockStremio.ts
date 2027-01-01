@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Sample Stremio for `npm run dev` (see stremioMockGate.ts). Titles, pictures and episodes are a snapshot
 // of Cinemeta's public catalog (mockStremio.json), so the artwork URLs are the real metahub routes; sources
 // and downloads are invented. Yellowjackets has three full seasons (10, 9 and 10 episodes).

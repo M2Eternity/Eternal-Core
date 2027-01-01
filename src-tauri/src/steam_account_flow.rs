@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use super::{
     parse_steam_owned, parse_token, steam_achievement, steam_account_web, steam_progress,
     OwnedSteam, STEAM_EXPIRED, STEAM_NOT_SIGNED_IN, STEAM_NO_ANSWER,

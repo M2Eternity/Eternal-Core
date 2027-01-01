@@ -3188,8 +3188,8 @@ fn linked_partner_image(exe: &str, linked: bool) -> bool {
         "eadesktop.exe" | "ealauncher.exe" | "easteamlauncher.exe" | "easteamauthhelper.exe"
             | "eaegslauncher.exe" | "link2ea.exe" | "eaconnect_microsoft.exe" | "upc.exe"
             | "uplay.exe" | "ubisoftconnect.exe" | "uplaywebcore.exe" | "battle.net.exe"
-            | "socialclubhelper.exe" => true,
-        _ => false,
+            | "socialclubhelper.exe" | "recomplauncher.exe" => true,
+        name => crate::library::launchers::is_client(name),
     }
 }
 
@@ -3208,8 +3208,10 @@ fn partner_library(hwnd: HWND) -> bool {
     if interactive_window(hwnd) || blocking_client_window(hwnd) || unsafe {
         !GetWindow(hwnd, GW_OWNER).is_null() || IsHungAppWindow(hwnd) != 0
     } { return false; }
-    let title = crate::launcher::window_title(hwnd);
-    matches!(title.trim().to_ascii_lowercase().as_str(), "ea" | "ea app" | "ubisoft connect" | "uplay" | "battle.net")
+    let title = crate::launcher::window_title(hwnd).trim().to_ascii_lowercase();
+    // Hydra adds the game it is open on.
+    title.starts_with("hydra — ") || matches!(title.as_str(), "ea" | "ea app" | "ubisoft connect" | "uplay" | "battle.net" | "recomplauncher"
+        | "hydra" | "kryoto desktop" | "ascendara")
 }
 
 // A Qt game and its dialogs can share a class. A blocking modal belongs to

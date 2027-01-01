@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Tracks whether the user's own music (local library, Spotify, YouTube Music) is audible, so
 // game themes, trailers and the interface soundtrack can stay quiet instead of playing on top.
 // Pure logic without imports, so it can be exercised outside the app.

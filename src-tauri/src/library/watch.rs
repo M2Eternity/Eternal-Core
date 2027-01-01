@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keeps the library current without full rescans. Store clients write what they have installed
 //! to a handful of folders and registry keys; Windows tells us when one of them changes, and only
 //! the store whose data changed is read again, once its client has finished writing.
@@ -139,6 +140,10 @@ mod native {
     const LIMIT: Duration = Duration::from_secs(8);
     /// WaitForMultipleObjects takes at most 64 handles.
     const MAX_SOURCES: usize = 63;
+    /// These launchers note the time played, over and over, while a game of theirs runs: they are read again at
+    /// most this often, so nothing takes the disk or the processor from the game.
+    const REST: Duration = Duration::from_secs(60);
+    fn rests(store: &str) -> bool { store == "recomp" || super::super::launchers::SOURCES.contains(&store) }
     /// Only when there is nothing at all to watch, or waiting failed: look again later.
     const IDLE_LOOK: Duration = Duration::from_secs(300);
     const FILE_CHANGES: u32 = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME
@@ -208,6 +213,15 @@ mod native {
         }
         if let Some(roaming) = std::env::var_os("APPDATA") {
             add(folder_target(Path::new(&roaming).join(r"itch\db")), "itch");
+        }
+        if let Some(folder) = super::super::recomp::data_folder() {
+            add(folder_target(folder.join("achievements")), "recomp");
+            add(folder_target(folder), "recomp");
+        }
+        for source in super::super::launchers::SOURCES {
+            let folders = super::super::launchers::watched_folders(source);
+            if folders.is_empty() { add(super::super::launchers::home(source).and_then(folder_target), source); }
+            for (folder, subtree) in folders { add(Some(Target { place: Place::Folder(folder), subtree, filter: FILE_CHANGES }), source); }
         }
         add(key_target(Hive::Machine, r"SOFTWARE\WOW6432Node\GOG.com\Games", 0), "gog");
         add(key_target(Hive::Machine, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs", 0), "ubisoft");
@@ -345,24 +359,42 @@ mod native {
         rebuild(&mut sources);
         crate::log::info(&format!("library watch: {} folders and keys", sources.len()));
         let mut pending = Debounce::new(QUIET, LIMIT);
+        let mut resting = Debounce::new(QUIET, LIMIT);
+        let mut rested = Instant::now();
         loop {
-            let fired = wait(&sources, pending.wait(Instant::now()));
+            let now = Instant::now();
+            let rest = resting.wait(now).map(|due| due.max(rested.saturating_duration_since(now)));
+            let fired = wait(&sources, pending.wait(now).into_iter().chain(rest).min());
             let now = Instant::now();
             let mut broken = Vec::new();
             for index in fired {
-                pending.note(&sources[index].stores, now);
+                let (slow, quick): (Vec<_>, Vec<_>) = sources[index].stores.iter().copied().partition(|store| rests(store));
+                pending.note(&quick, now);
+                resting.note(&slow, now);
                 // A folder that was deleted or a drive that went away can't be armed again.
                 if !sources[index].rearm() { broken.push(index); }
             }
             for index in broken.iter().rev() {
                 sources.remove(*index);
             }
-            let stores = pending.take(Instant::now());
+            let mut stores = pending.take(Instant::now());
+            // These launchers write the time played every minute of a game: read once it is over (launcher.rs).
+            if Instant::now() >= rested && resting.wait(Instant::now()).is_some() && crate::launcher::game_running() {
+                rested = Instant::now() + REST;
+            }
+            if Instant::now() >= rested {
+                let slow = resting.take(Instant::now());
+                if !slow.is_empty() { rested = Instant::now() + REST; }
+                stores.extend(slow);
+            }
             let before = std::mem::replace(&mut switched, crate::eternal::store_switch::mark()); // Core 3.3.0
             if !stores.is_empty() {
                 if !refresh(&app, &stores) {
+                    // A full rescan is reading them too: right after it, not a minute later.
                     pending.note(&stores, Instant::now());
                 }
+                // A game gone from a store can be one a launcher has too.
+                if stores.iter().any(|store| !rests(store)) { resting.note(&super::super::launchers::SOURCES, Instant::now()); }
                 rebuild(&mut sources);
             } else if !broken.is_empty() || sources.is_empty() || before != switched {
                 rebuild(&mut sources);
@@ -380,6 +412,10 @@ mod native {
             "ea" => sources.ea,
             "battlenet" => sources.battlenet,
             "itch" => sources.itch,
+            "recomp" => sources.recomp,
+            "hydra" => sources.hydra,
+            "kryoto" => sources.kryoto,
+            "ascendara" => sources.ascendara,
             _ => false,
         }
     }
@@ -410,6 +446,7 @@ mod native {
         only.amazon &= stores.contains(&"amazon");
         crate::store_game_operations::scan_installed(app, &mut scan.games, &only);
         crate::allow_assets(app, &scan.asset_dirs);
+        let steam_hidden = stores.contains(&"steam").then(|| super::super::steam_hidden::read(steam_profile)).flatten();
         // The folders keep_last_known needs below: asked here, never with the locks taken. A sleeping drive takes
         // seconds to answer, a share that is gone takes long every time.
         let mut there = std::collections::HashMap::new();
@@ -437,10 +474,16 @@ mod native {
             super::super::keep_last_known_in(&cache.library, &mut scan.games, &scan.unreadable, &scan.partial,
                 |dir| there.get(dir).copied().unwrap_or(true));
             super::super::keep_last_playtime(&cache.library, &mut scan.games, &scan.unread_playtime);
-            let changed = merge_stores(&mut cache.library, &stores, scan.games);
+            let hidden_changed = super::super::steam_hidden::remember(&mut cache, &mut user, steam_hidden);
+            let known = super::super::launchers::Known::of(cache.library.iter()
+                .filter(|game| !stores.contains(&game.source.as_str())).chain(&scan.games));
+            scan.games.retain(|game| !known.has(game));
+            let merged = merge_stores(&mut cache.library, &stores, scan.games);
+            if merged { cache.library.retain(|game| !known.has(game)); }
+            let changed = merged || hidden_changed;
             if changed {
                 let t = crate::model::now();
-                let mut user_changed = false;
+                let mut user_changed = hidden_changed;
                 for game in cache.library.iter().filter(|g| g.installed && stores.contains(&g.source.as_str())) {
                     let meta = user.meta.entry(game.id.clone()).or_insert_with(|| {
                         user_changed = true;

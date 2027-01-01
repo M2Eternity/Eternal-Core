@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export const playtimeLabels: Record<string, readonly string[]> = {
   "en": ["Main story", "Main + extras", "Completionist", "All styles", "Co-op", "Versus"],
   "it": ["Storia principale", "Storia ed extra", "Completamento", "Tutti gli stili", "Cooperativa", "Competitiva"],

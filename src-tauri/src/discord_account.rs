@@ -1,6 +1,10 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 #[cfg(windows)]
 #[path = "discord_calls.rs"]
 mod calls;
+#[cfg(windows)]
+#[path = "discord_pad.rs"]
+mod pad;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -282,6 +286,7 @@ fn hidden_workspace(app: &AppHandle, destination: Url) -> Result<Webview, String
     let main = app.get_window("main").ok_or("Missing Aster window")?;
     PANEL_NEEDS_LOGIN.store(false, std::sync::atomic::Ordering::Release);
     let mut builder = WebviewBuilder::new(PANEL, WebviewUrl::External(destination))
+        .initialization_script(include_str!("discord_pad.js"))
         .initialization_script(include_str!("discord_calls.js"))
         .initialization_script(crate::login_window::scrollbar_script(app))
         .data_directory(discord_profile(app)?).disable_drag_drop_handler().devtools(false)

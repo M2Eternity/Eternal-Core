@@ -291,3 +291,121 @@ mod aster_13_tests {
 /// `put_by_itself`). Left out of Core: OptiScaler goes in one game at a time, from Core's Game settings page, with Core's
 /// anti-cheat block (eternal/optiscaler.rs).
 pub const OPTISCALER_EVERY_GAME: bool = false;
+
+// ---- Aster 1.4.0 (Core 4.1.0). The table and who asks: docs/eternal/core-4.1.0/merge-rust.md ----
+
+/// Aster 1.4.0's voice assistant ("Hey Aster"): its process and microphone, its downloads, its recordings, its keys
+/// (Ctrl + Alt + A, Home + A), its timers and dictation (assistant/mod.rs, files.rs, front.rs, mind.rs). Off in Core for
+/// good: Jarvis is Core's. Its recordings (voices/, resources/assistant/) are left out of the repository and the setup.
+pub const ASTER_VOICE_ASSISTANT: bool = false;
+
+/// Aster 1.4.0's Home + A (its assistant) and Home + B (closes the game being played). Off in Core: eternal/home_keys.rs is
+/// the one reader of Home, and Home + B mutes the microphone. guide.rs doesn't read these chords; this says why.
+#[allow(dead_code)]
+pub const ASTER_HOME_SHORTCUTS: bool = false;
+
+/// Aster 1.4.0's Shift + Tab over a game opens the Control Center, with a keyboard hook that takes the key from Steam's
+/// overlay (guide.rs `start_keyboard_shortcuts`). Off in Core: that key belongs to Steam's overlay.
+pub const ASTER_SHIFT_TAB: bool = false;
+
+/// Aster 1.4.0 sends a PC that woke by itself (a timer, the network) back to sleep, or to hibernation, after five minutes
+/// with a game at rest and nobody there (system.rs `rest_again`, from sleep_rest.rs). Off in Core: the PC may have been
+/// woken on purpose (Home Assistant, a stream, a download), and a hibernated one waits for its power button.
+pub const SLEEPS_AGAIN_BY_ITSELF: bool = false;
+
+/// Aster 1.4.0 closes a Steam that it opened for a game once the game is over (aurelia_library.rs `put_steam_back`). Off in
+/// Core (the owner's rule): Steam stays in the background and is never closed around a game.
+pub const CLOSES_STEAM_AFTER_A_GAME: bool = false;
+
+/// Aster 1.4.0 reads the libraries of Hydra, Kryoto and Ascendara (library/launchers.rs). Never in Core: unread, unwatched
+/// and hidden (store_switch.rs), whatever is saved in the settings. RecompLauncher's games do come in.
+pub fn reads_launcher(source: &str) -> bool { !crate::library::launchers::SOURCES.contains(&source) }
+
+/// Aster 1.4.0 updates Dolphin, RetroArch and Mednafen by themselves to versions whose projects publish no checksum, and
+/// MAME to its newest (emulator_portable.rs `newest`). In Core these stay at the version Core pins and raises after a test:
+/// a new one can break Quick Resume (and MAME's own games). Eden's nightlies go on as before 1.4.0.
+pub fn emulator_raises_itself(id: &str) -> bool { !matches!(id, "dolphin" | "retroarch" | "mednafen" | "mame") }
+
+/// Aster 1.4.0 keeps Steam's desktop keys and mouse for the Steam Controller out with two system-wide hooks
+/// (steam_keys.rs `keep_out`). Off in Core: eternal/steam_echo.rs does it, and two filters would fight.
+pub const ASTER_STEAM_KEYS: bool = false;
+
+/// Aster 1.4.0 reads the 2026 Steam Controller by itself, with SDL's driver off (steam_controller.rs `start`, also in the
+/// helper for administrator windows, guide.rs `read_steam_controller`). Off in Core: SDL 3.4.16's own driver reads it, with
+/// its trackpads and gyro, and only one may have the pad. What hangs on that reader stays quiet with it: its rows in Devices,
+/// its waves and charge (steam_haptics.rs) and its motion server (steam_motion.rs).
+pub const ASTER_STEAM_PAD_READER: bool = false;
+
+/// Aster 1.4.0 makes an Xbox pad for the Steam Controller in an emulated game, with a motion server beside it
+/// (launcher.rs `EmulatorPad`). Off in Core: Core Control gives the emulator its virtual pad (eternal/control).
+pub const ASTER_STEAM_PAD_IN_EMULATORS: bool = false;
+
+/// Aster 1.4.0 uses a DualSense's microphone over Bluetooth for Discord (pad_audio.rs, discord_pad.rs). Not before Core ships
+/// SDL 3.4.16 with Aster's one change (resources/SDL3-aster.patch): stock SDL reads the microphone's reports as buttons and
+/// sticks. Then it still waits to be tried on his pad.
+pub const DUALSENSE_BT_MIC_READY: bool = false;
+
+/// The same pad's speaker over Bluetooth, for friends' voices. Off until it is tried on his pad.
+pub const DUALSENSE_BT_SPEAKER_READY: bool = false;
+
+/// Aster 1.4.0 compresses a game's files with Windows' own compression (game_compression.rs). Off and not shown until the
+/// Storage page of Core 4.4.0.
+pub const GAME_COMPRESSION: bool = false;
+
+/// Aster 1.4.0 lowers every other sound while a friend speaks (voice_duck.rs), on unless turned off. In Core the other way
+/// round: off until he turns it on (settings `voiceDuck`).
+pub fn lowers_under_a_voice(aster: Option<&serde_json::Value>) -> bool {
+    aster.and_then(|aster| aster.get("voiceDuck")).and_then(serde_json::Value::as_bool) == Some(true)
+}
+
+/// Aster 1.4.0 puts Epic's overlay aside while a game of Epic's runs (epic_overlay.rs `hide`). In Core with a switch for each
+/// game (settings `eternal.epicOverlayOn`, game ids set to true): there the overlay, with its invites and purchases, stays.
+pub fn puts_epic_overlay_aside(id: &str) -> bool {
+    use tauri::Manager;
+    let Some(state) = crate::eternal::resume::app().and_then(|app| app.try_state::<crate::store::AppState>()) else { return true };
+    let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+    !keeps_epic_overlay(user.settings.aster.as_ref(), id)
+}
+
+fn keeps_epic_overlay(aster: Option<&serde_json::Value>, id: &str) -> bool {
+    aster.and_then(|aster| aster.pointer("/eternal/epicOverlayOn")).and_then(|games| games.get(id)).and_then(serde_json::Value::as_bool) == Some(true)
+}
+
+/// Aster 1.4.0 stops every open game as the PC goes to sleep, until he is back (sleep_rest.rs). Never one that Quick Resume
+/// holds: it is suspended already, and its own way back is Core's.
+pub fn may_rest_for_sleep(pid: u32) -> bool { !crate::eternal::resume::parked_pid(pid) }
+
+#[cfg(test)]
+mod aster_1_4_tests {
+    use serde_json::json;
+
+    #[test]
+    fn sounds_go_down_under_a_voice_only_once_switched_on() {
+        assert!(!super::lowers_under_a_voice(None) && !super::lowers_under_a_voice(Some(&json!({}))));
+        assert!(!super::lowers_under_a_voice(Some(&json!({ "voiceDuck": false }))));
+        assert!(super::lowers_under_a_voice(Some(&json!({ "voiceDuck": true }))));
+    }
+
+    #[test]
+    fn epics_overlay_stays_only_in_the_games_chosen() {
+        let prefs = json!({ "eternal": { "epicOverlayOn": { "epic:a": true, "epic:b": false } } });
+        assert!(super::keeps_epic_overlay(Some(&prefs), "epic:a"));
+        assert!(!super::keeps_epic_overlay(Some(&prefs), "epic:b") && !super::keeps_epic_overlay(Some(&prefs), "epic:c"));
+        assert!(!super::keeps_epic_overlay(None, "epic:a"));
+    }
+
+    #[test]
+    fn pinned_emulators_and_unread_launchers() {
+        for id in ["dolphin", "retroarch", "mednafen", "mame"] { assert!(!super::emulator_raises_itself(id), "{id}"); }
+        for id in ["eden", "pcsx2", "rpcs3", "xemu", "shadps4"] { assert!(super::emulator_raises_itself(id), "{id}"); }
+        for source in ["hydra", "kryoto", "ascendara"] { assert!(!super::reads_launcher(source), "{source}"); }
+        for source in ["recomp", "steam", "epic", "custom", ""] { assert!(super::reads_launcher(source), "{source}"); }
+    }
+
+    #[test]
+    fn what_aster_1_4_brought_off_stays_off() {
+        assert!(!super::ASTER_VOICE_ASSISTANT && !super::ASTER_SHIFT_TAB && !super::CLOSES_STEAM_AFTER_A_GAME);
+        assert!(!super::ASTER_STEAM_KEYS && !super::ASTER_STEAM_PAD_READER && !super::GAME_COMPRESSION);
+        assert!(!super::DUALSENSE_BT_MIC_READY && !super::DUALSENSE_BT_SPEAKER_READY);
+    }
+}

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .cc-widget-activity { isolation: isolate; }
 .cc-widget-activity .cc-card-heading { position: relative; z-index: 1; }
 .cc-widget-activity .cc-widget-controls { flex: 1; display: flex; flex-direction: column; }

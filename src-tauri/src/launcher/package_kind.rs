@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Classify only the application Windows would activate for this user's AUMID.
 //! A family may contain both a UWP game and a full-trust desktop companion.
 

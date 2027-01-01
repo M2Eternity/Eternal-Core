@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A Dolphin bundle can also contain a complete emulator. Read only the chosen
 //! game's textures, without passing unrelated filenames through Windows tar.
 use super::{

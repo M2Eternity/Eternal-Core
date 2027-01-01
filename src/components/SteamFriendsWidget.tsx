@@ -1,13 +1,16 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { useIsPresent, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { isLocalArt, thumbSrc } from "../artLoader";
 import { Panel } from "../design";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
 import { navigationScrollBehavior, useInput } from "../input";
+import { resolveFriendArt } from "../friendArt";
 import { useSteamFriends } from "../steamFriends";
-import { libraryGame, onlineFaces, type FriendView } from "../steamFriendsModel";
-import { openGameDetails, openSignIn, useStore } from "../store";
+import { useXboxFriends } from "../xboxFriends";
+import { friendFaces, libraryGame, type FriendView } from "../steamFriendsModel";
+import { openGameDetails, openSignIn, toast, useStore } from "../store";
 import { AsterLoader } from "./AsterLoader";
 import { DiscordIcon } from "./DiscordParts";
 import { SourceIcon } from "./Glyph";
@@ -29,6 +32,15 @@ function Icon({ name }: { name: keyof typeof icons }) {
   return <svg className="dc-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round">{icons[name].map(d => <path key={d} d={d} />)}</svg>;
 }
+
+/** Xbox's friends have the same card and the same page: messages, invites and voice are the Xbox app's, opened on them. */
+type Service = "steam" | "xbox";
+// A card and a page are of one service for as long as they are on screen.
+function useContacts(service: Service, host: RefObject<HTMLElement | null>) {
+  return (service === "xbox" ? useXboxFriends : useSteamFriends)(host);
+}
+/** The heading names the service alone, as Discord's does. */
+const TITLES: Record<Service, string> = { steam: "Steam", xbox: "XBOX" };
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
 export type History = { // Core 3.3.0: exported, for the Friends page (eternal/friends)
@@ -78,7 +90,10 @@ export function useCall() { // Core 3.3.0: exported
   useEffect(() => { watchCall(); return unwatchCall; }, []);
   return useSyncExternalStore(subscribe, () => call);
 }
-export const steamCall = () => call; // Core 3.3.0
+export { useCall as useSteamCall };
+export const steamCall = () => call.active;
+export const coreSteamCall = () => call; // Core 3.3.0
+export { changeCall as changeSteamCall };
 export async function changeCall(key: string, active: boolean) { // Core 3.3.0: exported
   if (call.pending || (active ? !!call.active : key !== call.active)) return;
   publish({ active: call.active, pending: key });
@@ -95,13 +110,18 @@ function status(person: FriendView) {
   return t(({ online: "Online", idle: "Away", dnd: "Busy", offline: "Offline" })[person.status]);
 }
 
-function Person({ friend }: { friend: FriendView }) {
-  const initials = Array.from(friend.name.trim()).slice(0, 2).join("").toUpperCase() || "?";
-  const fallback = <span className="dc-avatar-initials">{initials}</span>;
+/** A friend's picture. Without one, or when it does not load: on Xbox the service's mark on its own green, as Discord's
+ *  friends have Discord's (Andrea, 30 Dec: «vengono visti ancora con semplicemente le iniziali e non va bene»). */
+function Face({ friend, service }: { friend: FriendView; service: Service }) {
+  const fallback = service === "xbox" ? <span className="dc-avatar-default" style={{ background: "#107C10" }}><SourceIcon source="xbox" /></span>
+    : <span className="dc-avatar-initials">{Array.from(friend.name.trim()).slice(0, 2).join("").toUpperCase() || "?"}</span>;
+  return <span className="dc-avatar-face">{friend.avatar ? <AwaitedPicture candidates={[friend.avatar]} fallback={fallback} /> : fallback}</span>;
+}
+
+function Person({ friend, service }: { friend: FriendView; service: Service }) {
   return <>
     <span className="dc-avatar" aria-hidden="true">
-      <span className="dc-avatar-face">{friend.avatar
-        ? <AwaitedPicture candidates={[friend.avatar]} fallback={fallback} /> : fallback}</span>
+      <Face friend={friend} service={service} />
       <span className={"dc-presence is-" + friend.status} data-playing={friend.playing} />
     </span>
     <span className="sf-label">
@@ -112,8 +132,10 @@ function Person({ friend }: { friend: FriendView }) {
 }
 
 type FriendList = ReturnType<typeof useSteamFriends>;
-function ListState({ feed, preview, leave }: { feed: FriendList; preview?: boolean; leave: Leave }) {
+function ListState({ feed, service, preview, leave }: { feed: FriendList; service: Service; preview?: boolean; leave: Leave }) {
   const { views, failed, connected, retry } = feed;
+  // Xbox says when its sign-in is over: only signing in again helps.
+  const ended = service === "xbox" && failed && feed.ended;
   // Only the very first read of an account waits here: later starts open on the saved list.
   // The full page draws the rows' shape, as the Discord board does; the small card a loader.
   if (connected && !failed && !views) return preview ? <AsterLoader delay={200} label={t("Loading…")} />
@@ -122,12 +144,12 @@ function ListState({ feed, preview, leave }: { feed: FriendList; preview?: boole
         <span className="sf-label"><Bone className="sf-bone-line" style={{ width: `${45 + (index * 23) % 40}%` }} />
           <Bone className="sf-bone-line is-thin" style={{ width: `${30 + (index * 31) % 35}%` }} /></span>
       </span>)}</div>;
-  const label = !connected ? "Sign in to Steam to see your friends." : failed ? "Steam friends unavailable"
-    : views?.length ? "Nobody online" : "No friends yet";
+  const label = !connected ? "Sign in to Steam to see your friends." : ended ? "Your Xbox session expired. Reconnect your account." : failed ? service === "xbox" ? "Xbox friends unavailable" : "Steam friends unavailable"
+    : "No friends yet";
   return <div className="cc-widget-state sf-empty">
     <p>{t(label)}</p>
-    {connected && failed && <button className="sf-action" type="button" onClick={retry}
-      data-cc-widget-control={preview ? "steam-retry" : undefined} data-sf="retry">{t("Retry")}</button>}
+    {connected && failed && <button className="sf-action" type="button" onClick={ended ? () => leave(() => openSignIn("xbox", true), false, true) : retry}
+      data-cc-widget-control={preview ? "steam-retry" : undefined} data-sf="retry">{t(ended ? "Sign in" : "Retry")}</button>}
     {!connected && <button className="sf-action" type="button" onClick={() => leave(() => openSignIn("steam"), false, true)}
       data-cc-widget-control={preview ? "steam-signin" : undefined} data-sf="signin">{t("Sign in to Steam")}</button>}
   </div>;
@@ -143,8 +165,9 @@ function HangUp({ preview }: { preview?: boolean }) {
   </button>;
 }
 
-/** The friend's game behind their name: the library's own picture, else Steam's small wide capsule. */
-export function FriendScene({ person }: { person: FriendView }) { // Core 3.3.0: exported
+/** The friend's game behind their name: the library's own picture, else Steam's small wide capsule. Xbox gives only the
+ *  game's name: a game this library does not have is looked up by that. */
+export function FriendScene({ person, search = false }: { person: FriendView; search?: boolean }) { // Core 3.3.0: exported
   const local = useStore(s => {
     const game = person.libraryId ? s.games.find(entry => entry.id === person.libraryId && !entry.hidden) : undefined;
     return game && [...game.art.hero, ...game.art.cover].find(src => /^[A-Za-z]:[\\/]/.test(src) && isLocalArt(src));
@@ -153,17 +176,26 @@ export function FriendScene({ person }: { person: FriendView }) { // Core 3.3.0:
     person.appid ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${person.appid}/capsule_616x353.jpg` : undefined].filter(Boolean) as string[];
   const [at, setAt] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const src = choices[at];
+  const title = search && !choices.length ? person.title : "";
+  const [found, setFound] = useState<string>();
+  useEffect(() => {
+    if (!title) return;
+    let live = true;
+    void resolveFriendArt(title).then(urls => { if (live) setFound(urls[0]); });
+    return () => { live = false; };
+  }, [title]);
+  const src = choices[at] ?? (title ? found : undefined);
   return src ? <img key={src} src={src} alt="" decoding="async" referrerPolicy="no-referrer" hidden={!loaded}
     onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setAt(index => index + 1); }} /> : null;
 }
 
 // The same card as Discord's: the friend in evidence over their game, the faces, the messages.
-export function SteamFriendsPreview({ active, leave, expand }: { active: boolean; leave: Leave; expand: () => void }) {
+/** `counted`: how many are online at the top right, where the services' icons are when there is more than one. */
+export function SteamFriendsPreview({ service, counted, active, leave, expand }: { service: Service; counted: boolean; active: boolean; leave: Leave; expand: () => void }) {
   const host = useRef<HTMLDivElement>(null);
-  const feed = useSteamFriends(host);
+  const feed = useContacts(service, host);
   const voice = useCall();
-  const friends = onlineFaces(feed.views ?? [], 24);
+  const friends = friendFaces(feed.views ?? [], 24);
   const [picked, setPicked] = useState("");
   const face = friends.find(friend => friend.key === picked) ?? friends[0];
   const last = useRef<HTMLElement | null>(null);
@@ -184,15 +216,15 @@ export function SteamFriendsPreview({ active, leave, expand }: { active: boolean
   return <div className="sf-mini" ref={host} onFocus={event => { last.current = event.target; }}>
     <div className="cc-discord-faces-panel">
       <div className="cc-social-header">
-        <strong><SourceIcon source="steam" />{t("Steam Friends")}</strong>
-        {feed.views && <span><b>{t("{count} online", { count: friends.length })}</b></span>}
+        <strong><SourceIcon source={service} />{TITLES[service]}</strong>
+        {counted && feed.views && <span><b>{t("{count} online", { count: friends.filter(friend => friend.status !== "offline").length })}</b></span>}
       </div>
       <div className="cc-social-home">
         {face ? <>
           <div key={face.key} className="cc-friend-spotlight">
             <button className="cc-spotlight-hit" type="button" tabIndex={-1} onClick={() => open(face)}
               aria-label={[face.name, face.playing ? face.title || t("In game") : presence(face)].join(" · ")} />
-            <div className="cc-friend-scene" aria-hidden="true">{face.playing && <FriendScene key={face.key + ":" + (face.appid ?? "")} person={face} />}</div>
+            <div className="cc-friend-scene" aria-hidden="true">{face.playing && <FriendScene key={face.key + ":" + (face.appid ?? (service === "xbox" ? face.title : ""))} person={face} search={service === "xbox"} />}</div>
             <div className="cc-friend-info" aria-live="polite">
               <small><i data-presence={face.status} data-playing={face.playing} />{face.playing ? t("Playing") : presence(face)}</small>
               <b dir="auto">{face.name}</b>
@@ -200,24 +232,20 @@ export function SteamFriendsPreview({ active, leave, expand }: { active: boolean
             </div>
           </div>
           <div className="cc-discord-faces-grid" role="group" aria-label={t("Friends")}>
-            {friends.map(friend => {
-              const initials = Array.from(friend.name.trim()).slice(0, 2).join("").toUpperCase() || "?";
-              const fallback = <span className="dc-avatar-initials">{initials}</span>;
-              return <button key={friend.key} type="button" className="cc-discord-face" data-cc-widget-control={"steam-" + friend.key}
+            {friends.map(friend => <button key={friend.key} type="button" className="cc-discord-face" data-cc-widget-control={"steam-" + friend.key}
                 aria-current={friend === face} aria-label={friend.name + ", " + (friend.playing ? friend.title || t("In game") : presence(friend))}
                 onFocus={event => { setPicked(friend.key); reveal(event.currentTarget); }} onMouseEnter={() => setPicked(friend.key)}
                 onClick={() => open(friend)}>
                 <span><span className="dc-avatar is-lg" aria-hidden="true">
-                  <span className="dc-avatar-face">{friend.avatar ? <AwaitedPicture candidates={[friend.avatar]} fallback={fallback} /> : fallback}</span>
+                  <Face friend={friend} service={service} />
                   <span className={"dc-presence is-" + friend.status} data-playing={friend.playing} /></span>
                   {friend.playing && <span className="cc-discord-playing" aria-hidden="true"><DiscordIcon name="gamepad" /></span>}</span>
                 <b dir="auto">{friend.name}</b>
-              </button>;
-            })}
+              </button>)}
           </div>
-        </> : <ListState feed={feed} preview leave={leave} />}
-        {voice.active ? <HangUp preview /> : face && <button type="button" className="cc-inbox-open" data-cc-widget-control="steam-messages" onClick={expand}>
-          <DiscordIcon name="message" />{t("Messages")}
+        </> : <ListState feed={feed} service={service} preview leave={leave} />}
+        {service === "steam" && voice.active ? <HangUp preview /> : face && <button type="button" className="cc-inbox-open" data-cc-widget-control="steam-messages" onClick={expand}>
+          <DiscordIcon name={service === "xbox" ? "users" : "message"} />{t(service === "xbox" ? "Friends" : "Messages")}
         </button>}
       </div>
     </div>
@@ -337,27 +365,47 @@ function ChatLog({ history }: { history: History }) {
   </div>;
 }
 
-function FriendGame({ person, leave }: { person: FriendView; leave: Leave }) {
+function FriendGame({ person, service, leave }: { person: FriendView; service: Service; leave: Leave }) {
   const game = useStore(s => person.libraryId ? s.games.find(entry => entry.id === person.libraryId && !entry.hidden) : undefined);
   const path = game && [...game.art.hero, ...game.art.cover].find(src => /^[A-Za-z]:[\\/]/.test(src) && isLocalArt(src));
   return <div className="sf-game">
-    {path && <AwaitedPicture key={path} candidates={[thumbSrc(path, 640)]} />}
+    {path ? <AwaitedPicture key={path} candidates={[thumbSrc(path, 640)]} />
+      : service === "xbox" && person.title && <FriendScene key={person.title} person={person} search />}
     <strong dir="auto">{status(person)}</strong>
     {game && <button type="button" className="sf-action" data-sf="game"
       onClick={() => leave(() => openGameDetails(game), false, true)}>{t("Game details")}</button>}
   </div>;
 }
 
-export function SteamFriendsWidget({ back, leave, priority }: { back: () => void; leave: Leave; priority: number }) {
+/** The friend's own page in the Xbox app (Andrea, 30 Dec: «mandami direttamente su quell'amico per interagirci»). The panel
+ *  stays until the app is in front, then goes by itself. */
+function XboxPage({ person }: { person: FriendView }) {
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    if (opening) return;
+    setOpening(true);
+    try { await invoke("open_xbox_friend", { key: person.key }); }
+    catch (error) { toast(errorText(error), "warn"); }
+    finally { setOpening(false); }
+  };
+  return <button type="button" className="sf-action" data-sf="xbox-app" aria-disabled={opening} onClick={() => void open()}>
+    <SourceIcon source="xbox" /><span>{t("Open in Xbox app")}</span>
+  </button>;
+}
+
+export function SteamFriendsWidget({ service, back, leave, priority, sources }: { service: Service; back: () => void; leave: Leave; priority: number;
+  /** The services' icons, at the top right of the last card. */
+  sources?: ReactNode }) {
   const host = useRef<HTMLElement>(null);
-  const feed = useSteamFriends(host);
+  const feed = useContacts(service, host);
+  const talks = service === "steam";
   const people = feed.views ?? [];
   const [picked, setPicked] = useState(() => requestedContact);
   const selected = people.find(p => p.key === picked);
   const present = useIsPresent();
   const reduced = useReducedMotion();
   const voice = useCall();
-  const { chat, refresh } = useChat(selected?.key ?? "", present, host);
+  const { chat, refresh } = useChat(talks ? selected?.key ?? "" : "", present, host);
   const [focus, setFocus] = useState("");
   const openingChat = useRef("");
   const lastFriend = useRef(0);
@@ -378,7 +426,7 @@ export function SteamFriendsWidget({ back, leave, priority }: { back: () => void
     if (openingChat.current && openingChat.current === selected?.key && focus === "friend-" + selected.key) {
       const action = items.find(item => item.closest(".sf-chat"));
       if (action) { openingChat.current = ""; move(action); return; }
-      if (!chat) return;
+      if (talks && !chat) return;
     }
     openingChat.current = "";
     const active = panel.ownerDocument.activeElement;
@@ -434,9 +482,9 @@ export function SteamFriendsWidget({ back, leave, priority }: { back: () => void
   }, priority, present);
   useHints(focus && focus !== "log" ? [["a", "Select"], ["b", "Back"], ["home", "Close"]] : [["b", "Back"], ["home", "Close"]], priority, present);
 
-  return <section ref={host} className="cc-widget-page sf-page" aria-label={t("Steam Friends")}
+  return <section ref={host} className="cc-widget-page sf-page" data-service={service} aria-label={TITLES[service]}
     onFocus={event => { if (event.target.dataset.sf) setFocus(event.target.dataset.sf); }}>
-    <Panel className="sf-card sf-list" title={<><SourceIcon source="steam" />{t("Friends")}</>}
+    <Panel className="sf-card sf-list" title={<><SourceIcon source={service} />{t("Friends")}</>}
       aside={feed.views && <small>{t("{count} online", { count: people.filter(p => p.status !== "offline").length })}</small>}>
       {people.length ? <SetupScroll label={t("Friends")} frameClassName="is-panel-list" className="sf-people">
         {people.map(person =>
@@ -449,25 +497,30 @@ export function SteamFriendsWidget({ back, leave, priority }: { back: () => void
                 if (target) { openingChat.current = ""; move(target); }
               }
             }}>
-            <Person friend={person} />
+            <Person friend={person} service={service} />
           </button>)}
-      </SetupScroll> : <ListState feed={feed} leave={leave} />}
+      </SetupScroll> : <ListState feed={feed} service={service} leave={leave} />}
     </Panel>
-    <Panel className="sf-card sf-chat" aria-label={t("Messages")}>
+    <Panel className="sf-card sf-chat" aria-label={t(talks ? "Messages" : "Friends")}>
+      {!talks && sources}
       {selected ? <>
-        <header className="sf-person"><Person friend={selected} /></header>
-        {!chat ? <AsterLoader delay={200} label={t("Loading…")} /> : chat.history ? <>
+        <header className="sf-person"><Person friend={selected} service={service} /></header>
+        {!talks ? <>
+          {selected.playing && <FriendGame person={selected} service={service} leave={leave} />}
+          <XboxPage key={selected.key} person={selected} />
+        </> : !chat ? <AsterLoader delay={200} label={t("Loading…")} /> : chat.history ? <>
           <ChatLog key={"log-" + selected.key} history={chat.history} />
           {chat.history.canSend && <Composer contact={selected} key={selected.key} priority={priority} refresh={refresh} />}
         </> : <div className="sf-empty">
           <span>{t("Steam chat unavailable")}</span>
           <button type="button" data-sf="read" className="sf-action" onClick={refresh}>{t("Retry")}</button>
         </div>}
-      </> : <div className="sf-empty"><Icon name="message-2" /><strong>{t("Messages")}</strong>
+      </> : <div className="sf-empty">{talks ? <><Icon name="message-2" /><strong>{t("Messages")}</strong></> : <DiscordIcon name="users" />}
         {people.length > 0 && <span>{t("Choose a friend")}</span>}</div>}
     </Panel>
-    <Panel className="sf-card sf-voice" aria-label={t("Voice chat")}>
-      {selected?.playing && <FriendGame person={selected} leave={leave} />}
+    {talks && <Panel className="sf-card sf-voice" aria-label={t("Voice chat")}>
+      {sources}
+      {selected?.playing && <FriendGame person={selected} service={service} leave={leave} />}
       <div className="sf-voice-info">
         <Icon name="headset" />
         <strong>{t(voice.active ? "In voice chat" : "Voice chat")}</strong>
@@ -480,6 +533,6 @@ export function SteamFriendsWidget({ back, leave, priority }: { back: () => void
           onClick={() => void changeCall(selected.key, true)}>
           <Icon name="phone" />{t("Start voice chat")}
         </button>}
-    </Panel>
+    </Panel>}
   </section>;
 }

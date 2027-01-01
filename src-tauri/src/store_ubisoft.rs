@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Ubisoft games installed, updated and checked by Aster itself, with the account signed in under
 //! Settings → General → Accounts (ubisoft_direct/). They share the store queue, the progress pill
 //! and the game folders of Epic, GOG and Amazon games (`<folder>\ubisoft\<id>`).

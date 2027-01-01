@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 14 Dec: «Xenia mi dice che non ci sono profili disponibili». Xenia Canary keeps achievements and saves
 //! in a local profile, and a new installation has none («ProfileManager: Found 0 Profiles»): the player would
 //! have to make one by hand in Xenia's own menu. Aster makes it, as Xenia's «Create profile» does, and signs it

@@ -3,6 +3,10 @@ import type { Catalog } from "../i18n";
 /** The Library's sort and filter panel, and the hints and empty state that go with it. */
 const entries = [
   ["Playing now", "In gioco", "En jeu", "Im Spiel", "Jugando ahora", "Сейчас играют"],
+  ["Hide games hidden in Steam", "Nascondi i giochi nascosti in Steam", "Masquer les jeux masqués dans Steam", "In Steam ausgeblendete Spiele ausblenden", "Ocultar los juegos ocultos en Steam", "Скрывать игры, скрытые в Steam"],
+  ["Games you hide in Steam disappear from Aster too. You can still show one again from Hidden games.", "I giochi che nascondi in Steam spariscono anche da Aster. Puoi sempre mostrarne uno da Giochi nascosti.",
+    "Les jeux que vous masquez dans Steam disparaissent aussi d’Aster. Vous pouvez toujours en réafficher un depuis Jeux masqués.", "Spiele, die du in Steam ausblendest, verschwinden auch aus Aster. Unter „Ausgeblendete Spiele“ kannst du sie wieder einblenden.",
+    "Los juegos que ocultas en Steam también desaparecen de Aster. Puedes volver a mostrarlos desde Juegos ocultos.", "Игры, скрытые в Steam, исчезают и из Aster. Любую из них можно вернуть в разделе «Скрытые игры»."],
   ["Steam Families", "Famiglie di Steam", "Familles Steam", "Steam-Familien", "Familias de Steam", "Семейные группы Steam"],
   ["{name} is playing", "{name} sta giocando", "{name} joue", "{name} spielt", "{name} está jugando", "{name} играет"],
   ["Installed (collection)", "Installati", "Installés", "Installiert", "Instalados", "Установленные"],

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Catalog } from "../i18n";
 
 // Settings → System → Aster updates (asterUpdate.ts, AsterUpdates.tsx) and the errors of aster_update.rs.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What the machine looks like: taken whole for a report, and in small samples written to the log
 //! when a game starts, a controller comes or goes, or something fails. A sample is taken because
 //! something happened, on a thread of its own, never on a timer.

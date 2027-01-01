@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Andrea, 14 Dec: Settings → Stremio → «Manage sections» lists the rows Stremio's Home has right now, to hide
 // and reorder them. The Stremio tab knows those rows (they come from the add-ons); it publishes them here, and
 // the last list is kept so that Settings can show it before the tab has been opened.

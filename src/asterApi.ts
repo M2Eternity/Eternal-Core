@@ -147,7 +147,11 @@ export const musicPlaylists = (folder: string) => isTauri
 export type YouTubeResult = { id: string; title: string; uploader?: string | null; duration?: number | null };
 export const searchYouTubeAudio = (query: string) => invoke<YouTubeResult[]>("search_youtube_audio", { query });
 /** `fresh`: the address given last time could not be played, so the kept one is not reused. */
-export const resolveYouTubeAudio = (id: string, fresh = false) => invoke<{ id: string; title: string; url: string }>("resolve_youtube_audio", { id, fresh }).catch(async error => (await import("./youtubeTool")).reportExtractorFailure(error));
+export const resolveYouTubeAudio = (id: string, fresh = false) => invoke<{ id: string; title: string; url: string; loudness?: number | null }>("resolve_youtube_audio", { id, fresh });
+/** For an address somebody is waiting to hear: a failure can suggest updating yt-dlp. */
+export const reportYouTubeFailure = async (error: unknown): Promise<never> => (await import("./youtubeTool")).reportExtractorFailure(error);
+/** The connection changed: the addresses found from the one before are not good any more. */
+export const forgetYouTubeAddresses = () => isTauri ? invoke<void>("forget_youtube_addresses").catch(() => undefined) : Promise.resolve();
 /** Gets the slow first steps of a YouTube preview going while a music panel is open. */
 export const warmYouTubeAudio = () => isTauri ? invoke<void>("warm_youtube_audio").catch(() => undefined) : Promise.resolve();
 export type ThemeDownloadProgress = { requestId: string; received: number; total: number | null; elapsedMs?: number; phase: "downloading" | "processing" | "saving" };

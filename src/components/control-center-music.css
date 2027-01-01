@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .cc-widget-music { display: flex; flex-direction: column; isolation: isolate; container-type: inline-size; }
 .cc-music-player {
   --cc-transport-width: clamp(34px, 3.4rem, 65px);

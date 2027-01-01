@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::model::{Achievement, Game};
 use crate::{rpcs3_trophies, shadps4_trophies, vita3k_trophies, xenia_achievements};
 use serde::{Deserialize, Serialize};

@@ -4,6 +4,7 @@ import { Layer, useInput } from "../input";
 import { AsterEye, gazeAt, type EyeLook } from "./AsterEye";
 import { EyeDirector, type EyePose } from "./asterScenes";
 import { eyeSound } from "../sound";
+const withCallButtons = (text: string) => text; // Core 4.1.0: only Hey Aster's lines have buttons (ASTER_ASSISTANT)
 import "./setup-guide.css";
 
 /**
@@ -296,7 +297,7 @@ export function SetupGuide({ sceneKey, slot, lines, bubbleKey, lang, scene, back
         initial={{ scale: arrived && !reduced ? arrived.h / eyeH : scale }} animate={{ scale }} transition={move}>
         <EyeDirector.Provider value={direct}>
           <AnimatePresence initial custom={back}>
-            {scene && here && <motion.div key={sceneKey} className="setup-guide-scene" custom={back}
+            {scene && here && <motion.div key={sceneKey} className="setup-guide-scene" data-scene={sceneKey} custom={back}
               variants={{
                 enter: (goingBack: boolean) => ({ opacity: 0, x: reduced ? 0 : goingBack ? -10 : 10 }),
                 show: { opacity: 1, x: 0, transition: { duration: reduced ? 0 : .4, delay: reduced ? 0 : .5 } },
@@ -410,8 +411,8 @@ function Typed({ lines, reduced, skip, onTyping, start }: { lines: string[]; red
       const visible = Math.max(0, Math.min(line.length, count - used));
       used += line.length;
       return <p key={i} aria-label={line}>
-        <span aria-hidden="true">{line.slice(0, visible)}</span>
-        <span aria-hidden="true" className="setup-guide-rest">{line.slice(visible)}</span>
+        <span aria-hidden="true">{withCallButtons(line.slice(0, visible))}</span>
+        <span aria-hidden="true" className="setup-guide-rest">{withCallButtons(line.slice(visible))}</span>
         {i === lines.length - 1 && <>{"\u2060"}<span className="setup-guide-more" aria-hidden="true" /></>}
       </p>;
     })}

@@ -24,6 +24,8 @@ pub struct Lookup {
     /// Other names the same game may go by: for a game added from the PC, its exe's product name
     /// and its cleaned file and folder names (local_metadata.rs). Tried in order after `name`.
     pub aliases: Vec<String>,
+    /// Whether its official title is wanted too: `name` is then only what its folder or program calls it.
+    pub official: bool,
 }
 
 pub fn client() -> reqwest::Client {
@@ -43,10 +45,19 @@ pub async fn resolve(games: Vec<Lookup>, sgdb_key: String) -> HashMap<String, Re
             let key = sgdb_key.clone();
             async move {
                 let mut art = Art::default();
-                let names: Vec<String> = std::iter::once(g.name.clone()).chain(g.aliases.iter().cloned()).take(4).collect();
+                let mut names: Vec<String> = std::iter::once(g.name.clone()).chain(g.aliases.iter().cloned()).take(4).collect();
+                let (mut steam_app_id, mut official_title) = (None, None);
+                if g.official {
+                    match official_match(&http, &names).await {
+                        // The pictures are looked for by the real title first.
+                        Ok(Some((appid, title))) => { steam_app_id = Some(appid); names.insert(0, title.clone()); official_title = Some(title); }
+                        Ok(None) => official_title = Some(String::new()),
+                        Err(()) => {}
+                    }
+                }
                 if !key.is_empty() {
                     for name in &names {
-                        let lookup = Lookup { name: name.clone(), aliases: Vec::new(), id: g.id.clone(), source: g.source.clone(), source_id: g.source_id.clone() };
+                        let lookup = Lookup { name: name.clone(), aliases: Vec::new(), official: false, id: g.id.clone(), source: g.source.clone(), source_id: g.source_id.clone() };
                         if let Some(a) = steamgriddb(&http, &key, &lookup).await {
                             art.extend(&a);
                             break;
@@ -60,15 +71,14 @@ pub async fn resolve(games: Vec<Lookup>, sgdb_key: String) -> HashMap<String, Re
                         art.extend(&a);
                     }
                 }
-                let mut steam_app_id = None;
-                let mut steam_answered = false;
+                // Core 3.4.0: whether Steam's search answered at all, so a failed lookup isn't kept as «no art».
+                let mut steam_answered = official_title.is_some();
                 for name in &names {
-                    // Core 3.4.0: whether Steam's search answered at all, so a failed lookup isn't kept as «no art».
+                    if steam_app_id.is_some() { break; }
                     let Some(candidates) = steam_apps(&http, name).await else { continue };
                     steam_answered = true;
                     steam_app_id = crate::art_match::unique(&candidates, |(title, id)| Some((crate::art_match::score(name, title), *id)))
                         .and_then(|index| candidates.get(index).map(|(_, id)| *id));
-                    if steam_app_id.is_some() { break; }
                 }
                 if let Some(appid) = steam_app_id {
                     art.extend(&steam_cdn_art(appid));
@@ -78,7 +88,7 @@ pub async fn resolve(games: Vec<Lookup>, sgdb_key: String) -> HashMap<String, Re
                 if art.is_empty() && !steam_answered {
                     return None;
                 }
-                Some((g.id, ResolvedArt { art, steam_app_id, at: now(), aliases: !g.aliases.is_empty(), ..Default::default() }))
+                Some((g.id, ResolvedArt { art, steam_app_id, at: now(), aliases: !g.aliases.is_empty(), official_title, ..Default::default() }))
             }
         })
         .buffer_unordered(6)
@@ -161,6 +171,33 @@ pub(crate) async fn catalog_release_year(http: &reqwest::Client, id: u32) -> Opt
         .find(|year| (1970..=2100).contains(year))
 }
 
+
+/// The game one of these names stands for, with its official title, the best name first. An error means the catalog
+/// did not answer every name and none was found: it is worth asking again.
+async fn official_match(http: &reqwest::Client, names: &[String]) -> Result<Option<(u32, String)>, ()> {
+    let mut answered = true;
+    for name in names {
+        let Some(apps) = steam_apps(http, name).await else { answered = false; continue };
+        if let Some(index) = crate::art_match::unique(&apps, |(title, id)| Some((crate::art_match::official_score(name, title), *id))) {
+            let (title, id) = &apps[index];
+            return Ok(Some((*id, without_marks(title))));
+        }
+    }
+    if answered { Ok(None) } else { Err(()) }
+}
+
+/// «CONTROL™ Resonant» without the signs nobody reads aloud.
+fn without_marks(title: &str) -> String {
+    let title: String = title.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
+    title.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+#[test]
+fn official_titles_lose_their_trademark_signs() {
+    assert_eq!(without_marks("STAR WARS™: Galactic Racer"), "STAR WARS: Galactic Racer");
+    assert_eq!(without_marks("CONTROL Resonant ®"), "CONTROL Resonant");
+}
 
 /// Words a store title can end on without naming a different game.
 const EDITION_WORDS: &[&str] =
@@ -1012,8 +1049,8 @@ pub async fn steam_details_progressive(appid: u32, language: &str, progress: Opt
         .get("https://store.steampowered.com/api/appdetails")
         .query(&[("appids", appid.to_string()), ("l", language.to_string())]);
     let reviews = client()
-        .get(format!("https://store.steampowered.com/appreviews/{appid}"))
-        .query(&[("json", "1"), ("language", "all"), ("purchase_type", "all"), ("num_per_page", "0"), ("filter", "summary")]);
+        .get(format!("https://store.steampowered.com/ajaxappreviews/{appid}"))
+        .query(&[("language", "all"), ("purchase_type", "all"), ("num_per_page", "0"), ("filter", "summary")]);
     let page = async {
         let response = get_json(req).await.ok_or(())?;
         let page = steam_details_page(appid, language, &response).ok_or(())?;

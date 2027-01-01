@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows' device classes in `ROOT\WMI`: the built-in panel's brightness (system.rs) and Lenovo's power limits
 //! (handheld_lenovo.rs). Called on worker threads, each joining COM for the call.
 

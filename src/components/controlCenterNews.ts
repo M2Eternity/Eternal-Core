@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useMemo, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../api";
@@ -158,6 +159,17 @@ export function showsNewsTopic(headline: Headline, topics?: readonly NewsCategor
   return topics === undefined || headline.categories.some((category) => topics.includes(category));
 }
 
+/** The headlines of the chosen topics. In some countries every outlet is a general one, filed under politics: with that
+ *  topic off nothing would ever be left, so there the general outlets are shown all the same. Never one about another topic
+ *  that is off, and not while a source of the player's own, whose topics only its articles tell, is being read for the
+ *  first time (`undecided`). */
+export function chosenHeadlines(headlines: Headline[], feeds: readonly NewsFeed[], topics?: readonly NewsCategory[], undecided = false) {
+  const chosen = headlines.filter((item) => showsNewsTopic(item, topics));
+  if (chosen.length || undecided || !topics?.length
+    || migrateNewsFeeds(feeds).some(({ tags }) => tags?.some((tag) => topics.includes(tag)))) return chosen;
+  return headlines.filter(({ categories }) => categories.every((category) => category === "politics"));
+}
+
 export function feedUrl(source: string, base?: string) {
   try {
     const url = new URL(source, base);
@@ -294,7 +306,7 @@ export function readFeed(xml: string, base: string, fallback: string, tags: read
 
 const FEED_FRESH_MS = 15 * 60_000;
 const FEED_RETRY_MS = 60_000;
-type FeedEntry = { items: Headline[]; loading: boolean; nextCheck: number };
+type FeedEntry = { items: Headline[]; loading: boolean; nextCheck: number; first?: boolean };
 const headlinesByFeed = new Map<string, FeedEntry>();
 
 // The last headlines of each feed, also kept in localStorage: unlike IndexedDB it reads synchronously,
@@ -355,7 +367,7 @@ function requestHeadlines(feeds: readonly NewsFeed[], refresh = false) {
   for (const { url, name } of feeds) {
     const existing = headlinesByFeed.get(url);
     if (existing && (existing.loading || (!refresh && existing.nextCheck > Date.now()))) continue;
-    const entry = { items: existing?.items ?? [], loading: true, nextCheck: Date.now() + FEED_RETRY_MS };
+    const entry = { items: existing?.items ?? [], loading: true, nextCheck: Date.now() + FEED_RETRY_MS, first: !existing };
     headlinesByFeed.set(url, entry);
     started = true;
     const read = (address: string) => publicText(address).then((xml) =>
@@ -449,6 +461,11 @@ export function useNewsHeadlines(configured: readonly NewsFeed[]) {
   return {
     headlines,
     loading: feeds.some(({ url }) => headlinesByFeed.get(url)?.loading !== false),
+    undecided: feeds.some(({ url, tags }) => {
+      if (tags?.length) return false;
+      const entry = headlinesByFeed.get(url);
+      return !entry || (!!entry.first && entry.loading && !entry.items.length);
+    }),
     refresh: () => requestHeadlines(feeds, true),
   };
 }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keep the boundary samples of each queue phase. Raw library identifiers are
 //! only used for correlation in memory and never serialized.
 use crate::install::Progress;

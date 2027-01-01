@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -108,6 +109,8 @@ mod probe {
     pub(crate) struct Target {
         pub id: u32,
         pub hardware: Option<Hardware>,
+        /// Where the pad is connected: what tells two pads of one model apart.
+        pub path: Option<String>,
         pub xinput_slot: Option<u32>,
         pub wired: bool,
         pub reported_power: Option<PadBattery>,
@@ -419,7 +422,12 @@ mod probe {
         }
         let eligible = unique_hardware(targets);
         let check_vhf_xbox = targets.iter().any(|target| target.hardware == Some(VHF_XBOX_ONE_S));
-        let devices = if eligible.is_empty() && !check_vhf_xbox {
+        // Two pads of one model: only the device each is connected as says whose charge it is.
+        let twins: HashMap<u32, Container> = targets.iter()
+            .filter(|target| !target.wired && target.hardware.is_some_and(|hardware| !eligible.contains(&hardware)))
+            .filter_map(|target| Some((target.id, crate::controller_drivers::device_container(target.path.as_deref()?)?)))
+            .collect();
+        let devices = if eligible.is_empty() && twins.is_empty() && !check_vhf_xbox {
             PresentDevices::default()
         } else {
             present_devices(&eligible, check_vhf_xbox, || paused(app)).unwrap_or_default()
@@ -436,8 +444,14 @@ mod probe {
                 continue;
             }
             let bluetooth = target.hardware.filter(|_| !target.wired)
-                .and_then(|hardware| devices.bluetooth_percent(hardware));
-            let xbox_bluetooth = !target.wired && target.hardware.is_some_and(|hardware| devices.xbox_on_bluetooth(hardware));
+                .and_then(|hardware| match twins.get(&target.id) {
+                    Some(container) => devices.bluetooth.get(container).copied().flatten(),
+                    None => devices.bluetooth_percent(hardware),
+                });
+            let xbox_bluetooth = !target.wired && target.hardware.is_some_and(|hardware| match twins.get(&target.id) {
+                Some(container) => hardware.0 == MICROSOFT && devices.bluetooth_links.contains(container), // Core 4.1.0: two of one model
+                None => devices.xbox_on_bluetooth(hardware),
+            });
             let windows = winrt.get(&target.id).copied();
             let power = sampled_power_on(target, windows, bluetooth, xbox_bluetooth, || target.xinput_slot.map(read_xinput));
             let set_aside = windows.is_some_and(|reading| false_ten(reading, bluetooth, xbox_bluetooth));
@@ -814,7 +828,7 @@ mod probe {
         fn ultimate_2c_receiver_never_flashes_charging_or_overrides_windows() {
             let hardware = Some(ULTIMATE_2C_XINPUT);
             for percent in [-1, 10, 40, 70, 100] {
-                let target = Target { id: 1, hardware, wired: true, xinput_slot: Some(0), reported_power: sdl_power(3, percent) };
+                let target = Target { id: 1, hardware, path: None, wired: true, xinput_slot: Some(0), reported_power: sdl_power(3, percent) };
                 let sample = Some((3, percent));
                 let initial = live_power(hardware, false, PadBattery::Unknown, sample, None);
                 assert_eq!(initial, PadBattery::Unknown);
@@ -832,7 +846,7 @@ mod probe {
         #[test]
         fn ultimate_2c_preserves_independent_charge_and_other_pad_reports() {
             let hardware = Some(ULTIMATE_2C_XINPUT);
-            let target = Target { id: 2, hardware, wired: true, xinput_slot: None, reported_power: sdl_power(3, 100) };
+            let target = Target { id: 2, hardware, path: None, wired: true, xinput_slot: None, reported_power: sdl_power(3, 100) };
             let charging = winrt_report(BatteryStatus::Charging, Some(47), Some(100)).unwrap();
             let reply = sampled_power(&target, Some(charging), None, || None);
             assert_eq!(live_power(hardware, false, PadBattery::Unknown, Some((3, 100)), Some(reply)), charging);
@@ -947,7 +961,7 @@ mod probe {
             devices.record_xbox_container(one, false);
             assert_eq!(devices.xbox_containers.len(), 1);
             let targets = [1, 2].map(|id| Target {
-                id, hardware: Some(VHF_XBOX_ONE_S), xinput_slot: None, wired: false, reported_power: None,
+                id, hardware: Some(VHF_XBOX_ONE_S), path: None, xinput_slot: None, wired: false, reported_power: None,
             });
             assert!(unique_hardware(&targets).is_empty());
             for target in &targets {
@@ -1024,7 +1038,7 @@ mod probe {
             assert!(!devices.xbox_on_bluetooth(series), "two pads of one kind can't be told apart");
 
             let ten = winrt_report(BatteryStatus::Discharging, Some(10), Some(100));
-            let target = Target { id: 7, hardware: Some(series), xinput_slot: None, wired: false, reported_power: None };
+            let target = Target { id: 7, hardware: Some(series), path: None, xinput_slot: None, wired: false, reported_power: None };
             // Right after connecting: no number of its own yet, so nothing is shown and Core looks again soon.
             let first = sampled_power_on(&target, ten, None, true, || None);
             assert_eq!(first, PadBattery::Unknown);

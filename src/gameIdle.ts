@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Only idle work subscribes to this gate. A new launch during the cooldown
 // keeps the same promise pending, so a series of launches never drains the queue.
 let running = false;

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .account-card[data-account="Discord"]:has(.discord-qr-host) {
   width: min(calc(100vw - 32px), max(950px, 58rem));
   padding: clamp(18px, 2.7dvh, 3rem) clamp(18px, 3vw, 3.4rem);

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Download and verify an Epic save bundle before replacing any local files.
 //! Calling commit requires a completed backup.
 use std::collections::{BTreeMap, BTreeSet};

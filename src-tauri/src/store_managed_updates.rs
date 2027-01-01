@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Same-volume, copy-on-commit updates for games installed by Aster.
 use super::*;
 use sha2::{Digest, Sha256};

@@ -17,11 +17,12 @@ function excerpt(file, start, end) {
 
 const code = stripTypeScriptTypes([
   excerpt("./controlCenterNews.ts", "export const NEWS_CATEGORIES", "export interface Headline"),
+  excerpt("./controlCenterNews.ts", "export function showsNewsTopic", "export function feedUrl"),
   excerpt("./SetupNews.tsx", "const continentFor:", "const feedCatalog"),
   excerpt("./NewsPreferences.tsx", "const sources =", "async function persist"),
   excerpt("./NewsPreferences.tsx", "export function newsCountryChoice", "export function NewsPreferences"),
   excerpt("./ControlCenterWidgets.tsx", "function configuredNewsFeeds", "// News is read"),
-  "({ continentFor, newsCountryChoice, newsCountryFor, configuredNewsFeeds, defaultNewsFeedsForCountry, categoriesFor })",
+  "({ continentFor, newsCountryChoice, newsCountryFor, configuredNewsFeeds, defaultNewsFeedsForCountry, categoriesFor, chosenHeadlines, newsFeedsForCountry, NEWS_TOPICS })",
 ].join("\n"));
 
 function selectors(lang = "it", system = "it-IT", persist = () => {}) {
@@ -57,6 +58,37 @@ test("Macedonian system tags survive an English UI fallback without overriding a
   for (const [locale, country] of [["en", "US"], ["pt-BR", "BR"], ["es-419", "MX"], ["bg", "BG"], ["mk-invalid!", "US"]]) {
     assert.equal(newsCountryFor(locale), country);
   }
+});
+
+test("no country is left without news by the topics that are off", () => {
+  const { chosenHeadlines, defaultNewsFeedsForCountry, newsFeedsForCountry, NEWS_TOPICS } = selectors();
+  const from = feeds => feeds.map(({ url, tags }) => ({ url, categories: tags }));
+  for (const country of Object.keys(newsSourceCatalog)) {
+    const feeds = defaultNewsFeedsForCountry(country);
+    for (const off of NEWS_TOPICS) {
+      const shown = chosenHeadlines(from(feeds), feeds, NEWS_TOPICS.filter(topic => topic !== off));
+      assert.ok(shown.length > 0, `${country} without ${off}`);
+    }
+  }
+  // Where an outlet covers what was chosen, what was not chosen stays out, also while that outlet is still being read.
+  const feeds = [{ url: "a", tags: ["politics"] }, { url: "b", tags: ["games"] }];
+  assert.deepEqual([...chosenHeadlines(from(feeds), feeds, ["games"])].map(({ url }) => url), ["b"]);
+  assert.equal(chosenHeadlines(from(feeds.slice(0, 1)), feeds, ["games"]).length, 0);
+  assert.equal(chosenHeadlines(from(feeds), feeds, []).length, 0);
+  // An outlet about a topic that is off never comes back with the general ones.
+  const argentina = newsFeedsForCountry("AR");
+  const sport = argentina.filter(({ tags }) => tags.includes("sports")).map(({ url }) => url);
+  assert.ok(sport.length > 0);
+  const calm = [...chosenHeadlines(from(argentina), argentina, NEWS_TOPICS.filter(topic => !["politics", "sports"].includes(topic)))];
+  assert.ok(calm.length > 0);
+  assert.ok(calm.every(({ url }) => !sport.includes(url)));
+  // A source Aster no longer reads does not count as covering its topic.
+  const general = { url: "https://example.org/general", tags: ["politics"] };
+  const old = [general, { url: "https://www.gazzetta.it/rss/home.xml", tags: ["sports"] }];
+  assert.ok(removedNewsSource(old[1].url));
+  assert.equal(chosenHeadlines(from([general]), old, ["sports"]).length, 1);
+  // The topics of a player's own source are known once it has been read.
+  assert.equal(chosenHeadlines(from([general]), [general, { url: "https://example.org/own" }], ["games"], true).length, 0);
 });
 
 test("selecting North Macedonia supplies the widget and retains custom feeds and explicit opt-outs", () => {

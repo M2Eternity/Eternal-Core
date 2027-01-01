@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .dc-author-overlay {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
   padding: 3vh 4vw var(--ui-hintbar-height); background: color-mix(in srgb, var(--ui-canvas) 54%, var(--ui-scrim));

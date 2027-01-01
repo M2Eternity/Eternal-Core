@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
@@ -5,7 +6,7 @@ import { api, isTauri } from "./api";
 import { useStore } from "./store";
 import type { InstallProgress } from "./types";
 
-export type UpdateSource = "steam" | "epic" | "gog" | "ubisoft" | "amazon" | "xbox" | "battlenet" | "ea";
+export type UpdateSource = "steam" | "epic" | "gog" | "ubisoft" | "amazon" | "xbox" | "battlenet" | "ea" | "recomp";
 
 export interface StoreUpdate {
   id: string;
@@ -61,7 +62,8 @@ export function useStoreUpdateScan(active = true) {
   const [launcherUpdates, setLauncherUpdates] = useState<ManagedUpdate[]>([]);
   const battlenetEnabled = useStore(s => s.settings?.sources.battlenet === true);
   const eaEnabled = useStore(s => s.settings?.sources.ea === true);
-  const launcherSources = ([["battlenet", battlenetEnabled], ["gog", gogEnabled], ["epic", epicEnabled], ["ea", eaEnabled]] as const)
+  const recompEnabled = useStore(s => s.settings?.sources.recomp === true);
+  const launcherSources = ([["battlenet", battlenetEnabled], ["gog", gogEnabled], ["epic", epicEnabled], ["ea", eaEnabled], ["recomp", recompEnabled]] as const)
     .filter(([source, enabled]) => enabled && games.some(game => game.installed && !game.managedInstall && game.source === source))
     .map(([source]) => source).join(",");
 
@@ -254,7 +256,7 @@ export function useStoreUpdateScan(active = true) {
   const launcher = games.flatMap((game): StoreUpdate[] => {
     const found = availableLauncher.get(game.id);
     const version = found?.version;
-    if ((game.source !== "battlenet" && game.source !== "epic" && game.source !== "gog" && game.source !== "ea") || !version
+    if ((game.source !== "battlenet" && game.source !== "epic" && game.source !== "gog" && game.source !== "ea" && game.source !== "recomp") || !version
       || !enabledLaunchers.has(game.source) || game.managedInstall || !game.installed) return [];
     const handedToClient = game.source === "battlenet" || game.source === "ea";
     return [{ id: game.id, title: game.name, source: game.source, actionable: handedToClient && found?.actionable === true, version,

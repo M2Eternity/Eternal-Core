@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 27 Dec: «occhio a tutto il ritardo nel caricamento degli artwork come ora con Luigi's Mansion 3».
 //!
 //! A picture chosen from a catalog is a web address, fetched the first time a screen asks for it. Luigi's

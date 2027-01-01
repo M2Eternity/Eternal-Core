@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Failures with a stable code next to the message the player reads.
 //!
 //! The message stays exactly what it was (the UI translates it with t()), while decisions

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Moves a game Aster installed to a folder on another drive. The copy is checked before the
 //! registry points at it, and the old files go only after the registry has changed: a failure
 //! at any step leaves the game where it was, playable.

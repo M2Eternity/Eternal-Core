@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What a film's or a series' page shows beyond its add-on's own details: the people in it with
 //! their faces, the critics' scores and the saga it belongs to. The public Wikidata APIs use IMDb
 //! IDs, with no key or account; answers are kept for two weeks.

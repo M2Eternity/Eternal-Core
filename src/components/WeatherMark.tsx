@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { weatherConditionName } from "../weatherLocations";
 
 /** What falls from the cloud: long drops, short ones, drops with ice among them, or flakes. */

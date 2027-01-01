@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Observe external client installs without inferring a download percentage. Battle.net is the
 //! one client whose own numbers are shown: its Agent writes them to product.db (battlenet_agent.rs).
 use std::collections::HashMap;
@@ -535,7 +536,28 @@ pub async fn open_install_client(app: AppHandle, state: State<'_, AppState>, id:
         return crate::steam_install::continue_transfer(&id).await;
     }
     if game.source == "ea" { return open_ea_library(app); }
+    #[cfg(windows)]
+    if game.source == "recomp" {
+        return tauri::async_runtime::spawn_blocking(move || launcher::open_recomp_launcher(&app, &game.source_id, crate::library::recomp::Ask::Page))
+            .await.map_err(|error| error.to_string())?;
+    }
+    #[cfg(windows)]
+    if crate::library::launchers::SOURCES.contains(&game.source.as_str()) {
+        return tauri::async_runtime::spawn_blocking(move || launcher::open_launcher(&app, &game.source)).await.map_err(|error| error.to_string())?;
+    }
     tauri::async_runtime::spawn_blocking(move || open(&app, &game, false)).await.map_err(|error| error.to_string())?
+}
+
+/// RecompLauncher updates its own games: it opens on its question about this one.
+#[tauri::command]
+pub async fn recomp_update(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let game = crate::find_game(&state, &id).filter(|game| game.source == "recomp").ok_or("Game not found")?;
+    if state.running.lock().unwrap().iter().any(|running| running.id == id) { return Err("Close the game first".into()); }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || launcher::open_recomp_launcher(&app, &game.source_id, crate::library::recomp::Ask::Update))
+        .await.map_err(|error| error.to_string())?;
+    #[cfg(not(windows))]
+    { let _ = (app, game); Ok(()) }
 }
 
 #[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 27 Dec: «Se sposto dei giochi emulati in un'altra cartella vengono visualizzati così invece di
 //! aggiornarsi. I giochi emulati non sono dei download e non devono crearsi doppioni».
 //!

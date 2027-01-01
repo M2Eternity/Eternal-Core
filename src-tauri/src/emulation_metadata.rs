@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::emulation_catalog::console_by_alias;
 use crate::emulators::rom_discovery::RomCandidate;
 use quick_xml::{events::Event, Reader};

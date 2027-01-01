@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useMemo, useState } from "react";
 import { ScalingBadge } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
@@ -264,7 +265,9 @@ function SessionDetails({ game, back, priority, onXboxSignIn }: {
   game: Game; back: () => void; priority: number; onXboxSignIn: () => void;
 }) {
   const achievements = useSessionAchievements(game, true);
+  // Some are known to be there, and not which: never «no achievements».
+  const countOnly = !!game.achievements && achievements.list?.length === 0;
   return <AchievementList game={game} list={achievements.list} priority={priority} catalogOnly={achievements.catalogOnly}
-    error={achievements.supported ? achievements.error : t("Achievements unavailable")}
+    error={achievements.supported && !countOnly ? achievements.error : t("Achievements unavailable")}
     onChanged={achievements.refresh} onClose={back} onXboxSignIn={onXboxSignIn} />;
 }

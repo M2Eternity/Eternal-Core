@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keep the initiating Aster window above Steam's short-lived setup UI.
 //! This guard never clicks, closes or hides a Steam window.
 use crate::diagnostics::steam_focus::{Owner, Phase, Trace};

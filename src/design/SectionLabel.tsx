@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { ReactNode } from "react";
 
 /** The spur: the stem of the «a» with its 12° cut, used as a quiet marker. */

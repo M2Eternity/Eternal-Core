@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { motion, useIsPresent } from "motion/react";
 import { useEffect, useRef, useState } from "react";

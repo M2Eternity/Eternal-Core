@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { isTauri } from "./api";
 import { getAccentedAsterLogo } from "./asterLogo";
 import { coreRuntimeIcon } from "./eternal/shell/icons"; // Core: Core's icon for the window and taskbar

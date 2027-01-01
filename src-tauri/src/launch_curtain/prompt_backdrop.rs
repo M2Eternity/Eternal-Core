@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 21 Dec (Need for Speed Heat, Mirror's Edge): Steam's notice before an EA game appeared on its own
 //! over the launch, and when it closed the game's empty window and the loading cursor showed before the
 //! finestra d'avvio came back. He wants it like a console dialog: Steam's window centred over an opaque black

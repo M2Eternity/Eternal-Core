@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! An app or a link opened from Aster in Gaming Mode arrives as a full-screen swipe: Aster's
 //! screen leaves to the left and the new window enters from the right, as one screen replaces
 //! another on a tablet. Games are not part of it: they start behind their launch screen.

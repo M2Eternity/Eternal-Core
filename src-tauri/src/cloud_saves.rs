@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Cloud saves of games Aster installed. Before a game starts, saves changed only in the cloud come down; after it closes, saves
 //! changed only on this PC go up. When both changed, nothing is touched until the player chooses which copy stays.
 //! Nothing in the cloud is ever deleted, and this PC's saves are copied aside before the cloud's

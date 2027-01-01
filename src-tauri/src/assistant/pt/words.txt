@@ -1,0 +1,33 @@
+# What Portuguese has of its own: the words that say little, the endings, the sounds. Brazilian first, European understood too.
+
+# Words that only fill a command.
+fill = ai la ja agora so um uma uns umas o a os as eu me mim meu minha meus minhas entao tambem mesmo logo pouco pouquinho bem ne ta por pra para favor tipo mano cara olha assim ainda sempre todo toda hoje
+
+# Words people add without changing the question.
+soft = voce voces tu seu sua seus suas meu minha meus minhas teu tua isso isto esse essa este esta aquele aquela qual quais quanto quantos quanta quantas quando como onde porque para pela pelo pelos pelas dele dela mais muito muita agora hoje mesmo talvez entao sempre tambem ainda aqui sabe sabes sabia conhece pode podes poderia posso queria quero gostaria diz dizer fala falar conta explica palavra significa significado exatamente realmente favor alguma algum alguns umas estou esta estao fazer faco faz deve devo devia deveria tenho temos nosso nossa gente aster
+
+# Courtesies, at the beginning or at the end, the longest first.
+polite = muito obrigado | muito obrigada | faz um favor | por gentileza | se faz favor | por favor | faz favor | se possivel | pra mim | para mim | obrigado | obrigada | valeu | brigado | brigada
+
+listen = ouv escut
+
+# + × ÷ % «: »
+signs = mais | vezes | dividido por | por cento | que
+
+# Endings taken off a word to find its root, the longest first.
+ends = amentos imentos amento imento aremos eremos iremos assemos adores adoras adora ador acoes ariam eriam iriam avamos ando endo indo aria eria iria aram eram iram ados adas idos idas inhos inhas aste este arem erem irem amos emos imos avam ava inho inha acao ado ada ido ida ona oes aes ais eis ois ou ei ar er ir am em as es os is a e i o u s
+
+# The names of the consonants, as an Italian would write them.
+letters = b:be c:se d:de f:efi g:ge h:aga j:giota k:ca l:eli m:emi n:eni p:pe q:che r:erri s:essi t:te v:ve w:dabliu x:scis z:ze
+
+# From the spelling of Portuguese to the one an Italian would use for the same sound.
+heard = tch:C ^x:sci x$:cs nx:nsci ch:sci lh:li nh:ni qui:chi que:che qua:kua gui:ghi gue:ghe ex:es aix:aisci eix:eisci oix:oisci ce:se ci:si j:gi oes$:ois aos$:aus ao$:au oe$:oi an$:a am$:au em$:en ens$:ens im$:in om$:on um$:un es$:is os$:us e$:i o$:u l$:u ck:k ph:f w:u y:i C:ci
+
+# What the voice reads in place of what is written.
+say = PC:pê cê | FPS:éfe pê ésse | HDR:agá dê érre | GPU:gê pê u | CPU:cê pê u | TV:tê vê | RAM:ram | SSD:ésse ésse dê | HD:agá dê | RPG:érre pê gê | NPC:ene pê cê | DLC:dê éle cê | GG:gê gê | PEGI:pégui | II:dois | VII:sete | 4K:quatro cá | CVV:cê vê vê | 1411:um quatro um um | 188:um oito oito | 192:um nove dois | 190:um nove zero | 112:um um dois
+
+# Words that say nothing to a search.
+skip = o a os as um uma uns umas de do da dos das em no na nos nas por pelo pela para pra pro com sem e ou que quem qual quais quando quanto quantos quanta quantas onde como porque foi foram e era eram esta estao ser sao tem tinha ha faz fez voce tu me diz fala conta explica sabe conhece significa quer dizer sobre isso isto esse essa este esta se eu favor
+
+# How an «I don't know» begins.
+unknown = não sei | não faço ideia | desconheço | não tenho certeza | não conheço | não tenho informações | infelizmente não | desculpe, não sei | desculpa, não sei

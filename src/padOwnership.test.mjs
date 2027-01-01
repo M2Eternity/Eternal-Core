@@ -45,6 +45,10 @@ test("each profile labels the physical location used by standard mapping", () =>
     padButtonLabel(nintendo.profile.family, button)), ["B", "A", "Y", "X", "L", "R", "ZL", "ZR", "R"]);
   assert.equal(padButtonLabel(playstation.profile.family, "r3"), "R3");
   assert.equal(padButtonLabel(xbox.profile.family, "r3"), "RS");
+  const steam = (productId) => nativePadProfile({ id: 9, name: "Steam Controller", vendorId: 0x28de, productId, family: "xbox", model: "steam-controller", virtual: false });
+  const prompts = (pad) => ["a", "lb", "rb", "lt", "rt", "l3", "r3"].map((button) => padButtonLabel(pad.family, button, pad.model));
+  assert.deepEqual([steam(0x1304).home, ...prompts(steam(0x1304))], ["steam", "A", "L1", "R1", "L2", "R2", "L3", "R3"]);
+  assert.deepEqual([steam(0x1142).home, ...prompts(steam(0x1142))], ["steam", "A", "LB", "RB", "LT", "RT", "LS", "RS"]);
   assert.equal(browserPadProfile("HID Controller").home, "generic");
   assert.equal(xbox.profile.home, "xbox");
 });

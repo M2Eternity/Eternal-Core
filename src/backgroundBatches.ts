@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { create } from "zustand";
 import { finishBatchNotice } from "./batchCompletion";
 import type { ActivityDownload } from "./activityTransfers";

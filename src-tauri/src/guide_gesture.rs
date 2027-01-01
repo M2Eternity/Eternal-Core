@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::time::{Duration, Instant};
 
 /// SDL button numbers. View means the pad's navigation key, including a
@@ -178,11 +179,14 @@ impl KeyboardButton {
     }
 }
 
-/// The extra buttons of a Home chord on one pad: LT and RT (volume), R1 and Start (the pad's mouse).
+/// The extra buttons of a Home chord on one pad: LT and RT (volume), R1 and Start (the pad's mouse), B (closes the game),
+/// A (the voice assistant).
 pub(super) const CHORD_LT: u8 = 1;
 pub(super) const CHORD_RT: u8 = 2;
 pub(super) const CHORD_R1: u8 = 4;
 pub(super) const CHORD_START: u8 = 8;
+pub(super) const CHORD_B: u8 = 16;
+pub(super) const CHORD_A: u8 = 32;
 
 /// Tells a chord from a button that was simply held. In a racing game RT is down all the time, in a
 /// shooter LT: Home pressed then is Home, not «Home + RT». A button counts for the chord only when it
@@ -246,6 +250,12 @@ impl ChordMute {
             self.triggers[side] = down[side] && (home || self.triggers[side]);
             self.game_triggers[side] = down[side] && (home && !self.before_triggers[side] || self.game_triggers[side]);
         }
+    }
+
+    /// A button that Aster used for itself: nobody else sees it until it has been let go.
+    pub(super) fn swallow(&mut self, button: i32) {
+        self.buttons |= 1 << button;
+        self.game |= 1 << button;
     }
 
     /// A button (SDL number) the game must not see: pressed after Home, and not let go since.
@@ -332,6 +342,78 @@ impl PadControlChord {
         self.right = right;
         fire
     }
+}
+
+/// Home + B, or the Home combination + B: closes the game being played. Unsaved progress is at stake, so it answers
+/// only while the press of Home is still an open one. Once a long press has opened the window manager, B with Home
+/// still down is somebody going back, and closes nothing.
+#[derive(Default)]
+pub(super) struct CloseChord(PadControlChord);
+
+impl CloseChord {
+    pub(super) fn sample(&mut self, held_before: bool, home_open: bool, down: bool) -> bool {
+        self.0.sample(held_before, down) && home_open
+    }
+}
+
+/// Whether B can mean Home + B in this press of Home. Not for somebody who was pressing it again and again in the game
+/// and reached for Home meanwhile.
+#[derive(Clone, Copy, Default)]
+pub(super) struct DeliberateB { last: Option<Instant>, barred: bool }
+
+impl DeliberateB {
+    pub(super) fn sample(&mut self, now: Instant, home: bool, b: bool) -> bool {
+        if !home {
+            self.barred = false;
+            if b { self.last = Some(now); }
+        } else if self.last.take().is_some_and(|at| now.duration_since(at) < Duration::from_millis(400)) {
+            self.barred = true;
+        }
+        !self.barred
+    }
+}
+
+#[test]
+fn b_pressed_again_and_again_before_home_closes_nothing() {
+    let start = Instant::now();
+    let run = |steps: &[(u64, bool, bool)]| {
+        let mut b = DeliberateB::default();
+        steps.iter().map(|&(ms, home, down)| b.sample(start + Duration::from_millis(ms), home, down)).last().unwrap()
+    };
+    assert!(!run(&[(0, false, true), (100, false, false), (200, true, false), (260, true, true)]));
+    // Barred for the whole press of Home, however long.
+    assert!(!run(&[(0, false, true), (50, true, true), (90, true, false), (600, true, true)]));
+    // The last B was a while ago, or Home was pressed anew.
+    assert!(run(&[(0, false, true), (50, false, false), (600, true, false), (700, true, true)]));
+    assert!(run(&[(0, false, true), (50, true, false), (300, false, false), (900, true, false), (950, true, true)]));
+}
+
+#[test]
+fn home_and_b_close_the_game_once_and_never_after_a_long_press() {
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    // Each step: the time, Home, B. Returns whether the game is closed, and what the Home gesture says.
+    let run = |steps: &[(u64, bool, bool)]| {
+        let (mut chord, mut close, mut gesture, mut before) = (ChordButtons::default(), CloseChord::default(), GuideGesture::default(), false);
+        steps.iter().map(|&(ms, home, b)| {
+            let fresh = chord.fresh(home, if b { CHORD_B } else { 0 }) & CHORD_B != 0;
+            let closes = close.sample(before, gesture.held(at(ms)).is_some(), fresh);
+            let home_press = gesture.sample(at(ms), home, before, fresh, || false);
+            before = home;
+            (closes, home_press)
+        }).collect::<Vec<_>>()
+    };
+    // Home, then B: closed once, and Home opens nothing when it is let go.
+    assert_eq!(run(&[(0, true, false), (100, true, true), (150, true, true), (200, true, false), (250, true, true), (300, false, false)]),
+        [(false, None), (true, None), (false, None), (false, None), (false, None), (false, None)]);
+    // The window manager is up after a long press: B closes nothing.
+    assert_eq!(run(&[(0, true, false), (700, true, false), (900, true, true), (950, false, false)]),
+        [(false, None), (false, Some(true)), (false, None), (false, None)]);
+    // B held in the game before Home, or both at once: Home is still Home.
+    assert_eq!(run(&[(0, false, true), (50, true, true), (150, true, true), (200, false, true)]),
+        [(false, None), (false, None), (false, None), (false, Some(false))]);
+    // B alone is the game's.
+    assert_eq!(run(&[(0, false, true), (50, false, false)]), [(false, None), (false, None)]);
 }
 
 pub(super) fn same_presentation_owner(previous_pid: u32, foreground_pid: u32) -> bool {

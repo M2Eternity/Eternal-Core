@@ -64,7 +64,16 @@ pub const ID_PREFIX: &str = "gamepass:";
 
 /// Where the player is, for the store: Windows' region, else what the language says.
 pub fn market(language: &str) -> String {
-    windows_region().or_else(|| language.split('-').nth(1).map(str::to_uppercase)).unwrap_or_else(|| "US".into())
+    windows_region().unwrap_or_else(|| language_market(language))
+}
+
+/// Latin American Spanish names a continent (419), which no store sells in: Mexico stands for it.
+fn language_market(language: &str) -> String {
+    match language.split('-').nth(1) {
+        Some("419") => "MX".into(),
+        Some(region) => region.to_uppercase(),
+        None => "US".into(),
+    }
 }
 
 /// One product's page, as for a catalog game, with its name and hero art.
@@ -530,6 +539,13 @@ mod tests {
             "Properties": {"PublisherId": publisher},
             "DisplaySkuAvailabilities": [{"Sku": {"Properties": {"Packages": packages}}}]
         })
+    }
+
+    #[test]
+    fn a_language_gives_a_country_the_stores_know() {
+        for (language, market) in [("es-419", "MX"), ("pt-br", "BR"), ("it-IT", "IT"), ("en", "US")] {
+            assert_eq!(language_market(language), market);
+        }
     }
 
     #[test]

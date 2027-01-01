@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { achievementLinks, linkRetroAchievements, RETRO_HOMEPAGE, setRpcs3TrophyFolder, type AchievementLinks } from "../achievementLinks";

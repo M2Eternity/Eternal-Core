@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Explicit one-to-one actions through Steam's existing, verified desktop context or, when Steam is
 //! closed or not ready, through Steam's own web chat (steam_chat_web.rs).
 //! Never launch Steam, open a dialog or retain message contents.
@@ -22,6 +23,8 @@ static VOICE: Semaphore = Semaphore::const_new(1);
 // Keep only the last verified call target, so leaving does not require
 // another Community request if the friend disappears during a call.
 static CALL: Mutex<Option<Contact>> = Mutex::new(None);
+
+pub(crate) fn in_call() -> bool { CALL.lock().is_ok_and(|call| call.is_some()) }
 
 /// Andrea, 22 Dec: «per i social di Steam metti un log approfondito… riceveremo tutti i feedback da parte
 /// della community». Every outcome and every refusal with its reason, written when it changes: never a

@@ -202,7 +202,6 @@ default-features = false
 version = "3"
 features = [
     "sync-secret-service",
-    "crypto-rust",
     "windows-native",
     "apple-native",
 ]

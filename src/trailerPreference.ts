@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Details, Video } from "./types";
 import { youtubeVideoId } from "./gameMedia";
 import { silentKey, silentTrailers } from "./eternal/game/trailerSound"; // Core 3.4.0 (tour 21)

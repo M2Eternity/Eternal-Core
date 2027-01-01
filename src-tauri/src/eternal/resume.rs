@@ -664,7 +664,7 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
     // Core 3.3.0: the Control Center lets go of the game first ("Pause the game under the Control Center"): one hand on it.
     #[cfg(windows)]
     {
-        let rested = crate::panel_hold::active() || crate::setup_pad::holding();
+        let rested = crate::panel_hold::active() || crate::sleep_rest::active() || crate::setup_pad::holding(); // 4.1.0: nor at rest since sleep
         crate::guide::let_game_go();
         if rested { std::thread::sleep(Duration::from_millis(120)); } // it draws again before its picture is taken
     }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Album covers for albums without any local artwork (no cover file beside the music and
 //! nothing embedded), as Kodi's Universal Album Scraper does: Cover Art Archive through the
 //! MusicBrainz release or release group, then TheAudioDB with its public project key.

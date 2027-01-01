@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 const layouts: Record<string, [string, string, string, string]> = {
   en: ["1234567890", "qwertyuiop", "asdfghjkl:", "zxcvbnm-'."],
   it: ["1234567890", "qwertyuiop", "asdfghjkl@", "zxcvbnm,.-"],

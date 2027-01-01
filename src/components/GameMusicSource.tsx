@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { sliderJump } from "../rightStick";
 import { finishBatchNotice, notifyThemeDownload, type ThemeDownloadNotice } from "../batchCompletion";
 import { activityOrigin, rememberActivityOrigin } from "../activityFlights";
@@ -11,7 +12,8 @@ import { sliderSound } from "../sound";
 import { useEffect, useRef, useState } from "react";
 import { onThemeDownloadProgress, searchYouTubeAudio, warmYouTubeAudio, type ThemeDownloadProgress, type YouTubeResult } from "../asterApi";
 import { usePageHidden } from "../hooks";
-import { rememberStream, youtubeVideoId } from "../gameMedia";
+import { isBatchPending, useBatchQueue } from "../backgroundBatches";
+import { prepareStream, youtubeVideoId } from "../gameMedia";
 import { failureCode } from "../failureCodes";
 import { errorText, locale, t } from "../i18n";
 import { Layer, useInput } from "../input";
@@ -305,24 +307,31 @@ export function GameMusicSource({ game, title, active, visible = active, trackTi
   useEffect(() => {
     if (!soundbite && active) void warmYouTubeAudio();
   }, [active]);
-  // The row the focus rests on has its address found ahead of time, one row at a time so a quick
-  // scroll down the list never queues work ahead of the Play the user presses.
-  const prefetch = useRef<{ busy: boolean; wanted?: string }>({ busy: false });
+  // A chosen theme starts at once because its address is already there. The tracks listed here get theirs ahead too, the
+  // one under the focus and those after it first, two at a time: a third place is always free for the Play the user presses.
+  const prefetch = useRef<{ running: number; asked: Set<string>; next?: () => void }>({ running: 0, asked: new Set() });
+  const veiled = useStore((state) => state.gameVeil);
+  const waiting = preview.phase === "loading" || hidden || covered || veiled;
   const focusedResult = soundbite ? undefined : results?.find(({ id }) => resultActions.some(action => targetId(id, action) === focus))?.id;
   useEffect(() => {
+    if (soundbite || !results?.length || !pageActive || waiting) return;
     const state = prefetch.current;
-    state.wanted = undefined;
-    if (!focusedResult || !pageActive) return;
+    const at = results.findIndex(({ id }) => id === focusedResult);
+    const wanted = [...(at < 0 ? [] : results.slice(at, at + 3)), ...results.slice(0, 4)].map(({ id }) => id);
     const run = () => {
-      if (state.busy || !state.wanted || !mounted.current) return;
-      const id = state.wanted;
-      state.wanted = undefined;
-      state.busy = true;
-      void rememberStream(id).catch(() => undefined).finally(() => { state.busy = false; run(); });
+      const { jobs } = useBatchQueue.getState();
+      const places = isBatchPending(jobs.gameThemesStream?.phase) || isBatchPending(jobs.gameThemesDownload?.phase) ? 1 : 2;
+      while (state.running < places) {
+        const id = wanted.find((one) => !state.asked.has(one));
+        if (!id) return;
+        state.asked.add(id);
+        state.running++;
+        void prepareStream(id).catch(() => undefined).finally(() => { state.running--; state.next?.(); });
+      }
     };
-    const timer = window.setTimeout(() => { state.wanted = focusedResult; run(); }, 400);
-    return () => window.clearTimeout(timer);
-  }, [focusedResult, pageActive]);
+    const timer = window.setTimeout(() => { state.next = run; run(); }, 120);
+    return () => { window.clearTimeout(timer); state.next = undefined; };
+  }, [focusedResult, pageActive, results, soundbite, waiting]);
   const focusAvailable = focus === "search" || focus === "track" || controls.some(({ id }) => id === focus) || results?.some(({ id }) => resultActions.some(action => targetId(id, action) === focus));
   const targets = () => Array.from(workspace.current?.querySelectorAll<HTMLElement>("[data-game-music-target]:not(:disabled)") ?? []);
   const moveTo = (target: HTMLElement) => {

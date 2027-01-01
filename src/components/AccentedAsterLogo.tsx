@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { AnimatePresence, motion } from "motion/react";
 import { MONOGRAM_BOX } from "../brandMark";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";

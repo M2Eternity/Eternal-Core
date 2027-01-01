@@ -4,8 +4,10 @@ use byteorder::{BigEndian, ByteOrder, WriteBytesExt};
 use hmac::{Hmac, Mac};
 use protobuf::Message;
 use rand::RngCore;
-use rsa::{BigUint, Pkcs1v15Sign, RsaPublicKey};
-use sha1::{Digest, Sha1};
+use rsa::{BoxedUint, Pkcs1v15Sign, PublicKey};
+use sha1::Sha1;
+// rsa 0.10 takes its hashes from the next generation of the digest crates. Only the signature uses it.
+use sha1_rsa::{Digest, Sha1 as SignatureSha1};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::codec::{Decoder, Framed};
@@ -44,7 +46,14 @@ pub enum HandshakeError {
     InvalidLength,
     #[error("server key verification failed")]
     VerificationFailed,
+    #[error("invalid handshake packet size {0}")]
+    InvalidPacketSize(usize),
 }
+
+// The size that prefixes a handshake packet counts its own four bytes. The
+// server's response holds a few keys and signatures, so anything near this
+// size is not a handshake packet, and it arrives before the server is verified.
+const MAX_HANDSHAKE_PACKET_SIZE: usize = 64 * 1024;
 
 pub async fn handshake<T: AsyncRead + AsyncWrite + Unpin>(
     mut connection: T,
@@ -73,17 +82,17 @@ pub async fn handshake<T: AsyncRead + AsyncWrite + Unpin>(
         .to_owned();
 
     // Prevent man-in-the-middle attacks: check server signature
-    let n = BigUint::from_bytes_be(&SERVER_KEY);
-    let e = BigUint::new(vec![65537]);
-    let public_key = RsaPublicKey::new(n, e).map_err(|_| {
+    let n = BoxedUint::from_be_slice_vartime(&SERVER_KEY);
+    let e = BoxedUint::from(65537_u64);
+    let public_key = PublicKey::new(n, e).map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidData,
             HandshakeError::VerificationFailed,
         )
     })?;
 
-    let hash = Sha1::digest(&remote_key);
-    let padding = Pkcs1v15Sign::new::<Sha1>();
+    let hash = SignatureSha1::digest(&remote_key);
+    let padding = Pkcs1v15Sign::new::<SignatureSha1>();
     public_key
         .verify(padding, &hash, &remote_signature)
         .map_err(|_| {
@@ -228,9 +237,20 @@ where
 {
     let header = read_into_accumulator(connection, 4, acc).await?;
     let size = BigEndian::read_u32(header) as usize;
-    let data = read_into_accumulator(connection, size - 4, acc).await?;
+    let data = read_into_accumulator(connection, packet_body_size(size)?, acc).await?;
     let message = M::parse_from_bytes(data)?;
     Ok(message)
+}
+
+fn packet_body_size(size: usize) -> io::Result<usize> {
+    size.checked_sub(4)
+        .filter(|_| size <= MAX_HANDSHAKE_PACKET_SIZE)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                HandshakeError::InvalidPacketSize(size),
+            )
+        })
 }
 
 async fn read_into_accumulator<'b, T: AsyncRead + Unpin>(

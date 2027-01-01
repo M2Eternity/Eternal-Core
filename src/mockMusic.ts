@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Sample local music library for `npm run dev` in a browser (no Tauri, no folder preview).
 // It reproduces what the native scanner sends: album ids, album artists, compilations and
 // covers of very different sizes, so the Music Home, the Library and the album grouping can

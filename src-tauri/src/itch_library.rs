@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The signed-in itch desktop client owns the login and its Butler database.
 //! Only the profile ID the player linked is persisted by Aster.
 use crate::{

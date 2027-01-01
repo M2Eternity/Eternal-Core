@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Present one immutable Steam agreement at a time in the main Aster webview.
 //! The renderer never receives an account, URL, Steam action or client handle.
 use super::{connect, evaluate_value, steam_owner, Pid, Value, PAGE};

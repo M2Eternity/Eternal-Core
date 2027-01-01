@@ -1,9 +1,11 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useSurfaceDialog } from "../surface";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api, type BluetoothPin, type ConnectedController, type NearbyDevice, type NearbyDeviceKind } from "../api";
 import { errorText, t } from "../i18n";
 import { Layer } from "../input";
+import { useControllerBatteries } from "../controllerBatteryState";
 import { browserPadProfile } from "../padProfiles";
 import { toast } from "../store";
 import { ActionConfirmation } from "./ActionConfirmation";
@@ -25,10 +27,11 @@ import "./devices-panel.css";
 import { controllerAnnouncedSince } from "../controllerNotice";
 
 /** Request 104: the controllers connected now, read again every few seconds while the section is open,
- *  so one switched on or unplugged shows up without leaving Settings. */
+ *  so one switched on or unplugged shows up without leaving Settings: at once when Aster itself sees it come or go. */
 export function useConnectedControllers(active: boolean) {
   const [controllers, setControllers] = useState<ConnectedController[] | null>(null);
   const [round, setRound] = useState(0);
+  const seen = useControllerBatteries().map((pad) => pad.id).join();
   useEffect(() => {
     if (!active) return;
     let live = true;
@@ -39,7 +42,7 @@ export function useConnectedControllers(active: boolean) {
       .finally(() => { if (live) timer = window.setTimeout(read, 5000); });
     void read();
     return () => { live = false; window.clearTimeout(timer); };
-  }, [active, round]);
+  }, [active, round, seen]);
   return { controllers, refresh: () => setRound((n) => n + 1) };
 }
 

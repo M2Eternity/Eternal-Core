@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Checks the files of an Epic or GOG game Aster installed, and repairs the ones that differ.
 //!
 //! The check needs nothing from the store: every install ends with an inventory of the store's

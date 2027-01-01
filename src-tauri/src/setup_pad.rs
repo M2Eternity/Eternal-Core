@@ -665,8 +665,7 @@ const FOLDER_OPEN: i32 = 5;
 
 fn schtasks(args: &[&str]) -> bool {
     use std::os::windows::process::CommandExt;
-    let Some(system) = std::env::var_os("SystemRoot") else { return false };
-    std::process::Command::new(std::path::Path::new(&system).join("System32").join("schtasks.exe"))
+    std::process::Command::new(crate::install_trust::windows_folder().join("System32").join("schtasks.exe"))
         .args(args)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
@@ -852,12 +851,18 @@ fn register_task() -> Result<(), i32> {
 <Priority>4</Priority><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings></Settings>\n\
 <Actions Context=\"Author\"><Exec><Command>{command}</Command><Arguments>--setup-pad-task</Arguments></Exec></Actions>\n</Task>\n",
         user = escape(&session), command = escape(&exe.to_string_lossy()));
-    let file = std::env::temp_dir().join(format!("aster-setup-controller-{}.xml", std::process::id()));
+    // A folder only administrators can change: in the player's Temp a program could change the definition before
+    // schtasks reads it and get its own task.
+    let mut seed = [0u8; 8];
+    getrandom::getrandom(&mut seed).map_err(|_| REGISTER_FAILED)?;
+    let dir = crate::install_trust::windows_folder().join("Temp").join(format!("AsterSetupController-{:016x}", u64::from_ne_bytes(seed)));
+    if !crate::in_game::Rights::folder(&dir, crate::in_game::Rights::CLOSED) { return Err(REGISTER_FAILED); }
+    let file = dir.join("task.xml");
     let mut bytes = vec![0xFF, 0xFE];
     for unit in xml.encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
-    std::fs::write(&file, bytes).map_err(|_| REGISTER_FAILED)?;
-    let created = schtasks(&["/Create", "/F", "/TN", TASK, "/XML", &file.to_string_lossy()]);
-    let _ = std::fs::remove_file(&file);
+    let created = std::fs::write(&file, bytes).is_ok()
+        && schtasks(&["/Create", "/F", "/TN", TASK, "/XML", &file.to_string_lossy()]);
+    let _ = std::fs::remove_dir_all(&dir);
     created.then_some(()).ok_or(REGISTER_FAILED)
 }
 fn arguments(mut args: impl Iterator<Item=String>) -> Option<(Instance, Instance, u32, usize)> {
@@ -974,6 +979,12 @@ fn reconcile_pads<T: Copy>(pads: &mut Vec<(u32, T)>, ids: &[u32], mut connected:
     }
 }
 
+/// The Steam Controller arrives from a reader of its own, a moment after SDL's list: only with one connected, and no
+/// other pad to go on with, is it waited for.
+fn awaits_steam_controller(there: bool, no_pad: bool, waited: Duration) -> bool {
+    there && no_pad && waited < Duration::from_millis(1500)
+}
+
 // A brief USB or radio reset changes the SDL instance ID. Keep the existing
 // grant only while its original worker, target and parent are still alive.
 #[derive(Default)]
@@ -1066,7 +1077,16 @@ fn assist(args: impl Iterator<Item=String>, kind: Mode) -> Result<(), u32> {
         let pressed = function!("SDL_GetGamepadButton", app_controller::ButtonReader);
         let axis = function!("SDL_GetGamepadAxis", app_controller::AxisReader);
         hint(c"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS".as_ptr().cast(), c"1".as_ptr().cast());
+        // Aster's own reader takes the Steam Controller, as in guide.rs: never both.
+        if crate::eternal::aster_guards::ASTER_STEAM_PAD_READER { hint(c"SDL_JOYSTICK_HIDAPI_STEAM".as_ptr().cast(), c"0".as_ptr().cast()); } // Core 4.1.0
         if !init(0x2000) { return Err(SDL_INIT); }
+        let vendor = GetProcAddress(lib, c"SDL_GetGamepadVendorForID".as_ptr().cast()).map(|f|
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "C" fn(u32) -> u16>(f));
+        let product = GetProcAddress(lib, c"SDL_GetGamepadProductForID".as_ptr().cast()).map(|f|
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "C" fn(u32) -> u16>(f));
+        let steam = crate::guide::read_steam_controller(lib);
+        // Its reader goes on using SDL until this helper ends, which is at once: nothing is taken from under it.
+        let quit = || if !steam { quit(); };
         let mut pads = Vec::new();
         // The pads a program made through a virtual bus driver, by SDL id (pad_usable).
         let driver_made = std::cell::RefCell::new(std::collections::HashSet::<u32>::new());
@@ -1077,7 +1097,9 @@ fn assist(args: impl Iterator<Item=String>, kind: Mode) -> Result<(), u32> {
             let current = std::slice::from_raw_parts(ids, count.clamp(0, 16) as usize);
             driver_made.borrow_mut().retain(|id| current.contains(id));
             reconcile_pads(pads, current, |pad| connected(pad), |id| {
-                if virtual_pad(id) { return None; }
+                // Made in this very process by Aster's reader: no other program can put one here.
+                let steam_controller = steam && vendor.zip(product).is_some_and(|(vendor, product)| crate::guide::is_steam_controller(vendor(id), product(id)));
+                if virtual_pad(id) && !steam_controller { return None; }
                 let path = pad_path.map_or(std::ptr::null(), |read| read(id));
                 let made = !path.is_null()
                     && virtual_device(&device_chain(&std::ffi::CStr::from_ptr(path).to_string_lossy()));
@@ -1089,6 +1111,12 @@ fn assist(args: impl Iterator<Item=String>, kind: Mode) -> Result<(), u32> {
             true
         };
         if !refresh(&mut pads) { quit(); return Err(SDL_LIST); }
+        let asked = Instant::now();
+        while awaits_steam_controller(steam, pads.is_empty(), asked.elapsed()) {
+            std::thread::sleep(Duration::from_millis(50));
+            update();
+            if !refresh(&mut pads) { quit(); return Err(SDL_LIST); }
+        }
         if pads.is_empty() { quit(); return Err(NO_CONTROLLER); }
         let mut controller = AppController::default();
         let mut selected = None;
@@ -1116,6 +1144,7 @@ fn assist(args: impl Iterator<Item=String>, kind: Mode) -> Result<(), u32> {
             let window = GetForegroundWindow();
             let front = Front::check(window);
             if !front.refresh(&mut visible, Instant::now()) { break; }
+            if steam { crate::guide::helper_away(front == Front::Away); }
             if reconnect.waiting(Instant::now(), pads.iter().any(|&(_, p)| connected(p))) {
                 selected = None;
                 controller.reset();
@@ -1201,6 +1230,15 @@ mod tests {
         reconcile_pads(&mut pads, &[], |_| true, |_| None, |pad| closed.push(pad));
         assert!(pads.is_empty());
         assert_eq!(closed, [10, 30, 20, 33]);
+    }
+
+    #[test]
+    fn only_a_steam_controller_alone_is_waited_for() {
+        let short = Duration::from_millis(1499);
+        assert!(awaits_steam_controller(true, true, Duration::ZERO) && awaits_steam_controller(true, true, short));
+        assert!(!awaits_steam_controller(true, true, Duration::from_millis(1500)));
+        assert!(!awaits_steam_controller(false, true, Duration::ZERO));
+        assert!(!awaits_steam_controller(true, false, Duration::ZERO));
     }
 
     #[test]

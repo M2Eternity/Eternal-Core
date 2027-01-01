@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Sample Discord for `npm run dev`: stands in for the hidden Discord WebView when
 // localStorage "aster.mockDiscord" is set. discord.ts loads it only in development, in the browser.
 //   "1" (or any value)  signed in, in a voice call

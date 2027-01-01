@@ -9,6 +9,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { focusedLevel, horizontalRepeater } from "../../rightStick.ts";
 import { browserPadProfile, genericPad } from "../../padProfiles.ts";
+import { createPadEcho } from "../../padKeyEcho.ts";
 import { HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex } from "../../homeShortcut.ts"; // 3.3.0: Aster 1.1's Home combinations
 
 const input = readFileSync(new URL("../../input.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -31,11 +32,11 @@ function controller() {
     dispatch: (action, repeat, _, phase) => { events.push([action, repeat, phase]); return entry; },
     console: { error(error) { throw error; } }, padProfile: {}, padOwnership: {}, nativeState: null,
     setDevice() {}, claimPad() {}, updatePadOwnership() {}, browserPadProfile, genericPad,
-    HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex,
+    createPadEcho, ASTER_STEAM_ECHO: false, HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex,
     corePipChord() { chords.push(["pip"]); }, coreCaptureButton() {},
     lastPadPress: 0, lastKeyboardOrPointerAt: 0, recentNativeInput: null, recentBrowserInput: null,
     deferredBrowserInput: null, browserClaim: null, onKey() {}, onMouseSide() {}, markActivity() {}, noteRawPad() {}, // Core 3.2.0: rawIdleFor's pad reader
-    installMouseIdle() {}, lastInput: 0,
+    installMouseIdle() {}, dropSteamMouse() {}, lastInput: 0,
   });
   api.setCoreChord((_pad, phase, button, held, withView) => chords.push([phase, button, [...held].sort().join("+"), withView]));
   let small = false, talks = false;

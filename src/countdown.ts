@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useReducer } from "react";
 
 /** Redraws once a second until `until` (Unix ms), so a «retrying in 0:08» label counts down. */

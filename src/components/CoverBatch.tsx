@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useLayoutEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "../api";

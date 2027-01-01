@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The pictures of a gallery nobody has chosen from yet: `aster-thumb://…/preview?source=<address or file>&max=<px>`.
 //!
 //! Andrea, 27 Dec: some originals are so heavy that the artwork page and the launch window's background scrolled in

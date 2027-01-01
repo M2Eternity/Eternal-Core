@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Proof-of-origin tokens for yt-dlp, made by a hidden WebView2 page on www.youtube.com.
 //!
 //! YouTube asks players for a token that its BotGuard challenge produces before it serves

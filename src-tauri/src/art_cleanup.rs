@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 23 Dec: «una volta che è stato utilizzato un artwork, quello precedente deve essere rimosso… e
 //! dovresti anche pensare a chi sta aggiornando e fare ordine». For a game of the library Aster keeps one
 //! picture of each kind (launch window, background, logo, vertical cover, square cover) and nothing else.

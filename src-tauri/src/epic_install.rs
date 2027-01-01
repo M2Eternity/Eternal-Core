@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Epic Games installs and launches inside Aster, natively, with the account signed in
 //! in Settings (external_stores keeps its session): build lookup on Epic's launcher API,
 //! manifest download, chunk download and assembly (epic_download.rs), and launch with the

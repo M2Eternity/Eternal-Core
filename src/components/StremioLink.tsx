@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { beginStremioLink, cancelStremioLink, cinemaAccountLibrary, disconnectStremio, pollStremioLink, stremioAddons, stremioStatus, type StremioAddon, type StremioTicket } from "../asterApi";

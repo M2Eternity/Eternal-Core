@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The launch surface may lose focus to the very game it is waiting for.
 //! Read only Back and Escape while this specific launch owns the cover.
 //! The input is observed, never redirected or sent to the foreground program.

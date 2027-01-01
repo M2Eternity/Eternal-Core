@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export function observeSectionLabels(root: HTMLElement) {
   const labels = Array.from(root.querySelectorAll<HTMLElement>("[data-section-label]"));
   const measure = (label: HTMLElement) => {

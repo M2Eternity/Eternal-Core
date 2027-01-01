@@ -1,7 +1,9 @@
 // Core 3.3.0 (his words, 24 Dec 2026: "I don't ever use ubisoft", and of the other stores, "EA"): the stores that are off and
 // hidden whole until their switch is on. The same rule as Rust's (src-tauri/src/eternal/store_switch.rs `WHOLE`); the switch
 // is Aster's own `settings.sources`. Every other store's switch only decides whether its library is read, as in Aster.
-// No imports, so store.ts and node's test runner load it as it is (storeSwitch.test.mjs).
+// Only asterGuards.ts (no imports either), so store.ts and node's test runner load it as it is (storeSwitch.test.mjs).
+
+import { ASTER_LAUNCHERS_OFF } from "./asterGuards.ts";
 
 export type WholeStore = "ubisoft" | "ea";
 /** In the order Settings shows them, with their launcher's name. */
@@ -14,6 +16,7 @@ const isWhole = (store: string): store is WholeStore => WHOLE_STORES.some(([id])
 /** Whether nothing of this store may show. `store` is a store or a game's id. Hidden too until the settings are read. */
 export function storeHidden(sources: Sources, store: string): boolean {
   const id = store.split(":", 1)[0];
+  if (ASTER_LAUNCHERS_OFF.includes(id)) return true; // Core 4.1.0: Hydra, Kryoto, Ascendara
   return isWhole(id) && sources?.[id] !== true;
 }
 

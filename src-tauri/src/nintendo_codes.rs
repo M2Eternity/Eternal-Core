@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Fetch data only. Browsing a game must never write an emulator file.
 //! Use the verified regional identifier, not the library title or textures key.
 use super::{gecko_pair, GeckoCode, MAX_MANUAL_GECKO};

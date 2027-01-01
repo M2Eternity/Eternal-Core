@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The player's tag over a cover (CoverTag.tsx). The grey of Aster's dark windows, paper's in the light theme. */
 @property --tag-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --tag-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }

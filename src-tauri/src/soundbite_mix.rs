@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! How a downloaded soundbite is normalized and upmixed before it is saved.
 //!
 //! Soundbites play through a plain `<audio>` element during the Launch Curtain,

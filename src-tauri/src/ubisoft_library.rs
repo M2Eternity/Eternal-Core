@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Use the original Playnite Ubisoft Connect 2.11 product-cache decoder.
 //! The helper returns only base game IDs and display titles.
 use crate::{

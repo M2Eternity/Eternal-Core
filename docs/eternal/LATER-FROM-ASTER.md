@@ -60,6 +60,21 @@ Vonn's sign-off), then move its entry to "Brought in later" below.
 Not in any Aster release yet: 45 MB of voice recordings on Aster's main (5d1e047, 29 Dec 2026), with no code that uses them.
 Look at them when Aster releases its voice assistant.
 
+## From Aster 1.4.0 (sorted 30 Dec 2026, signed off by Vonn 1 Jan 2027 12:16 PM ET)
+
+| Change | Why it was left out | Look again when |
+|---|---|---|
+| Hey Aster, the voice assistant | Jarvis stays Jarvis; it hears with the same model (Parakeet v3) and would keep a mic open beside the TV. | Jarvis's part of 4.1.0 is drawn: timers and alarms (alerts.ts, clock.ts), any quick setting by name (settingsBridge.tsx, settings.ts), a second listen for game names (sharp.rs), the game paused while he talks (panel_hold.rs, never with anti-cheat or online). |
+| Dictation | Core's keyboard has the Speak key. | The Speak key misses game names; Aster's knows the library's titles in a search. |
+| One Friends widget | Core's widget turns between Discord, Steam and Xbox, with chat. | Core's Friends widget is redrawn; Aster shows the friend's game with the library's own picture. |
+| Home + A, Home + B, Shift + Tab | His shortcut map wins; Home + B mutes the mic. | Vonn changes the map. |
+| Search shows the store or console | Core has its own search page. | Core's search is redrawn. |
+| Uninstalling deletes everything (code only) | Core asks what to keep. | Never, unless Vonn asks. |
+| A Steam opened for a game is closed after it (code only) | His rule: Steam stays in the background. | Never, unless Vonn asks. |
+| Emulators update themselves (code only) | No checksum for some, and Quick Resume can break. | Those projects publish checksums. |
+| Steam's keys for the Steam Controller stopped (code only) | steam_echo.rs does it. | Core's filter lets presses through twice; Aster's lets nothing of Steam's by, but only outside Steam's games. |
+| 126 MB of voice recordings (code only) | Only the assistant uses them. | Never without the assistant. |
+
 ## Brought in later
 
 | Change | From | Brought in | How |

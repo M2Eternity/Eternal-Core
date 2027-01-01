@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! DuckStation 0.1-12777 keeps descriptions in the native .cht files and
 //! selections in the actual per-game INI, under [Patches] and [Cheats].
 use super::{

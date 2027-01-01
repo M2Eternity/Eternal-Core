@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Interactive Windows dialogs owned by a running game. Never infer ownership
 //! from the caption, the localized question, or the executable name alone.
 use windows_sys::Win32::{

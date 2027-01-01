@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Epic Games build manifests and chunk files, read natively.
 //!
 //! A build is described by a manifest (binary, or JSON for very old builds) listing the

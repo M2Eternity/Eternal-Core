@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Ubisoft Connect's record of a game Aster installed, so Connect knows the game the way it knows
 //! its own installs and games that ask Connect for their licence start like any other.
 //!

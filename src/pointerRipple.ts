@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /** The wave under a click; `secondary` (right button) is the same wave in Aster's warm accent. */
 export function showPointerRipple(x: number, y: number, secondary = false) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

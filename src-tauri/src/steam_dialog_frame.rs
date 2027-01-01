@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keep Steam prompts inside Aster. Only a recognized choice explicitly
 //! selected by the player can be sent to a verified Steam dialog, with one
 //! exception: while Steam itself says it is showing its notices for this

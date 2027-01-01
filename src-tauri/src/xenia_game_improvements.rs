@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A Xenia patch is tied to the hash of the executable loaded by Canary,
 //! including a title update. Capture that hash from the managed run.
 use sha1::{Digest, Sha1};

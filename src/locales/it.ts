@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Catalog } from "../i18n";
 
 export const it: Catalog = {
@@ -203,7 +204,7 @@ export const it: Catalog = {
   "Controller type": "Tipo di controller",
   "The Xbox One controller driver is not installed": "Il driver del controller Xbox One non è installato",
   "The Xbox 360 controller driver is not installed": "Il driver del controller Xbox 360 non è installato",
-  "Install it in Settings > Devices > Controller drivers, then turn this option on again.": "Installalo in Impostazioni > Dispositivi > Driver dei controller, poi riattiva questa opzione.",
+  "Install it in Settings > Devices > Controller drivers, then try again.": "Installalo in Impostazioni > Dispositivi > Driver dei controller, poi riprova.",
   "Open Settings": "Apri Impostazioni",
   "The driver could not be downloaded": "Non è stato possibile scaricare il driver",
   "The driver package failed its checks and was not installed": "Il pacchetto del driver non ha superato i controlli e non è stato installato",
@@ -712,8 +713,8 @@ export const it: Catalog = {
   "Buy": "Acquista",
   "Aster explains each screen the first time you open it. Select this to see those short guides again, from the start, on every screen.": "Aster spiega ogni schermata la prima volta che la apri. Seleziona questa voce per rivedere quelle brevi guide dall’inizio, in ogni schermata.",
   "Choose which rows appear in Stremio’s Home and in what order: turn off the ones you don’t want and move the others up or down.": "Scegli quali righe compaiono nella Home di Stremio e in che ordine: spegni quelle che non vuoi e sposta le altre più in alto o più in basso.",
-  "Feel each move and each button on the DualSense: a tap on the side you move to, lighter going up, a little firmer going down, firmer still when you change tab, and on both sides when you select, go back or reach the end of a list. Only for DualSense controllers.": "Senti ogni spostamento e ogni tasto sul DualSense: un tocco dal lato verso cui ti muovi, più leggero verso l’alto, un po’ più deciso verso il basso, ancora più deciso quando cambi scheda, e su entrambi i lati quando selezioni, torni indietro o arrivi alla fine di un elenco. Solo per i controller DualSense.",
-  "Haptic feedback when navigating with DualSense": "Feedback aptico alla navigazione con DualSense",
+  "Feel each move and each button on the controller: a tap on the side you move to, lighter going up, a little firmer going down, firmer still when you change tab, and on both sides when you select, go back or reach the end of a list. Only for DualSense and Steam Controller (2026).": "Senti ogni spostamento e ogni tasto sul controller: un tocco dal lato verso cui ti muovi, più leggero verso l’alto, un po’ più deciso verso il basso, ancora più deciso quando cambi scheda, e su entrambi i lati quando selezioni, torni indietro o arrivi alla fine di un elenco. Solo per DualSense e Steam Controller (2026).",
+  "Haptic feedback when navigating": "Feedback aptico alla navigazione",
   "Feel each move on the DualSense: a tap on the side you move to, lighter going up, a little firmer going down, and firmer still when you change tab. Only for DualSense controllers.": "Senti ogni spostamento sul DualSense: un tocco dal lato verso cui ti muovi, più leggero verso l’alto, un po’ più deciso verso il basso e ancora più deciso quando cambi scheda. Solo per i controller DualSense.",
   "Change effect": "Cambia effetto",
   "Change track": "Cambia brano",

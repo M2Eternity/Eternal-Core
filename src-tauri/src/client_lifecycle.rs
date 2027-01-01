@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! External launchers own their confirmation dialogs. Opening a client, observing a
 //! complete installation and confirming removal are three distinct transitions.
 use crate::library::ExternalInstall;

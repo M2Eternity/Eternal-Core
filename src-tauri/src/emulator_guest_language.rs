@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Console (game) language for emulators that keep it only in a binary system file:
 //! PCSX2 (BIOS NVRAM) and Azahar (3DS CFG save).
 //!

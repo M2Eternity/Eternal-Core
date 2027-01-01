@@ -2,7 +2,7 @@
 // node --experimental-strip-types --test src/steamFriendsModel.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFriendsFeed, friendViews, libraryGame, onlineFaces, readSavedFriends, savedFriendsText } from "./steamFriendsModel.ts";
+import { createFriendsFeed, friendViews, libraryGame, friendFaces, readSavedFriends, savedFriendsText } from "./steamFriendsModel.ts";
 
 const games = [
   { id: "steam:1145350", name: "Hades II", source: "steam", sourceId: "1145350" },
@@ -35,12 +35,14 @@ test("the public game title is a fallback and never links to a hidden game", () 
   ]);
 });
 
-test("the preview never shows offline friends and keeps the backend's order", () => {
+test("the preview keeps the backend's order and shows offline friends after the others", () => {
   const views = friendViews(Array.from({ length: 20 }, (_, i) => ({ key: String(i), name: "F" + i, status: i % 3 ? "online" : "offline" })), []);
-  const faces = onlineFaces(views);
-  assert.equal(faces.length, 12);
-  assert.ok(faces.every(face => face.status !== "offline"));
+  assert.equal(friendFaces(views).length, 12);
+  const faces = friendFaces(views, 24);
   assert.deepEqual(faces.slice(0, 3).map(face => face.key), ["1", "2", "4"]);
+  assert.deepEqual(faces.slice(13).map(face => face.key), ["0", "3", "6", "9", "12", "15", "18"]);
+  // Nobody online: the friends are there all the same.
+  assert.equal(friendFaces(views.filter(view => view.status === "offline")).length, 7);
 });
 
 function harness(reads) {

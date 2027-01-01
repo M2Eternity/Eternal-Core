@@ -63,9 +63,10 @@ pub(crate) fn available(binary: &Path) -> bool {
 }
 
 pub(crate) fn selected(binary: &Path) -> Option<String> {
-    let folder = binary.parent()?.join(UPDATE);
-    if !plain_path(&folder) || !folder.is_dir() { return None; }
-    managed_root(binary)?;
+    // The choice stays when RetroArch updates itself: this core is whole by itself.
+    let root = directory().join("retroarch");
+    let folder = root.join(UPDATE);
+    if root.join(BUNDLE) != binary || installed_package(&root).is_none() || !folder.ancestors().all(plain_path) || !folder.is_dir() { return None; }
     verified(&folder, &CONTENTS).then(|| folder.join("cores").join(CORE).to_string_lossy().into_owned())
 }
 

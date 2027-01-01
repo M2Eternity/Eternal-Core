@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Versioned, digest-checked data files shared across games. A missing network connection
 //! leaves local records usable and never causes an emulator profile to be rewritten.
 use super::ppsspp;

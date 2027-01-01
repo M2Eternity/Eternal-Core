@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! External presentation for verified windowed game renderers.
 //! The real renderer stays in front and receives the pad. DWM only has to composite
 //! a stationary black background behind it. No copy of the game or desktop is made.

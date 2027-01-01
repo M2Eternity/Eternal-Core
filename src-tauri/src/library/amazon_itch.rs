@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Installed games from the Amazon Games and itch.io clients.
 use std::collections::HashSet;
 use std::env;

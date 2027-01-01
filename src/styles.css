@@ -441,7 +441,7 @@ img { display: block; }
 /* Rapid direction repeats should not wait for each move's visual transition. */
 html[data-fast-navigation] :is(.cover, .cover-frame, .cover-shine, .cover-gloss, .app-tile, .app-tile-frame, .app-tile-name, .aster-row, .setting, .setup-action, .cc-widget, .cc-news-tile, .cinema-card, .shelf-slot),
 html[data-fast-navigation] .cover::before { transition-duration: 0s !important; }
-html[data-fast-navigation] :is(.cover-shine, .cover-name) { animation-duration: 0s !important; }
+html[data-fast-navigation] :is(.cover-shine, .cover-caption) { animation-duration: 0s !important; }
 html[data-fast-navigation] :is(.grid-scroll, .setup-scroll-viewport) { scroll-behavior: auto !important; }
 
 /* ---------- Glyphs ------------------------------------------------------- */
@@ -663,7 +663,7 @@ html[data-fast-navigation] :is(.grid-scroll, .setup-scroll-viewport) { scroll-be
 .cover-shine { display: none; }
 .cover.is-focused .cover-frame { box-shadow: var(--focus), var(--ui-elev-2); }
 @media (hover: hover) {
-  html[data-pointer-navigation] :is(.shelf, .library-windowed-grid, .setup-folder-game-grid) .cover:hover .cover-frame {
+  html[data-pointer-navigation] :is(.shelf, .library-windowed-grid, .setup-folder-game-grid, .search-rail) .cover:hover .cover-frame {
     box-shadow: var(--focus), var(--ui-elev-2);
   }
   html[data-pointer-navigation] .details-command:hover { box-shadow: var(--focus); }
@@ -704,13 +704,16 @@ html[data-fast-navigation] :is(.grid-scroll, .setup-scroll-viewport) { scroll-be
 .cover-update { position: absolute; top: 0.55rem; left: 0.55rem; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: rgb(11 11 12 / .72); color: #f4f4f1; }
 .cover-update .aster-icon { width: 1.05rem; height: 1.05rem; }
 .cover-fav svg { width: 0.95rem; height: 0.95rem; fill: var(--ui-accent); }
-.cover-name {
+.cover-caption {
   position: absolute;
   top: 100%;
   left: -0.6rem;
   right: -0.6rem;
   margin-top: 1rem;
   text-align: center;
+  animation: rise 0.45s var(--ease) both;
+}
+.cover-name {
   font-size: 1.15rem;
   font-weight: 600;
   line-height: 1.2;
@@ -718,8 +721,13 @@ html[data-fast-navigation] :is(.grid-scroll, .setup-scroll-viewport) { scroll-be
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  animation: rise 0.45s var(--ease) both;
 }
+.cover-platform { margin-top: 0.55rem; font-size: max(11px, 0.88rem); font-weight: 500; line-height: 1.25; text-wrap: balance; }
+/* The console's horizontal logo, the Library's own: one height for all, and a very wide one stays inside its tile. */
+.cover-platform .emulation-console-mark--extended { display: block; margin-inline: auto; block-size: max(13px, 1.2rem); max-inline-size: 86%; }
+/* A store's game: its icon and its name, as the Library's own bar writes them. */
+.cover-platform.is-store { display: flex; align-items: center; justify-content: center; gap: .45em; font-size: max(12px, 1rem); font-weight: 600; white-space: nowrap; }
+.cover-platform.is-store .source-icon { width: 1.2em; height: 1.2em; }
 
 .cover-placeholder {
   position: absolute;
@@ -1932,6 +1940,9 @@ html[data-pointer-navigation] button:has(.cancel-glyph):not(:disabled):hover {
 /* A button glyph inside a sentence sits on the text's middle line. */
 .glyph-inline { display: inline-flex; vertical-align: middle; margin-inline: .3em; }
 .glyph-inline .glyph { --g: 1.05; }
+.glyph-inline[data-key-combination] { align-items: center; gap: var(--ui-space-1); }
+.hint .glyph-inline { margin-inline: 0; }
+.hint .glyph-inline .glyph { --g: 1.15; }
 
 /* Setup over Home in the light theme (or the light preview of the Appearance step): Home's rule
    that dresses the hint bar for artwork (aster.css, «drawn on its artwork») would leave the hints

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Game } from "./types";
 
 type Entry = Pick<Game, "id" | "name" | "source" | "installed" | "installedAt" | "addedAt" | "hidden" | "kind" | "emulationPlatform">;
@@ -36,14 +37,13 @@ export function newGameQueue(store: Pick<Storage, "getItem" | "setItem">, key = 
       for (const id of found) ids.delete(id);
       if (ids.size !== before) save();
     },
-    clear() { if (ids.size) { ids.clear(); save(); } },
   };
 }
 
 /** The games installed or imported between two readings of the library, whoever installed them: Aster, the store's own
  *  program, or either of them while Aster was closed. */
 export function justInstalled(before: readonly Entry[], after: readonly Entry[], nowS: number) {
-  if (before === after || !before.length) return [];
+  if (before === after) return [];
   const known = new Map(before.map((game) => [game.id, game]));
   const recorded = (game: Entry) => !!game.installedAt && nowS - game.installedAt < RECENT_S;
   const appeared = after.filter((game) => playable(game) && !imported(game) && !known.has(game.id));

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Request 106: while Aster is open, the sounds Windows plays when a device is connected or disconnected are
 //! Aster's own, the same two-note tones as its navigation menu opening and closing. Windows keeps playing them
 //! itself, at the moment it always does, games included; Aster only points the two sound events at its files.

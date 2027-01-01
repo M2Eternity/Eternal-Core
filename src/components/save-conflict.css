@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The choice between this PC's saves and the cloud's, over the finestra d'avvio (above .launch-fade). */
 .save-conflict { position: absolute; inset: 0; z-index: 46; }
 .save-conflict .hintbar { z-index: 47; }

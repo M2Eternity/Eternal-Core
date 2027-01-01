@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .setup-extra-music .setup-music-choices {
   --music-card-height: clamp(163px, 23rem, 340px);
   gap: clamp(10px, 1.4rem, 22px);

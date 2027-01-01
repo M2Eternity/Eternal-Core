@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Coordinate disk checks across independent provider queues. A reservation
 //! is owned by the transfer, including when its destination is an update stage.
 use super::{fits, free_bytes, BAD, NO_ROOM};

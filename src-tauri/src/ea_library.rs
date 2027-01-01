@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::model::Game;
 use serde_json::{json, Value};
 use std::{collections::HashSet, sync::atomic::{AtomicU64, Ordering}, time::Duration};

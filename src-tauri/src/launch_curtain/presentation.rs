@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Fixed Win32 setup pages keep their actual control geometry. DWM presents only
 //! the foreground client and its active drop-down. The pointer travels in source
 //! coordinates, so the real controls handle focus, capture, scrolling and clicks.

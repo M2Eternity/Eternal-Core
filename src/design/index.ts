@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /** Aster UI: tokens in ./tokens.css (loaded by main.tsx), component styles in ./aster-ui.css. */
 import "./aster-ui.css";
 

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -332,8 +333,12 @@ impl SpotifyConnect {
 
     pub(crate) fn set_preview_gain(&self, gain: f32) {
         self.preview_gain.store(gain.to_bits(), Ordering::Relaxed);
-        if web_player::active() { web_player::volume(self.receiver.lock().unwrap().controls.volume * gain); }
+        // Aster's own player reads its level by itself; Spotify's page has to be told.
+        if web_player::active() { web_player::volume(self.receiver.lock().unwrap().controls.volume * self.passing_gain()); }
     }
+
+    /// What multiplies the volume the person chose while they try a preview.
+    fn passing_gain(&self) -> f32 { f32::from_bits(self.preview_gain.load(Ordering::Relaxed)) }
 
     pub(crate) fn yield_output(&self) {
         let mut receiver = self.receiver.lock().unwrap();

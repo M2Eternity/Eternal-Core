@@ -1,8 +1,10 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useRef } from "react";
 import { api, toSrc } from "./api";
 import { patchAster } from "./aster";
-import { musicFile, musicLibrary, removeGameSoundbiteDownloads, removeGameThemeDownloads, resolveYouTubeAudio } from "./asterApi";
+import { forgetYouTubeAddresses, musicFile, musicLibrary, reportYouTubeFailure, removeGameSoundbiteDownloads, removeGameThemeDownloads, resolveYouTubeAudio } from "./asterApi";
 import { downloadedThemeSources } from "./gameMediaSelection";
+import { streamGain, streamKeptUntil } from "./gameStream";
 import { errorText } from "./i18n";
 import { persistGameThemeRemoval, toast, useStore } from "./store";
 import type { AsterSettings } from "./types";
@@ -42,7 +44,8 @@ export function curtainLogoPlacement(settings?: CurtainSettings, automatic = fal
   };
 }
 
-type GameMedia = { curtain?: CurtainSettings; theme?: GameTrack };
+/** `themeRemoved`: the player took the theme away, and none comes back by itself. */
+type GameMedia = { curtain?: CurtainSettings; theme?: GameTrack; themeRemoved?: boolean };
 
 declare module "./types" {
   interface AsterSettings {
@@ -230,7 +233,13 @@ export async function deleteDownloadedSoundbites() {
   }
 }
 
-const streams = new Map<string, { expires: number; job: ReturnType<typeof resolveYouTubeAudio> }>();
+/** `expires`: for whoever cannot ask again when the address does not open. `until`: for the themes, which do. */
+const streams = new Map<string, { expires: number; until: number; job: ReturnType<typeof resolveYouTubeAudio> }>();
+/** The levels stay when their addresses go: asked for again, an address can come without it. */
+const levels = new Map<string, number>();
+/** Videos that gave nothing when asked ahead: not asked ahead again for a while. */
+const missing = new Map<string, number>();
+const MISSING_MS = 10 * 60 * 1000;
 // Addresses the player could not open: the next request asks the backend for a new one instead of its kept copy.
 const refused = new Set<string>();
 export function forgetStream(id: string) {
@@ -238,25 +247,44 @@ export function forgetStream(id: string) {
   refused.add(id);
 }
 
-export function rememberStream(id: string) {
+export const rememberStream = (id: string) => findStream(id).catch(reportYouTubeFailure);
+/** The same, for what nobody has asked to hear yet: a failure is not worth a notice. */
+export const prepareStream = (id: string) => findStream(id);
+
+function findStream(id: string, theme = false) {
   const now = Date.now();
   const cached = streams.get(id);
-  if (cached && now < cached.expires) return cached.job;
+  if (cached && now < (theme ? cached.until : cached.expires)) return cached.job;
   for (const [key, entry] of streams) {
-    if (now >= entry.expires) streams.delete(key);
+    if (now >= entry.until) streams.delete(key);
   }
   const fresh = refused.delete(id);
   const job = resolveYouTubeAudio(id, fresh).catch((error) => {
     if (streams.get(id)?.job === job) streams.delete(id);
     throw error;
   });
-  streams.set(id, { expires: now + 15 * 60 * 1000, job });
+  const entry = { expires: now + 15 * 60 * 1000, until: now + 15 * 60 * 1000, job };
+  streams.set(id, entry);
+  void job.then(({ url, loudness }) => {
+    entry.until = streamKeptUntil(url, Date.now());
+    if (typeof loudness === "number") levels.set(id, loudness);
+  }, () => {});
   return job;
 }
 
+// An address is good only from the connection that asked for it: after the network comes back they are asked again.
+if (typeof window !== "undefined") window.addEventListener("online", () => {
+  streams.clear();
+  missing.clear();
+  void forgetYouTubeAddresses();
+});
+
+/** The gain of a streamed theme whose address was found, so that it plays as loud as the downloaded ones. */
+export const streamLevel = (id: string) => streamGain(levels.get(id));
+
 const streamCached = (id: string) => {
   const cached = streams.get(id);
-  return !!cached && Date.now() < cached.expires;
+  return !!cached && Date.now() < cached.until;
 };
 
 // The extractor resolves two videos at a time, first come first served, and a resolution cannot
@@ -265,7 +293,7 @@ const streamCached = (id: string) => {
 // for a free slot (an older waiting one gives up).
 const THEME_SLOTS = 2;
 let themeResolving = 0;
-let themeWaiting: { start: () => void; give: () => void } | undefined;
+let themeWaiting: { ahead: boolean; start: () => void; give: () => void } | undefined;
 
 function abortError() {
   return new DOMException("Theme no longer wanted", "AbortError");
@@ -278,20 +306,23 @@ function releaseThemeSlot() {
   next?.start();
 }
 
-function themeStream(video: string, signal: AbortSignal) {
+/** `ahead`: nobody is waiting to hear it yet, so it never takes the place of a theme somebody is waiting for. */
+function themeStream(video: string, signal: AbortSignal, ahead = false) {
   if (signal.aborted) return Promise.reject(abortError());
-  if (streamCached(video)) return rememberStream(video);
+  if (streamCached(video)) return findStream(video, true);
   return new Promise<Awaited<ReturnType<typeof resolveYouTubeAudio>>>((resolve, reject) => {
     const start = () => {
       if (signal.aborted) { reject(abortError()); return; }
       themeResolving++;
-      const job = rememberStream(video);
+      const job = findStream(video, true);
       void job.then(releaseThemeSlot, releaseThemeSlot);
       job.then(resolve, reject);
     };
     if (themeResolving < THEME_SLOTS || streamCached(video)) { start(); return; }
+    if (ahead && themeWaiting && !themeWaiting.ahead) { reject(abortError()); return; }
     themeWaiting?.give();
     const waiting = {
+      ahead,
       start,
       give: () => reject(abortError()),
     };
@@ -304,11 +335,19 @@ function themeStream(video: string, signal: AbortSignal) {
   });
 }
 
+/** The address of a theme the player may be about to hear, asked for while its game is only highlighted. */
+export function prepareThemeStream(video: string, signal: AbortSignal) {
+  if (Date.now() - (missing.get(video) ?? -Infinity) < MISSING_MS) return;
+  void themeStream(video, signal, true).then(() => missing.delete(video), (error) => {
+    if (error?.name !== "AbortError") missing.set(video, Date.now());
+  });
+}
+
 /** `signal`: a theme the player may stop wanting (the selection moved on); it then yields its place to newer requests. */
 export async function resolveGameAudioSrc(src: string, folder?: string, directLocalFile = false, signal?: AbortSignal): Promise<string | null> {
   if (directLocalFile) return toSrc((await musicFile(src)).path);
   const video = !folder ? youtubeVideoId(src) : null;
-  if (video) return (await (signal ? themeStream(video, signal) : rememberStream(video))).url;
+  if (video) return (await (signal ? themeStream(video, signal).catch((error) => error?.name === "AbortError" ? Promise.reject(error) : reportYouTubeFailure(error)) : rememberStream(video))).url;
   if (folder && !(await inDirectory(folder, src))) return null;
   return toSrc(src);
 }

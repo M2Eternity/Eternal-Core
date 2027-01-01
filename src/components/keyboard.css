@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .osk.aster-osk {
   --osk-gap: clamp(4px, .65rem, 11px);
   --osk-key-height: clamp(27px, 3.85rem, 62px);
@@ -100,7 +101,12 @@
 }
 @keyframes osk-variants-in { from { opacity: 0; translate: 0 .6rem; scale: .9; } }
 @media (prefers-reduced-motion: reduce) { .aster-osk .osk-cursor { transition: opacity var(--ui-dur-base); } }
-.aster-osk .osk-key:is(.shift, .paste) svg {
+/* While it listens the microphone is full and breathes, in focus or not. */
+@media (prefers-reduced-motion: no-preference) {
+  .aster-osk .osk-key.voice[aria-pressed="true"] svg { animation: osk-listening 1.5s ease-in-out infinite; }
+}
+@keyframes osk-listening { 50% { opacity: .55; scale: 1.14; } }
+.aster-osk .osk-key:is(.shift, .paste, .voice, .back) svg {
   width: clamp(16px, 1.8rem, 26px);
   height: clamp(16px, 1.8rem, 26px);
   vertical-align: middle;
@@ -233,10 +239,11 @@
 .aster-search-keyboard .search-results { flex: none; min-height: 0; height: min(24rem, 30vh); }
 .aster-search-keyboard .search-rail { padding-block: 1rem; }
 /* The horizontal scroller clips on both axes. Keep the tiles in place while making
-   room for the focus halo above and the two lines of the selected title below. */
+   room for the game's tag above and the two lines of the selected title below, with those of its console. */
 .aster-search-keyboard .search-results.is-active .search-rail {
-  padding-block: 3rem 5rem;
-  margin-block: -2rem -4rem;
+  /* The texts have a smallest size in pixels: in a small window the room for them has one too. */
+  padding-block: max(4.8rem, 51px) max(8rem, calc(4.9rem + 59px));
+  margin-block: min(-3.8rem, calc(1rem - 51px)) min(-7rem, calc(-3.9rem - 59px));
 }
 .aster-search-keyboard .osk.aster-osk {
   width: min(67rem, calc(100% - max(28px, 7rem)));

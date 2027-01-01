@@ -255,9 +255,33 @@ pub fn suggestions(_known_dirs: &[String]) -> Vec<Suggestion> {
     Vec::new()
 }
 
+/// Names an engine or a template leaves in a program: they say nothing of the game. Unreal's own starter calls
+/// itself «BootstrapPackagedGame», and Andrea's «STAR WARS Galactic Racer» was in the library under that name.
+pub(crate) fn generic_product(name: &str) -> bool {
+    let key: String = name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    matches!(key.as_str(), "unrealengine" | "unrealengine4" | "unrealengine5" | "unrealgame" | "ue4game" | "ue5game" | "ue4" | "ue5"
+        | "unity" | "unityplayer" | "bootstrap" | "bootstrappackagedgame" | "launcher" | "gamelauncher" | "game" | "defaultcompany"
+        | "application" | "app" | "myapp" | "mygame" | "myproject" | "myproduct" | "productname" | "product" | "setup" | "installer"
+        | "electron" | "nwjs" | "godotengine")
+}
+
 /// Product name from the exe's version resource, e.g. "Dying Light 2 Stay Human".
 #[cfg(windows)]
 pub fn product_name(exe: &str) -> Option<String> {
+    version_text(exe, &["ProductName", "FileDescription"], &|name| !generic_product(name))
+}
+
+/// The product name when it can name a game: not the name of whoever made it.
+#[cfg(windows)]
+pub fn game_name(exe: &str) -> Option<String> {
+    let company = version_text(exe, &["CompanyName"], &|_| true);
+    version_text(exe, &["ProductName", "FileDescription"], &|name| !generic_product(name)
+        && !company.as_deref().is_some_and(|company| company.eq_ignore_ascii_case(name)))
+}
+
+/// The first of these fields of the exe's version resource that has a text `accept` takes.
+#[cfg(windows)]
+fn version_text(exe: &str, fields: &[&str], accept: &dyn Fn(&str) -> bool) -> Option<String> {
     use std::{ffi::{c_void, OsStr}, os::windows::ffi::OsStrExt, ptr, slice};
     use windows::{core::PCWSTR, Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW}};
 
@@ -280,14 +304,13 @@ pub fn product_name(exe: &str) -> Option<String> {
         .into_iter().flat_map(|words| words.chunks_exact(2))
         .take(16).map(|pair| (pair[0], pair[1])).collect();
     translations.extend([(0x0409, 0x04b0), (0x0409, 0x04e4)]);
-    for field in ["ProductName", "FileDescription"] {
+    for field in fields {
         for &(language, code_page) in &translations {
             let key = format!(r"\StringFileInfo\{language:04x}{code_page:04x}\{field}");
             let Some(value) = query(&key, true) else { continue };
             let name = String::from_utf16_lossy(value);
             let name = name.trim_end_matches('\0').trim();
-            let generic = ["unreal engine", "unity", "bootstrap", "launcher", "game"];
-            if !name.is_empty() && !generic.contains(&name.to_ascii_lowercase().as_str()) { return Some(name.to_owned()); }
+            if !name.is_empty() && accept(name) { return Some(name.to_owned()); }
         }
     }
     None
@@ -295,6 +318,11 @@ pub fn product_name(exe: &str) -> Option<String> {
 
 #[cfg(not(windows))]
 pub fn product_name(_exe: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn game_name(_exe: &str) -> Option<String> {
     None
 }
 

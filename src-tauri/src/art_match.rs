@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Conservative identity matching for unattended artwork searches.
 fn words(title: &str) -> Vec<String> {
     let title = title
@@ -181,6 +182,16 @@ pub(crate) fn score(query: &str, name: &str) -> u8 {
     }
 }
 
+/// How surely `name` is the official title of what a folder or a program calls `query`: the same words, or the
+/// same letters with the spaces elsewhere («CONTROLResonant»). A likely typo never gives a game its name.
+pub(crate) fn official_score(query: &str, name: &str) -> u8 {
+    let score = score(query, name);
+    if score >= 2 { return score; }
+    let joined = |title: &str| canonical(title).replace(' ', "");
+    let (query, name) = (joined(query), joined(name));
+    if query.chars().count() >= 6 && query == name { 2 } else { 0 }
+}
+
 /// Equally good names with distinct provider IDs require manual selection.
 pub(crate) fn unique<T, I: PartialEq>(
     rows: &[T],
@@ -289,6 +300,17 @@ mod tests {
         let competing = [("Control Ultimate Edition", 1), ("Control Deluxe Edition", 2)];
         assert_eq!(unique(&competing, |(name, id)| Some((detail_score("Control", None, name, None), *id))), None);
     }
+    #[test]
+    fn an_official_title_is_never_taken_from_a_weak_likeness() {
+        assert_eq!(official_score("CONTROLResonant", "CONTROL Resonant"), 2);
+        assert_eq!(official_score("STAR WARS Zero Company", "STAR WARS™ Zero Company"), 3);
+        assert_eq!(official_score("Onimusha Way of the Sword", "Onimusha: Way of the Sword"), 3);
+        for (query, name) in [("OnimushaWotS", "Onimusha: Way of the Sword"), ("CONTROL", "CONTROL Resonant"),
+            ("Portal2", "Portal"), ("The Elder Scrolls Morrowindd", "The Elder Scrolls Morrowind")] {
+            assert_eq!(official_score(query, name), 0, "{query}");
+        }
+    }
+
     #[test]
     fn storefront_suffixes_editions_and_typos_preserve_identity() {
         for (query, provider) in [

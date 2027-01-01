@@ -1,0 +1,628 @@
+# What can be asked of Aster in German. The names of the commands are the same in every language.
+# (a|b) one of the two · [a] maybe · {undefined} free words · <group> written once · %list a closed list
+
+%service = spotify: spotify, spotifei, spotifai, spoti fei | ytmusic: youtube music, you tube music, yt music, youtube musik, you tube musik, jutjub music | local: lokale musik, meine lokale musik, lokale dateien, meine dateien, meinen dateien, lokal
+%site = youtube: youtube, you tube, jutjub, ju tub | twitch: twitch, twitsch | netflix: netflix, netflicks | prime: prime video, amazon prime, prime | disney: disney plus, disney | stremio: stremio, strimio, stream io | tv: live tv, live fernsehen, fernsehen, fernseher, fernsehprogramm, tv
+%platform = pc: pc, computer, rechner, steam | ps1: playstation 1, ps1, ps 1, playstation eins, ps eins, erste playstation, ersten playstation | ps2: playstation 2, ps2, ps 2, playstation zwei, ps zwei | ps3: playstation 3, ps3, ps 3, playstation drei, ps drei | psp: psp, playstation portable | vita: ps vita, psvita, vita | xbox: xbox, erste xbox, ersten xbox | xbox360: xbox 360, xbox dreisechzig, xbox dreihundertsechzig | gamecube: gamecube, game cube | wii: wii | wiiu: wii u | switch: switch, nintendo switch | n64: nintendo 64, nintendo vierundsechzig, n64 | snes: super nintendo, snes | ds: nintendo ds, ds | 3ds: nintendo 3ds, 3ds | gba: game boy advance, gameboy advance | dreamcast: dreamcast
+%page = home: startseite, home, hauptbildschirm, startbildschirm, hauptmenü | library: bibliothek, spielebibliothek, spiele, spielen, sammlung, spielesammlung | settings: einstellungen, optionen | music: musik | friends: freunde, freunden, freundesliste | store: store, shop, laden, stores, läden, geschäft | achievements: erfolge, erfolgen, trophäen, errungenschaften, achievements | news: news, neuigkeiten, nachrichten | downloads: downloads | cinema: filme, filmen, kino, streaming, serien | emulation: emulation, emulierte spiele, emulierten spielen
+%section = audio: audio, sound, ton, audioeinstellungen, soundeinstellungen, toneinstellungen | video: video, anzeige, bildschirm, bild, videoeinstellungen, anzeigeeinstellungen, bildschirmeinstellungen, bildeinstellungen | devices: geräte, geräten, controller, bluetooth, geräteeinstellungen, controllereinstellungen, bluetootheinstellungen | system: system, systemeinstellungen | gaming: gaming mode | emulation: emulation, emulatoren | general: allgemein, allgemeine, allgemeinen, darstellung, aussehen | controlcenter: steuerzentrale, control center, kontrollzentrum
+%number = 0: null, 0 | 1: eins, ein, eine, einen, einer, einem, 1 | 2: zwei, zwo, 2 | 3: drei, 3 | 4: vier, 4 | 5: fünf, 5 | 6: sechs, 6 | 7: sieben, 7 | 8: acht, 8 | 9: neun, 9 | 10: zehn, 10 | 11: elf, 11 | 12: zwölf, 12 | 13: dreizehn, 13 | 14: vierzehn, 14 | 15: fünfzehn, viertelstunde, eine viertelstunde, einer viertelstunde, 15 | 16: sechzehn, 16 | 17: siebzehn, 17 | 18: achtzehn, 18 | 19: neunzehn, 19 | 20: zwanzig, 20 | 21: einundzwanzig, 21 | 22: zweiundzwanzig, 22 | 23: dreiundzwanzig, 23 | 24: vierundzwanzig, 24 | 25: fünfundzwanzig, 25 | 26: sechsundzwanzig, 26 | 27: siebenundzwanzig, 27 | 28: achtundzwanzig, 28 | 29: neunundzwanzig, 29 | 30: dreißig, dreissig, 30 | 31: einunddreißig, einunddreissig, 31 | 32: zweiunddreißig, zweiunddreissig, 32 | 33: dreiunddreißig, dreiunddreissig, 33 | 34: vierunddreißig, vierunddreissig, 34 | 35: fünfunddreißig, fünfunddreissig, 35 | 36: sechsunddreißig, sechsunddreissig, 36 | 37: siebenunddreißig, siebenunddreissig, 37 | 38: achtunddreißig, achtunddreissig, 38 | 39: neununddreißig, neununddreissig, 39 | 40: vierzig, 40 | 41: einundvierzig, 41 | 42: zweiundvierzig, 42 | 43: dreiundvierzig, 43 | 44: vierundvierzig, 44 | 45: fünfundvierzig, dreiviertelstunde, eine dreiviertelstunde, einer dreiviertelstunde, 45 | 46: sechsundvierzig, 46 | 47: siebenundvierzig, 47 | 48: achtundvierzig, 48 | 49: neunundvierzig, 49 | 50: fünfzig, hälfte, die hälfte, 50 | 51: einundfünfzig, 51 | 52: zweiundfünfzig, 52 | 53: dreiundfünfzig, 53 | 54: vierundfünfzig, 54 | 55: fünfundfünfzig, 55 | 56: sechsundfünfzig, 56 | 57: siebenundfünfzig, 57 | 58: achtundfünfzig, 58 | 59: neunundfünfzig, 59 | 60: sechzig, 60 | 61: einundsechzig, 61 | 62: zweiundsechzig, 62 | 63: dreiundsechzig, 63 | 64: vierundsechzig, 64 | 65: fünfundsechzig, 65 | 66: sechsundsechzig, 66 | 67: siebenundsechzig, 67 | 68: achtundsechzig, 68 | 69: neunundsechzig, 69 | 70: siebzig, 70 | 71: einundsiebzig, 71 | 72: zweiundsiebzig, 72 | 73: dreiundsiebzig, 73 | 74: vierundsiebzig, 74 | 75: fünfundsiebzig, 75 | 76: sechsundsiebzig, 76 | 77: siebenundsiebzig, 77 | 78: achtundsiebzig, 78 | 79: neunundsiebzig, 79 | 80: achtzig, 80 | 81: einundachtzig, 81 | 82: zweiundachtzig, 82 | 83: dreiundachtzig, 83 | 84: vierundachtzig, 84 | 85: fünfundachtzig, 85 | 86: sechsundachtzig, 86 | 87: siebenundachtzig, 87 | 88: achtundachtzig, 88 | 89: neunundachtzig, 89 | 90: neunzig, anderthalb stunden, eineinhalb stunden, 90 | 91: einundneunzig, 91 | 92: zweiundneunzig, 92 | 93: dreiundneunzig, 93 | 94: vierundneunzig, 94 | 95: fünfundneunzig, 95 | 96: sechsundneunzig, 96 | 97: siebenundneunzig, 97 | 98: achtundneunzig, 98 | 99: neunundneunzig, 99 | 100: hundert, einhundert, maximum, das maximum, max, 100
+%day = today: heute, jetzt, gerade, im moment, momentan, heute abend, heute nacht, heute nachmittag, heute früh | tomorrow: morgen, morgen früh, morgen abend, morgen nachmittag, morgen vormittag | after: übermorgen | weekend: wochenende, am wochenende, dieses wochenende, samstag, am samstag, sonnabend, am sonnabend, sonntag, am sonntag
+%network = discord: discord, diskord | steam: steam | xbox: xbox
+%mood = calm: entspannendes, entspannende, entspannend, entspanntes, entspannte, ruhiges, ruhige, sanftes, sanfte, chilliges, chillige, gechilltes, gechillte, gemütliches, gemütliche, entspannungsmusik, zum entspannen, zum relaxen, zum chillen, zum runterkommen, zum einschlafen, zum schlafen, zur entspannung | happy: fröhliches, fröhliche, heiteres, heitere, lustiges, lustige, glückliches, glückliche, gut gelauntes, gute laune, für gute laune, mit guter laune | energy: energiegeladenes, energiegeladene, energisches, energische, kraftvolles, kraftvolle, treibendes, treibende, fetziges, fetzige, powervolles, mit power, mit energie, mit wumms, das reinhaut, was reinhaut, die reinhaut, workout, trainingsmusik, zum trainieren, zum training, zum sport, für den sport, fürs training, fürs fitnessstudio | sad: trauriges, traurige, melancholisches, melancholische, wehmütiges, wehmütige | focus: zum lernen, zum arbeiten, zum konzentrieren, zur konzentration, für die arbeit, fürs lernen, für die konzentration | party: party, partymusik, tanzmusik, zum tanzen, tanzbares, tanzbare, für die party, für eine party, für ne party, zum feiern
+%yes = yes: ja, jo, joa, jep, jap, jup, jawohl, klar, na klar, sicher, aber sicher, ok, okay, gern, gerne, natürlich, genau, richtig, stimmt, das stimmt, passt, passt so, alles klar, mach das, mach es, tu das, tu es, mach mal, mach schon, bestätigen, bestätigt, korrekt, auf jeden fall, unbedingt, einverstanden, abschicken, schick es ab, schick ab, absolut, definitiv, perfekt, gute idee | no: nein, nö, nee, ne, nicht, passt schon, abbrechen, abbruch, vergiss es, vergiss das, egal, schon gut, lass es, lass mal, lass das, lass gut sein, lieber nicht, nicht jetzt, nichts, falsch, das ist falsch, das stimmt nicht, auf keinen fall, doch nicht, bloß nicht, mach das nicht, tu das nicht, nicht abschicken, schick es nicht ab, niemals, quatsch
+%unit = second: sekunde, sekunden | minute: minute, minuten, minütchen | hour: stunde, stunden, stündchen
+%half = half: halben stunde, einer halben stunde, halbe stunde, eine halbe stunde, ner halben stunde, ne halbe stunde
+%sound = music: musik, lied, song | game: spiel, spiels, game, spieles
+%lossless = yes: lossless scaling, lossless, loss less scaling, loss less, loseless scaling, loseless
+%with = frames: frame multiplikator, framemultiplikator, bildmultiplikator, multiplikator, frame generierung, framegenerierung, bildgenerierung, zwischenbildberechnung, zwischenbilder, frame generation, frame gen | upscale: hochskalierung, hochskalieren, upscaling, bildvergrößerung, vergrößerung
+%times = 2: 2, zwei, zweifach, doppelt, 2x, x2, 2 fach, zwei mal, zweimal | 3: 3, drei, dreifach, 3x, x3, 3 fach, dreimal | 4: 4, vier, vierfach, 4x, x4, 4 fach, viermal | 5: 5, fünf, 5x, x5 | 6: 6, sechs, 6x, x6 | 7: 7, sieben, 7x | 8: 8, acht, 8x, x8 | 9: 9, neun, 9x | 10: 10, zehn, 10x, x10
+
+@m = [mir|uns] [mal|bitte|doch|jetzt|bitte mal|mal bitte|doch mal|einfach]
+@do = (kannst du|könntest du|würdest du|kannst|könntest|du sollst|ich will dass du|ich möchte dass du)
+@want = (ich will|ich möchte|ich möchte gern|ich möchte gerne|ich würde gern|ich würde gerne|wir wollen|wir möchten|wir würden gern|wir würden gerne|lass uns|lasst uns|lass mich|kann ich|könnte ich|können wir|könnten wir)
+@can = (<do>|<want>)
+@play = (spiel|spiele) <m>
+@on = (mach|mache|schalt|schalte|stell|stelle|leg|lege) <m>
+@off = (aus|ab)
+@from = (auf|über|mit|von|aus|bei) {service}
+@listen = (hören|anhören|spielen|abspielen|vorspielen|anmachen|auflegen|einlegen|einschalten|laufen lassen|spielst|abspielst|anmachst|auflegst)
+@some = [etwas|ein bisschen|ein wenig|bisschen|irgendwelche|ein paar|die|noch mehr|mehr|andere|meine|eine|ein]
+@set = ((musik|lieder|songs|etwas|was|irgendwas|irgendetwas|ein lied|einen song|ein paar lieder|ein paar songs|einen titel|ein stück|mehr|titel|hits|die hits) (von|vom|aus) {artist}|(das neue album|das neueste album|das neuste album|das letzte album|ein album|die neue platte|die letzte platte) (von|vom) {album}|(das album|die platte|die cd|das neue album|das letzte album) {album}|(das lied|den song|den titel|das stück|den track|die single) {song}|(die playlist|meine playlist|die wiedergabeliste) {playlist}|(die|meine) {playlist} playlist)
+@open = (öffne|öffnen|starte|start|starten) <m>
+@show = (öffne|zeig|zeige|öffnen) [mir] [die|das|den|der|meine|mein|meinen]
+@goto = (geh|gehe|wechsel|wechsle|spring|springe|bring mich|führ mich|ab|zurück) [zurück|wieder] (zu|zur|zum|in|ins|auf|nach|an) [den|die|das|der|meiner|meinen|meine]
+@go = (<show>|<goto>)
+@see = (sehen|öffnen|anzeigen|zeigen|ansehen|anschauen|aufmachen|öffnest|zeigst)
+@bit = (etwas|ein bisschen|ein wenig|noch etwas|noch ein bisschen|viel)
+@time = ({number} {unit}|{half}|{number})
+@timer = (timer|wecker|countdown|alarm|küchentimer|eieruhr)
+@loud = (die lautstärke|den ton|den sound|das audio|die stimme|lautstärke)
+@when = [am|für] {day}
+@at = (in|für|bei|auf|an) {place}
+@guide = (eine anleitung|einen guide|eine komplettlösung|eine lösung|die lösung|die komplettlösung|ein tutorial|ein video|videos|einen walkthrough|tipps|tricks|tipps und tricks|cheats|anleitung|guide|komplettlösung|tutorial|walkthrough|lösung)
+@find = (such|suche|finde|find|google|guck|schau|zeig|zeige) <m>
+@moment = (heute|morgen|morgen früh|morgen nachmittag|morgen abend|heute abend|heute nacht|heute nachmittag)
+@a = (das|die|den|der|dem|mein|meine|meinen)
+@enable = (aktivier|aktiviere)
+@disable = (deaktivier|deaktiviere|beende|stopp|stoppe)
+@press = (schalt|schalte|mach|mache|stell|stelle)
+@set2 = (stell|stelle|setz|setze|mach|mache|änder|ändere|wechsel|wechsle|schalt|schalte|bring|bringe|erhöh|erhöhe|senk|senke)
+@unit = (prozent|hertz|fps|watt|punkte)
+@sof = (vom|von der|von dem|der|des|im|für das|für die)
+
+== music.play
+<play> {music} [<from>] [ab|vor]
+<play> <set> [<from>] [ab|vor]
+<on> {music} [<from>] (an|ein|rein) [<from>]
+(leg|lege) <m> {music} [<from>] auf
+<on> <set> [<from>] (an|ein|rein|auf) [<from>]
+(starte|start) <m> <set> [<from>]
+(lass|lasse) <m> {music} [<from>] (laufen|hören|spielen)
+(lass|lasse) <m> <set> [<from>] (laufen|hören|spielen)
+<do> <m> {music} [<from>] <listen>
+<do> <set> [<from>] <listen>
+<want> <m> {music} [<from>] (hören|anhören|laufen lassen|auflegen)
+<want> <set> [<from>] (hören|anhören|spielen|laufen lassen|auflegen)
+(ich habe lust auf|ich hab lust auf|ich hätte lust auf|gib mir) <set> [<from>]
+<play> <from> {music}
+<play> <from> <set>
+
+== music.any
+<play> <some> (musik|lieder|songs|mucke|lied|song) [<from>] [ab|vor]
+<on> <some> (musik|lieder|songs|mucke|lied|song) [<from>] (an|ein|rein|auf)
+(starte|start|mach|gib mir|ich brauche) <some> (musik|lieder|songs|mucke|playlist) [<from>]
+(lass|lasse) <some> (musik|lieder|songs|mucke) [<from>] (laufen|hören)
+<can> <some> (musik|lieder|songs|mucke) [<from>] <listen>
+<play> (etwas|was|irgendwas|irgendetwas|irgendein lied|irgendeinen song|ein zufälliges lied|eine zufällige playlist|was du willst|was schönes|etwas schönes|was gutes|etwas gutes)
+<on> (etwas|was|irgendwas|was schönes|etwas schönes|was gutes|etwas gutes) (an|auf)
+(such|wähl|wähle) [du] (musik|die musik|ein lied|einen song|etwas zum hören|was zum hören) [aus]
+(ich habe lust auf|ich hab lust auf|ich hätte gern|ich hätte gerne|ich will|ich möchte) <some> musik
+musik [an|ab|los]
+wie wäre es mit <some> musik
+
+== music.mood
+(<play>|<on>|starte|gib mir|ich brauche|ich will|ich möchte|ich hätte gern|ich hätte gerne|ich habe lust auf|ich hab lust auf) (etwas|was|irgendwas|musik|ein bisschen was|ein bisschen musik|etwas musik|eine playlist|ein lied|songs|lieder|ein paar lieder|ein paar songs) {mood} [<from>] [an|ein|auf|rein]
+(<play>|<on>|starte|gib mir|ich brauche|ich will|ich möchte|ich hätte gern|ich hätte gerne|ich habe lust auf|ich hab lust auf) <some> {mood} (musik|lieder|songs|playlist|mucke|lied) [<from>] [an|ein|auf|rein]
+(<play>|<on>) <some> {mood} [an|ein|auf]
+(lass|lasse) (etwas|was|musik) {mood} (laufen|hören)
+<can> (etwas|was|irgendwas|musik|eine playlist|lieder) {mood} [<from>] <listen>
+<can> <some> {mood} [musik|lieder|songs|playlist] [<from>] <listen>
+(etwas|was|musik|lieder|songs) {mood}
+{mood} (musik|lieder|songs|playlist)
+
+== music.pause
+(pause|stopp|stop|halt|anhalten|pausieren|pausiere|stoppen|musik aus|musik stopp|musik pausieren|musik anhalten|musik stoppen|genug musik|keine musik mehr|mach pause|mach mal pause|halt an|mach stopp)
+(pausier|pausiere|stopp|stoppe|stop|beende) (die|das|den|diese|dieses|diesen) (musik|lied|song|titel|wiedergabe|playlist)
+(halt|halte) (die|das|den) (musik|lied|song|wiedergabe) an
+(mach|mache|schalt|schalte|stell|stelle|dreh|drehe) (die|das|den) (musik|lied|song|mucke) (aus|ab)
+<can> [mal|kurz|mal kurz|eben|mal eben] (pause machen|anhalten|pausieren|stoppen)
+<can> (die|das|den) (musik|lied|song) (ausmachen|anhalten|stoppen|pausieren|ausschalten|abstellen|ausmachst|anhältst|stoppst)
+(hör|höre) auf (zu spielen|mit der musik)
+
+== music.resume
+(mach weiter|spiel weiter|spiele weiter|weiter abspielen|weiterhören|fortsetzen|lass weiterlaufen|lass es weiterlaufen|musik weiter|musik fortsetzen|musik wieder an|wiedergabe fortsetzen|weiter mit der musik|weiter mit musik|play)
+(spiel|spiele|lass) (die|das|den) (musik|lied|song) weiter [laufen|spielen]
+(setz|setze) (die|das|den) (musik|lied|song|wiedergabe) fort
+(mach|mache|schalt|schalte) (die|das|den) (musik|lied|song) wieder (an|ein)
+mach mit der musik weiter
+<can> (die|das|den) (musik|lied|song) (fortsetzen|weiterspielen|weiterlaufen lassen|weiter spielen)
+
+== music.next
+(weiter|nächstes|nächster|nächste|überspringen|skip|skippen|skippe|vor|das nächste|den nächsten|die nächste|nächstes lied|nächster song|nächster titel|nächstes stück|nächster track|nächsten song|nächsten titel|das nächste lied|der nächste song|anderes lied|anderer song|ein anderes lied|einen anderen song|was anderes|etwas anderes|spiel was anderes|spiel etwas anderes|mach was anderes an)
+(überspring|überspringe|skip|skippe) (das|den|dieses|diesen) [lied|song|titel|stück|track]
+(geh|gehe|spring|springe|wechsel|wechsle|weiter) (zum|zu dem) nächsten [lied|song|titel|stück|track]
+(spiel|spiele) [mal|bitte|doch] (das nächste|den nächsten|die nächste|ein anderes|einen anderen) [lied|song|titel|stück|track] [ab]
+(mach|mache) (das nächste|den nächsten|ein anderes|einen anderen) (lied|song|titel) [an]
+(wechsel|wechsle) (das|den) (lied|song|titel)
+<can> (das lied|den song|den titel|dieses lied|diesen song) (überspringen|skippen|wechseln|überspringst|wechselst)
+ich mag (das|den|dieses|diesen) [lied|song|titel] nicht
+(das|der|dieses|dieser) (lied|song|titel) (gefällt mir nicht|nervt)
+das gefällt mir nicht
+
+== music.previous
+(zurück|vorheriges|voriges lied|vorheriges lied|letztes lied|voriger song|vorheriger song|letzter song|das lied davor|der song davor|das davor|ein lied zurück|einen song zurück|einen titel zurück|von vorn|von vorne|noch mal von vorn|noch mal von vorne|geh zurück)
+(spiel|spiele) (das|den) (vorherige|vorherigen|vorige|vorigen|letzte|letzten) [lied|song|titel] [noch mal|nochmal]
+(geh|gehe|spring|springe|zurück) [zurück] (zum|zu dem) (vorherigen|vorigen|letzten) [lied|song|titel]
+(spiel|spiele|starte) (das|den|es|dieses|diesen) [lied|song|titel] (noch mal|nochmal|von vorn|von vorne|noch mal von vorn|noch mal von vorne|nochmal von vorne|neu)
+
+== music.what
+(was|welches lied|welcher song|welcher titel|welche musik) (läuft|spielt|hören wir|höre ich) [da|hier|denn|gerade|grade|jetzt|da gerade|hier gerade|denn da]
+(welches lied|welcher song|welcher titel|welche musik|was) ist das [gerade|denn]
+was ist das für (ein lied|ein song|ein titel|musik|eine musik|ne musik)
+wie (heißt|heisst|nennt sich) (das|dieses|dieser|der|das aktuelle) (lied|song|titel|stück) [gerade]
+(wer singt das|wer singt dieses lied|wer singt da|wer singt hier|wer singt den song|wer singt das lied|von wem ist das|von wem ist das lied|von wem ist der song|sag mir wie das lied heißt|sag mir wie das lied heisst|wie ist der name von dem lied)
+
+== music.shuffle
+(shuffle|shuffeln|mischen|shuffle an|zufallswiedergabe|zufallswiedergabe an|zufällige wiedergabe|zufällige reihenfolge|in zufälliger reihenfolge|durchmischen|alles mischen|spiel in zufälliger reihenfolge|spiel alles durcheinander|spiel zufällig)
+(misch|mische) (die|meine) (lieder|songs|musik|playlist|titel) [durch]
+(schalt|schalte|mach|mache|aktivier|aktiviere) [die] (zufallswiedergabe|zufällige wiedergabe|shuffle) [an|ein]
+(spiel|spiele) (die|meine) (lieder|songs|musik|playlist) (in zufälliger reihenfolge|durcheinander|zufällig|gemischt)
+
+== music.repeat
+(wiederhol|wiederhole) (das|den|die|dieses|diesen|diese) (lied|song|musik|playlist|titel|stück)
+(spiel|spiele) (das|den|die|es|dieses|diesen) [lied|song|playlist|titel] (in dauerschleife|in schleife|in einer schleife|in endlosschleife|immer wieder|auf dauerschleife)
+(dauerschleife|endlosschleife|in dauerschleife|lied wiederholen|song wiederholen|auf wiederholung|wiederholung an|schalt die wiederholung ein|schalte die wiederholung ein)
+
+== volume.up
+[<bit>] lauter [um {number}] [prozent]
+(mach|mache|dreh|drehe|stell|stelle|schalt|schalte) [<loud>|es|das] [um {number} [prozent]] [<bit>] (lauter|höher) [um {number}] [prozent]
+(dreh|drehe) [<loud>] [um {number} [prozent]] [<bit>] (auf|hoch|rauf)
+(mach|mache) <loud> [um {number} [prozent]] [<bit>] (hoch|rauf)
+(erhöh|erhöhe|steiger|steigere|heb|hebe) <loud> [um {number}] [prozent] [<bit>] [an]
+(ton|sound) [<bit>] lauter
+lautstärke [<bit>] (hoch|höher|rauf|erhöhen)
+<can> [<loud>|es|das] [um {number} [prozent]] [<bit>] (lauter machen|lauter stellen|lauter drehen|erhöhen|aufdrehen|hochdrehen|lauter machst|aufdrehst|hoch machen)
+{number} prozent lauter
+(dreh|drehe) [mal|bitte] (es|das) [mal|bitte] [<bit>] (auf|hoch|rauf)
+(ich höre nichts|ich hör nichts|ich kann nichts hören|ich höre kaum was|ich höre fast nichts|zu leise|das ist zu leise|es ist zu leise|der ton ist zu leise)
+(mach|mache|dreh|drehe|stell|stelle) [mal] [<a>] {sound} [um {number} [prozent]] [<bit>] (lauter|höher|hoch|rauf) [um {number}] [prozent]
+(dreh|drehe) [mal] [<a>] {sound} [<bit>] auf
+(mach|mache|dreh|drehe|stell|stelle) (die lautstärke|den ton|den sound) <sof> {sound} [um {number} [prozent]] [<bit>] (lauter|höher|hoch|rauf)
+(erhöh|erhöhe) die lautstärke <sof> {sound} [um {number}] [prozent]
+[<a>] {sound} [<bit>] lauter [um {number}] [prozent]
+<can> [<a>] {sound} [<bit>] (lauter machen|lauter stellen|lauter drehen|aufdrehen|lauter machst)
+[<a>] {sound} ist [viel] zu leise
+
+== volume.down
+[<bit>] leiser [um {number}] [prozent]
+(mach|mache|dreh|drehe|stell|stelle|schalt|schalte) [<loud>|es|das] [um {number} [prozent]] [<bit>] (leiser|niedriger) [um {number}] [prozent]
+(dreh|drehe|mach|mache) [<loud>] [um {number} [prozent]] [<bit>] (runter|herunter)
+(senk|senke|verringer|verringere|reduzier|reduziere) <loud> [um {number}] [prozent] [<bit>]
+(ton|sound) [<bit>] leiser
+lautstärke [<bit>] (runter|herunter|niedriger|senken|verringern)
+<can> [<loud>|es|das] [um {number} [prozent]] [<bit>] (leiser machen|leiser stellen|leiser drehen|senken|verringern|reduzieren|runterdrehen|leiser machst|runterdrehst|runter machen)
+{number} prozent leiser
+(dreh|drehe) [mal|bitte] (es|das) [mal|bitte] [<bit>] (runter|herunter)
+(zu laut|das ist zu laut|es ist zu laut|der ton ist zu laut|viel zu laut|nicht so laut|das ist mir zu laut)
+(mach|mache|dreh|drehe|stell|stelle) [mal] [<a>] {sound} [um {number} [prozent]] [<bit>] (leiser|niedriger|runter|herunter) [um {number}] [prozent]
+(mach|mache|dreh|drehe|stell|stelle) (die lautstärke|den ton|den sound) <sof> {sound} [um {number} [prozent]] [<bit>] (leiser|niedriger|runter|herunter)
+(senk|senke|verringer|verringere) die lautstärke <sof> {sound} [um {number}] [prozent]
+[<a>] {sound} [<bit>] leiser [um {number}] [prozent]
+<can> [<a>] {sound} [<bit>] (leiser machen|leiser stellen|leiser drehen|runterdrehen|leiser machst)
+[<a>] {sound} ist [viel] zu laut
+
+== volume.set
+(stell|stelle|setz|setze|mach|mache|dreh|drehe|bring|bringe|regel|regle|änder|ändere|erhöh|erhöhe|senk|senke|reduzier|reduziere) (<loud>|es|das) [hoch|runter|lauter|leiser] auf {number} [prozent] [hoch|runter|herunter|lauter|leiser]
+lautstärke [auf] {number} [prozent]
+<can> (<loud>|es) auf {number} [prozent] (stellen|setzen|machen|drehen|regeln|bringen|erhöhen|senken|stellst|setzt|machst)
+(volle lautstärke|maximale lautstärke|auf volle lautstärke|lautstärke auf maximum|lautstärke auf anschlag|ganz laut|so laut wie möglich|mach ganz laut|dreh voll auf|volle pulle|dreh ganz auf|mach so laut wie möglich|volles rohr)
+(stell|stelle|setz|setze|mach|mache|dreh|drehe|bring|bringe|regel|regle) [<a>] {sound} [lauter|leiser] auf {number} [prozent]
+(stell|stelle|setz|setze|mach|mache|dreh|drehe|bring|bringe|regel|regle|erhöh|erhöhe|senk|senke) (die lautstärke|den ton|den sound) <sof> {sound} auf {number} [prozent]
+lautstärke <sof> {sound} [auf] {number} [prozent]
+
+== volume.mute
+(stumm|stumm schalten|stummschalten|auf stumm|auf stumm schalten|lautlos|ton aus|ton ausschalten|ton weg|sound aus|mute|mach stumm|kein ton|kein ton mehr|schalt stumm)
+(schalt|schalte|stell|stelle|mach|mache) (den ton|den sound|das audio) (stumm|aus|ab|auf stumm|lautlos)
+(schalt|schalte|stell|stelle|mach|mache) (alles|den pc|den computer|den rechner) (stumm|auf stumm|lautlos)
+(schalt|schalte|stell|stelle) (stumm|auf stumm|lautlos)
+<can> (den ton|den sound) (stummschalten|stumm schalten|ausschalten|ausmachen|abstellen|ausmachst)
+<can> (alles|den pc|den computer|den rechner) (stummschalten|stumm schalten)
+
+== volume.unmute
+(ton an|ton wieder an|sound an|sound wieder an|ton einschalten|unmute|stummschaltung aufheben|stummschaltung aus|nicht mehr stumm|ton zurück|mach wieder ton)
+(schalt|schalte|stell|stelle|mach|mache) (den ton|den sound|das audio) [wieder] (an|ein)
+(heb|hebe) die stummschaltung [wieder] auf
+<can> (den ton|den sound) [wieder] (anmachen|einschalten|anschalten)
+
+== microphone.off
+(schalt|schalte|mach|mache|stell|stelle) (das|mein) (mikrofon|mikrophon|mikro|mic|micro) (aus|ab|stumm)
+(deaktivier|deaktiviere|mute) (das|mein) (mikrofon|mikrophon|mikro|mic|micro)
+(mikrofon|mikrophon|mikro|mic|micro) (aus|stumm|ausschalten|ausmachen|stummschalten)
+(schalt|schalte|stell|stelle|mach|mache) mich stumm
+mute mich
+<can> (das|mein) (mikrofon|mikrophon|mikro|mic|micro) (ausschalten|ausmachen|stummschalten|stumm schalten|deaktivieren)
+
+== microphone.on
+(schalt|schalte|mach|mache|stell|stelle) (das|mein) (mikrofon|mikrophon|mikro|mic|micro) [wieder] (an|ein|auf)
+(aktivier|aktiviere) (das|mein) (mikrofon|mikrophon|mikro|mic|micro) [wieder]
+(mikrofon|mikrophon|mikro|mic|micro) [wieder] (an|einschalten|anmachen|ein)
+(heb|hebe) meine stummschaltung [wieder] auf
+<can> (das|mein) (mikrofon|mikrophon|mikro|mic|micro) [wieder] (einschalten|anmachen|anschalten|aktivieren)
+
+== volume.output
+(leg|lege|leit|leite|schalt|schalte|stell|stelle|schick|schicke|verschieb|verschiebe|gib|wechsel|wechsle|spiel|spiele|mach|bring) (den ton|das audio|den sound|die audioausgabe|die tonausgabe|die ausgabe) [um] (auf|an|über|zu|zum|zur) [die|den|das|dem|der|meine|meinen|meinem|mein] {output} [um|aus|ab|wieder|weiter]
+(ton|sound|audio|audioausgabe|tonausgabe) (auf|an|über) [die|den|das|dem|der|meine|meinen|mein] {output}
+(ich will|ich möchte|ich würde gern|ich würde gerne) (den ton|das audio|den sound) (auf|über|aus|an) [die|den|das|dem|der|meine|meinen|meinem|mein] {output} [hören|haben]
+<can> (den ton|das audio|den sound|die audioausgabe|die tonausgabe) (auf|an|über|zu) [die|den|das|dem|der|meine|meinen|meinem|mein] {output} (legen|leiten|schalten|umschalten|umstellen|stellen|schicken|ausgeben|wechseln|umleiten|legst|schaltest)
+
+== lossless.on
+(<enable>|starte|nutze) [<a>] {lossless} [(mit|und) [<a>] {with} [(auf|mal|um)] [{times}]]
+(<enable>|starte|nutze) [<a>] {lossless} [mit|auf] {times} [{with}]
+(<enable>|starte|nutze) [<a>] {with} [(auf|mal|um)] [{times}] [(mit|in|von) {lossless}]
+<press> [<a>] {lossless} [(mit|und) [<a>] {with} [(auf|mal)] [{times}]] (an|ein)
+<press> [<a>] {lossless} (an|ein) (mit|und) [<a>] {with} [(auf|mal)] [{times}]
+<press> [<a>] {with} [(auf|mal)] [{times}] (an|ein)
+({lossless}|{with}) (an|ein|einschalten|anmachen|aktivieren)
+<can> [<a>] ({lossless}|{with}) (einschalten|anmachen|anschalten|aktivieren|starten)
+
+== lossless.set
+<set2> [<a>] {with} [von {lossless}] auf {times}
+
+== lossless.off
+<disable> [<a>] ({lossless}|{with})
+<press> [<a>] ({lossless}|{with}) (aus|ab)
+({lossless}|{with}) (aus|ausschalten|ausmachen|deaktivieren|beenden)
+<can> [<a>] ({lossless}|{with}) (ausschalten|ausmachen|abschalten|deaktivieren|beenden)
+
+== setting.on
+<enable> [<a>] {setting}
+<press> [<a>] {setting} [wieder] (an|ein)
+{setting} (an|ein|einschalten|anmachen|aktivieren)
+<can> [<a>] {setting} (einschalten|anmachen|anschalten|aktivieren)
+
+== setting.off
+<disable> [<a>] {setting}
+<press> [<a>] {setting} [wieder] (aus|ab)
+{setting} (aus|ausschalten|ausmachen|deaktivieren)
+<can> [<a>] {setting} (ausschalten|ausmachen|abschalten|deaktivieren)
+
+== setting.up
+(erhöh|erhöhe|steiger|steigere) [<a>] {setting} [<bit>] [um {number}] [<unit>]
+(dreh|drehe|stell|stelle|mach|mache) [<a>] {setting} [um {number} [<unit>]] [<bit>] (hoch|höher|rauf|stärker)
+<can> [<a>] {setting} [<bit>] (erhöhen|steigern|hochstellen)
+
+== setting.down
+(senk|senke|verringer|verringere|reduzier|reduziere) [<a>] {setting} [<bit>] [um {number}] [<unit>]
+(dreh|drehe|stell|stelle|mach|mache) [<a>] {setting} [um {number} [<unit>]] [<bit>] (runter|herunter|niedriger|schwächer)
+<can> [<a>] {setting} [<bit>] (senken|verringern|reduzieren)
+
+== setting.set
+<set2> [<a>] {setting} auf {number} [<unit>]
+<set2> [<a>] {setting} auf [<a>] {choice}
+{setting} auf {number} [<unit>]
+<can> [<a>] {setting} auf {choice} (stellen|setzen|ändern|erhöhen|senken)
+(änder|ändere|wechsel|wechsle|wähl|wähle) [<a>] {setting}
+
+== open.app
+(<open>|starte|start) [<a>] [app|programm] {app}
+<can> [<a>] {app} (öffnen|starten|aufmachen)
+
+== game.play
+<open> [das spiel|das game] {game} [(auf|für) [der|dem|die|den|das] {platform}]
+<open> die {platform} version von {game}
+<open> {game} [in] der {platform} version
+<play> (das spiel|das game|eine runde|ne runde|eine partie) {game} [(auf|für) [der|dem|die|den] {platform}]
+<play> {game} (auf|für) [der|dem|die|den] {platform}
+<play> {game} weiter
+<on> [das spiel|das game] {game} (an|auf)
+(führ|führe) {game} aus
+(ich habe lust auf|ich hab lust auf|ich hätte lust auf|ich habe bock auf|ich hab bock auf|zurück zu|geh zurück zu|wir spielen|wir zocken|zock|zocke) [eine runde|ne runde|eine partie|das spiel] {game} [(auf|für) [der|dem|die|den] {platform}]
+<want> <m> [eine runde|ne runde|eine partie|das spiel] {game} [(auf|für) [der|dem|die|den] {platform}] (spielen|zocken|starten|öffnen|weiterspielen|daddeln)
+<do> <m> [das spiel|das game] {game} [(auf|für) [der|dem|die|den] {platform}] [für mich|für uns] (starten|öffnen|aufmachen|anmachen|startest|öffnest|laufen lassen)
+(zeig|zeige) das spiel {game}
+
+== game.resume
+(weiterspielen|weiterzocken|letztes spiel|letztes spiel starten|letztes spiel öffnen|letztes spiel fortsetzen|spiel fortsetzen|weiter im spiel|zurück zum spiel|zurück ins spiel|geh zurück zum spiel|geh zurück ins spiel|bring mich zurück ins spiel)
+(starte|start|öffne|spiel|spiele|setz|setze) (das letzte spiel|mein letztes spiel|das spiel von gestern|das spiel von vorhin|das spiel) [fort|weiter|wieder]
+(starte|start|öffne) (das letzte spiel|mein letztes spiel|das spiel von gestern|das spiel von vorhin)
+<want> [das letzte spiel|mein letztes spiel|das spiel von gestern] (weiterspielen|weiterzocken|weiter spielen|weiter zocken|fortsetzen)
+(mach|mache|spiel|spiele|lass uns|weiter) [da|dort] [weiter|weitermachen] wo (ich|wir) (aufgehört|stehen geblieben|stehengeblieben) (habe|hab|haben|bin|sind|war|waren)
+(mach|mache) (beim|mit dem) (letzten spiel|spiel von gestern) weiter
+(was|welches spiel) (habe|hab) ich (zuletzt|als letztes|gestern) (gespielt|gezockt)
+
+== game.close
+(schließ|schließe|schliess|schliesse|beende|beend|verlass|verlasse|stopp|stoppe) (das|dieses|mein) (spiel|game)
+(mach|mache) (das|dieses) (spiel|game) (zu|aus)
+(spiel|game) (schließen|schliessen|beenden|verlassen|zumachen|ausmachen)
+(raus aus dem spiel|geh raus aus dem spiel|geh aus dem spiel|genug gespielt|genug gezockt|ich bin fertig mit spielen|ich bin fertig mit zocken|ich höre auf zu spielen|ich hab genug gespielt|ich habe genug gespielt|schluss für heute|für heute reicht es|für heute reichts|genug für heute)
+(schließ|schließe|schliess|schliesse|beende|beend) {game}
+(mach|mache) [mal|bitte|doch|jetzt] {game} zu
+<can> (das|dieses) (spiel|game) (schließen|schliessen|beenden|zumachen|ausmachen|schließt|beendest)
+
+== game.suggest
+(was|welches spiel|welches game) (soll|sollte|kann|könnte|sollen|sollten|können|könnten) (ich|wir) [denn|mal] [heute|heute abend|heute nacht|jetzt|als nächstes|am wochenende] (spielen|zocken|daddeln)
+was (spielen|zocken|daddeln) wir [denn] [heute|heute abend|jetzt|als nächstes]
+was (spiele|spiel|zocke|zock) ich [denn] [heute|heute abend|jetzt|als nächstes]
+(empfiehl|empfehl|empfehle) [was|etwas|ein spiel|irgendein spiel] [zum spielen|zum zocken] [für heute|für heute abend]
+(schlag|schlage) (ein spiel|was|etwas|irgendein spiel) [zum spielen|zum zocken] [für heute|für heute abend] vor
+(such|wähl|wähle|find|finde) [du] (ein spiel|irgendein spiel|was zum spielen|etwas zum spielen|was zum zocken) [für mich|für heute abend] [aus]
+(such du aus|wähl du|wähl du aus|entscheide du|entscheid du|du entscheidest|du darfst entscheiden|überrasch mich|überrasche mich|ein zufälliges spiel|zufälliges spiel|irgendein spiel|starte ein zufälliges spiel|öffne ein zufälliges spiel|starte irgendein spiel|spiel irgendein spiel|spielvorschlag|gib mir ein spiel)
+(ich weiß nicht|ich weiss nicht|keine ahnung) was ich [heute|heute abend] (spielen|zocken) (soll|will|könnte)
+<want> (etwas|was|irgendwas|irgendetwas|ein spiel|irgendein spiel|eine runde|ne runde) (spielen|zocken)
+<do> (ein spiel|was zum spielen|etwas zum spielen) (empfehlen|vorschlagen|aussuchen|empfiehlst|vorschlägst)
+(hast du eine idee|hast du ne idee) was ich [heute|heute abend] (spielen|zocken) (soll|könnte|kann)
+
+== game.time
+wie lange (habe|hab) ich [schon|bisher|insgesamt] [an|in|bei|mit] [{game}] [schon|bisher|insgesamt] (gespielt|gezockt|verbracht|gesessen)
+wie lange (spiele|spiel|zocke|zock) ich [schon] [{game}] [schon]
+(wie viele stunden|wieviele stunden|wieviel stunden|wie viel stunden|wie viel zeit|wieviel zeit) (habe|hab) ich [schon|bisher|insgesamt] [an|in|bei|mit] [{game}] [schon|bisher|insgesamt] (gespielt|gezockt|verbracht|gesteckt|reingesteckt|investiert)
+(wie viele stunden|wieviele stunden|wieviel stunden|wie viel stunden|wie viel zeit|wieviel zeit) (habe|hab) ich [schon|bisher] (in|bei|auf|mit) {game}
+(wie ist|was ist) meine spielzeit [in|bei|von] [{game}]
+
+== game.trophies
+(wie viele|wieviele|wieviel|wie viel|welche) (erfolge|trophäen|errungenschaften|achievements) (habe|hab) ich [schon|bisher] [in|bei|von|aus] [{game}] [schon|bisher] [freigeschaltet|geholt|bekommen|gesammelt|erreicht]
+(wie viele|wieviele|wieviel|wie viel|welche) (erfolge|trophäen|errungenschaften|achievements) (fehlen mir|fehlen|brauche ich) [noch] [in|bei|von|für] [{game}] [noch]
+wie weit bin ich (mit|bei) (den|meinen) (erfolgen|trophäen|errungenschaften|achievements) [in|bei|von] [{game}]
+
+== game.length
+wie (lang|lange) ist {game}
+wie (lang|lange) (dauert|geht) {game} [insgesamt|ungefähr]
+wie lange (brauche ich|braucht man|brauch ich) [ungefähr] (für|um) {game} [durchzuspielen|zu beenden|zu schaffen|zu spielen|zum durchspielen]
+wie (lang|lange) (dauert es|braucht es) {game} (durchzuspielen|zu beenden)
+wie (lang|lange) (ist|dauert|geht) (das|dieses) spiel [insgesamt]
+
+== game.install
+(installier|installiere|install|download|downloade) <m> [das spiel|das game] {game} [runter|herunter]
+(lad|lade) <m> [das spiel|das game] {game} [runter|herunter]
+<can> <m> [das spiel|das game] {game} (installieren|herunterladen|runterladen|downloaden|installierst|herunterlädst|runterlädst)
+
+== game.installed
+(welche|wie viele|wieviele|wieviel|was für) spiele (habe ich|hab ich|sind|kann ich) [denn|alles] [gerade] [installiert|spielen|drauf|auf dem pc|auf dem rechner]
+was (habe ich|hab ich|ist) [alles] installiert
+
+== pc.space
+(wie viel|wieviel) [freien] (platz|speicher|speicherplatz) (habe ich|hab ich|ist|gibt es|bleibt|bleibt mir) [noch] [frei|übrig] [auf der festplatte|auf der platte|auf dem pc|auf dem laufwerk|auf der ssd] [frei|übrig]
+(ist die festplatte voll|ist meine festplatte voll|ist die platte voll|habe ich noch platz|hab ich noch platz|habe ich genug platz|habe ich noch genug platz|habe ich noch speicherplatz|wie voll ist die festplatte|wie voll ist meine festplatte|freier speicherplatz)
+
+== downloads.status
+(wie weit ist|wie läuft|wie steht es mit|was macht|wie gehts|wie geht es) [der|dem|mein|meinem] download [voran]
+wie lange (dauert|braucht|läuft) (der|mein) download [noch]
+(downloadstatus|download status|ist der download fertig|ist mein download fertig|ist der download schon fertig|lädt es noch|lädt das noch|läuft der download noch|wie viel fehlt noch beim download|wie lange noch beim download)
+
+== downloads.pause
+(pausier|pausiere|stopp|stoppe|unterbrich|unterbreche) (den|die|meinen|meine|alle) (download|downloads)
+(halt|halte) (den|die|meinen|meine|alle) (download|downloads) an
+(download|downloads) (pausieren|anhalten|stoppen|unterbrechen)
+<can> (den|die|alle) (download|downloads) (pausieren|anhalten|stoppen|unterbrechen)
+
+== downloads.resume
+(setz|setze) (den|die|meinen|meine|alle) (download|downloads) fort
+(mach|mache) (mit dem|mit den) (download|downloads) weiter
+(download|downloads) (fortsetzen|weiter|weitermachen)
+(lad weiter|lade weiter|weiterladen|lade den download weiter)
+(starte|start) (den|die) (download|downloads) [wieder|neu]
+<can> (den|die|alle) (download|downloads) (fortsetzen|weiterlaufen lassen)
+
+== open.page
+<go> {page} [an|auf]
+(mach|mache) [die|den|das|meine|meinen] {page} auf
+<can> [die|den|das|meine|meinen] {page} <see>
+<can> [zurück] (zu|zur|zum|in|ins) [den|die|das|der|meinen|meiner] {page} [gehen|wechseln]
+
+== open.settings
+<go> {section} (einstellungen|optionen)
+<go> einstellungen (für|von|vom|zu|zum|zur) [den|die|das|dem|der] {section}
+<go> {section}
+(mach|mache) [die|den|das] {section} [einstellungen] auf
+<can> [die|den|das] {section} [einstellungen] <see>
+
+== open.site
+<go> {site} [an]
+<open> {site}
+<on> [den|das] {site} (an|auf|ein)
+(schau|guck|schaue|gucke) <m> {site} [an]
+<can> [auf] {site} (schauen|gucken|sehen|öffnen|starten|aufmachen|anmachen|anschauen|gehen|öffnest|startest)
+
+== search.video
+<find> [nach] {query} (auf|bei|in) {site} [nach]
+<find> (auf|bei|in) {site} [nach] {query}
+<find> [nach] <guide> (für|zu|zum|zur|von|über|bei|mit) {query} [(auf|bei) {site}]
+<find> (auf|bei) {site} [nach] <guide> (für|zu|zum|zur|von|über|bei) {query}
+(ich brauche|ich brauch|gibt es|hast du) <guide> (für|zu|zum|zur|von|über|bei) {query} [(auf|bei) {site}]
+<guide> (für|zu|zum|zur|von|über|bei) {query} [(auf|bei) {site}]
+<can> <m> [nach] {query} (auf|bei) {site} (suchen|finden|suchst|findest)
+<can> <m> [nach] <guide> (für|zu|zum|zur|von|über|bei) {query} [(auf|bei) {site}] (suchen|finden|suchst|findest)
+
+== search.all
+(such|suche|finde|find|google) <m> [nach] {query}
+<can> <m> [nach] {query} (suchen|finden|suchst|findest|googeln)
+
+== friends.online
+(wer ist|ist jemand|ist wer|ist irgendwer|ist irgendjemand|sind freunde|sind meine freunde|welche freunde sind|welche meiner freunde sind|wer von meinen freunden ist|ist einer von meinen freunden|ist jemand von meinen freunden|sind freunde von mir) [gerade|jetzt|heute|heute abend|denn] [auf discord|auf steam|auf der xbox] (online|verbunden|erreichbar)
+(wer ist gerade da|wer spielt gerade|wer spielt|wer zockt gerade|was spielen meine freunde|was spielen meine freunde gerade|was machen meine freunde|was zocken meine freunde|zeig mir wer online ist|sag mir wer online ist|freunde online|wer online ist|ob jemand online ist|schau ob jemand online ist|schau wer online ist|guck ob jemand online ist|guck wer online ist)
+
+== friends.call
+(ruf|rufe) <m> {friend} [(auf|über|bei|per|in) {network}] [an]
+(ruf|rufe) <m> {friend} an [(auf|über|bei|per|in) {network}]
+(telefonier|telefoniere|videochatte|sprich) <m> mit {friend} [(auf|über|bei|per) {network}]
+(starte|start|mach) (einen anruf|einen videoanruf|einen call|ein gespräch) (mit|zu|an) {friend} [(auf|über|bei|per) {network}]
+(klingel|klingle) <m> bei {friend} [durch|an]
+<can> <m> [mit] {friend} [(auf|über|bei|per|in) {network}] (anrufen|anrufst|telefonieren|sprechen)
+
+== friends.answer
+(geh ran|gehe ran|geh dran|geh mal ran|nimm ab|heb ab|annehmen|rangehen|drangehen|anruf annehmen|antworte|geh ans telefon|nimm an|abheben)
+(nimm|nehme) (den|diesen) (anruf|call) (an|entgegen)
+(beantworte|beantwort) (den|diesen) (anruf|call)
+<can> (den anruf|den call) (annehmen|entgegennehmen|beantworten|annimmst)
+
+== friends.decline
+(ablehnen|anruf ablehnen|nicht rangehen|geh nicht ran|geh nicht dran|wegdrücken|weg drücken|drück ihn weg|drück sie weg|drück weg|nicht annehmen|nimm nicht ab|lehn ab)
+(lehn|lehne|drück|drücke) (den|diesen) (anruf|call) (ab|weg)
+(ignorier|ignoriere) (den|diesen) (anruf|call)
+
+== friends.hangup
+(leg auf|lege auf|auflegen|anruf beenden|gespräch beenden|call beenden|raus aus dem call|raus aus dem anruf|hol mich aus dem call|geh aus dem call)
+(beende|beend|verlass|verlasse|schließ) (den|das|diesen|dieses) (anruf|gespräch|call|telefonat)
+<can> (den anruf|das gespräch|den call) (beenden|verlassen|beendest)
+<can> (auflegen|auflegst)
+
+== friends.write
+(schreib|schreibe) <m> [an] {friend} [eine nachricht] [und zwar] dass {message}
+(sag|sage) <m> {friend} [bescheid] dass {message}
+(schick|schicke|sende|send) <m> {friend} (eine|ne) (nachricht|message|dm) [mit|in der steht] dass {message}
+(schick|schicke|sende|send|schreib|schreibe) (eine|ne) (nachricht|message|dm) (an|zu) {friend} dass {message}
+(richte|richt) {friend} aus dass {message}
+<can> <m> [an] {friend} [eine nachricht] (schreiben|sagen|schicken|ausrichten|senden) dass {message}
+(schick|schicke|sende|send|schreib|schreibe) <m> {friend} (eine|ne) (nachricht|message|dm)
+(schick|schicke|sende|send|schreib|schreibe) (eine|ne) (nachricht|message|dm) (an|zu) {friend}
+(schreib|schreibe) <m> [an] {friend}
+<can> <m> [an] {friend} [(eine|ne) nachricht] (schreiben|schicken|senden)
+
+== friends.read
+(lies|lese) [mir] [mal|bitte] (die|meine|alle|die letzte|meine letzte|die neuen|meine neuen|die ungelesenen|neue) (nachricht|nachrichten|benachrichtigungen|messages) [vor]
+(zeig|zeige) [mir] [mal|bitte] (meine|die letzte|meine letzte|die neuen|meine neuen|die ungelesenen|neue) (nachricht|nachrichten|benachrichtigungen|messages)
+(lies|lese) [vor] (was mir geschrieben wurde|was ich bekommen habe) [vor]
+(habe ich|hab ich|gibt es|gibts|sind) [neue|irgendwelche|ungelesene] (nachrichten|benachrichtigungen|messages) [bekommen|da]
+(neue nachrichten|wer hat mir geschrieben|hat mir jemand geschrieben|hat mir wer geschrieben|hat jemand geschrieben|wer hat geschrieben|was wurde mir geschrieben|was hat man mir geschrieben|nachrichten vorlesen|habe ich post)
+<can> (die|meine|meine neuen) (nachrichten|benachrichtigungen) (vorlesen|vorliest|lesen)
+
+== time
+(wie spät ist es|wie spät haben wir|wie viel uhr|wieviel uhr|wie viel uhr ist es|wieviel uhr ist es|wie viel uhr haben wir|wieviel uhr haben wir|uhrzeit|die uhrzeit|welche uhrzeit haben wir|welche uhrzeit ist es|wie ist die uhrzeit|was ist die uhrzeit) [jetzt|gerade|denn|eigentlich]
+(sag|sage|nenn|nenne) (die uhrzeit|wie spät es ist|wie viel uhr es ist|wieviel uhr es ist)
+(weißt du|weisst du|kannst du mir sagen|könntest du mir sagen) (wie spät es ist|wie viel uhr es ist|wieviel uhr es ist)
+<can> die uhrzeit (sagen|wissen|haben)
+
+== date
+(welcher tag ist heute|welchen tag haben wir|welchen tag haben wir heute|der wievielte ist heute|den wievielten haben wir|den wievielten haben wir heute|welches datum ist heute|welches datum haben wir|welches datum haben wir heute|was ist heute für ein tag|was für ein tag ist heute|was ist heute für ein datum|was für einen tag haben wir heute|was haben wir heute für einen tag|was haben wir heute für ein datum|datum|das datum|datum von heute|welcher wochentag ist heute|wie ist das datum|wie ist das datum heute)
+(sag|sage) (das datum|welcher tag heute ist|den wievielten wir haben)
+
+== weather
+(wie ist das wetter|wie wird das wetter|wie sieht das wetter aus|was macht das wetter|was sagt das wetter|was sagt der wetterbericht|wie ist der wetterbericht|wetter|das wetter|wetterbericht|wettervorhersage|die wettervorhersage|der wetterbericht|sag mir das wetter|zeig mir das wetter|wie ist die wettervorhersage|was für ein wetter haben wir|was für wetter ist|wie ist es draußen) [draußen] [<when>] [<at>] [<when>] [draußen|werden|sein]
+(wetter|wettervorhersage|wetterbericht) {place} [<when>]
+wie (ist|wird) <when> das wetter [<at>]
+(regnet|schneit|gewittert|stürmt|hagelt) es [gerade|draußen] [<when>] [<at>] [<when>]
+((ist|wird|soll|bleibt) es|wirds|ists) [<when>] [<at>] [<when>] [draußen] (regnen|schneien|kalt|warm|heiß|heiss|schön|sonnig|kühl|windig|stürmisch|trocken|nass|gewittern) [draußen|werden] [<when>] [<at>]
+(ist|wird|soll|bleibt) <when> [<at>] [draußen] (regnen|schneien|kalt|warm|heiß|heiss|schön|sonnig|windig|gewittern)
+(gibt es|kommt|haben wir) [<when>] [<at>] [noch] (regen|schnee|gewitter|sonne|sturm) [<when>] [<at>]
+scheint [<when>] [<at>] die sonne [<when>] [<at>]
+wie (warm|kalt|heiß|heiss) (ist|wird|wirds) [es] [draußen] [<when>] [<at>] [<when>] [draußen|werden]
+(wie viel|wieviel|wie viele|wieviele) grad (hat es|sind es|haben wir|ist es|werden es|hats|sinds) [draußen] [<when>] [<at>] [<when>] [draußen]
+(welche temperatur|wie ist die temperatur|welche temperatur haben wir|welche temperatur hat es) [draußen] [<when>] [<at>] [<when>] [draußen]
+(brauche ich|brauch ich|soll ich|sollte ich|muss ich) [<when>] [<at>] (einen regenschirm|einen schirm|ne jacke|eine jacke|regenschirm) [<when>] [mitnehmen|einpacken]
+
+== alarm.set
+(weck|wecke) mich [mal|bitte] [<moment>] (um|gegen) {clock} [auf]
+<do> mich [<moment>] (um|gegen) {clock} (wecken|aufwecken|weckst|erinnern|erinnerst)
+(stell|stelle|setz|setze|mach|mache|erstell|erstelle|aktivier|aktiviere|programmier|programmiere) [mir] (einen|den|nen|ein) (wecker|alarm) [<moment>] (auf|für|um) {clock} [ein|an]
+<can> [mir] (einen|den|nen) (wecker|alarm) [<moment>] (auf|für|um) {clock} (stellen|setzen|stellst)
+wecker [<moment>] (auf|um|für) {clock} [stellen]
+(erinner|erinnere|warn|warne|benachrichtige) mich [<moment>] um {clock}
+(erinner|erinnere) mich [<moment>] um {clock} (an|daran) {what}
+(erinner|erinnere) mich [<moment>] an {what} um {clock}
+(stell|stelle|setz|setze|mach|mache|erstell|erstelle) [mir] (einen|nen) wecker [<moment>]
+
+== timer.set
+(stell|stelle|setz|setze|mach|mache|starte|start|gib mir|erstell|erstelle|aktivier|aktiviere) [einen|den|nen|ein|eine] <timer> (auf|für|von|in|über|mit) <time> [ein|an]
+(stell|stelle|setz|setze|mach|mache|starte|start|gib mir|erstell|erstelle) (einen|nen) <time> <timer> [ein|an]
+<timer> [auf|für|von|in] <time> [stellen|starten|setzen]
+[einen] <time> <timer> [stellen|starten]
+<can> (einen|den|nen|eine) <timer> (auf|für|von|in|über) <time> (stellen|setzen|starten|machen|stellst)
+(weck|wecke|erinner|erinnere|warn|warne|benachrichtige) mich [mal|bitte] in <time>
+(sag|sage|gib) mir [mal|bitte] in <time> bescheid
+in <time> (weck mich|wecke mich|erinner mich|erinnere mich|sag mir bescheid|sag bescheid|gib mir bescheid|warn mich)
+<can> mich in <time> (wecken|erinnern|warnen|weckst|erinnerst)
+(erinner|erinnere) mich [mal|bitte] in <time> (an|daran|dass|dass ich|zu) {what}
+(erinner|erinnere) mich [mal|bitte] in <time> {what}
+(erinner|erinnere) mich [mal|bitte] (an|daran|dass ich|zu) {what} in <time>
+(erinner|erinnere) mich [mal|bitte] (daran in|in) <time> daran {what}
+<can> mich in <time> (an|daran) {what} (erinnern|erinnerst)
+(sag|sage) mir [mal|bitte] in <time> dass [ich] {what}
+(stell|stelle|starte|start|setz|setze|mach|mache) [mir] (einen|nen) timer
+
+== timer.cancel
+(stopp|stoppe|lösch|lösche|beende|entfern|entferne|storniere|abbrich) (den|meinen|die) (<timer>|erinnerung)
+(brich|stell|stelle|schalt|schalte|mach|mache) (den|meinen|die) (<timer>|erinnerung) (ab|aus|weg)
+(<timer>|erinnerung) (aus|abbrechen|löschen|stoppen|beenden|ausschalten|ausmachen|weg)
+<can> (den|meinen) <timer> (abbrechen|löschen|stoppen|beenden|ausschalten|ausmachen)
+(stopp|stoppe|lösch|lösche|beende|entfern|entferne|storniere) [alle|alle meine|die|meine] (timer|wecker|erinnerungen|alarme)
+(schalt|schalte|mach|mache|stell|stelle|brich) (alle|alle meine|die|meine) (timer|wecker|erinnerungen|alarme) (ab|aus|weg)
+(stopp|stoppe|lösch|lösche|beende|entfern|entferne) (den|meinen) (wecker|timer|alarm) (um|von|für|auf|über) {clock}
+(schalt|schalte|mach|mache|stell|stelle) (den|meinen) (wecker|timer|alarm) (um|von|für) {clock} (ab|aus)
+<can> [alle|die|meine|alle meine] (timer|wecker) (abbrechen|löschen|stoppen|ausschalten)
+
+== timer.left
+wie lange (läuft|geht|dauert|braucht) (der|mein) <timer> noch
+(wie viel zeit|wieviel zeit) (ist|habe ich|hab ich|bleibt|bleibt mir) [noch] [übrig] [auf dem timer|bis zum wecker|bis der timer klingelt|beim timer]
+(wie lange noch|wie lange noch bis zum wecker|wie lange noch bis der timer klingelt|wie weit ist der timer|wie steht der timer|wann klingelt der timer|wann klingelt der wecker|wann ist der timer fertig|was sagt der timer)
+(wann|um wie viel uhr) (klingelt|geht|ist) (der|mein) wecker [los|gestellt]
+(welche|wie viele) (wecker|timer|erinnerungen) (habe ich|hab ich|sind|gibt es|laufen) [gestellt|aktiv|gerade]
+(habe ich|hab ich|gibt es|läuft) [einen|noch einen|noch] (wecker|timer) [gestellt|an]
+
+== sum
+(was ist|was sind|was ergibt|was ergeben|was macht|was gibt|wie viel ist|wieviel ist|wie viel sind|wieviel sind|wie viel macht|wieviel macht|wie viel ergibt|wieviel ergibt|rechne|rechne mal|rechne mir|berechne|berechne mal) {a} (plus|minus|mal|geteilt durch|durch|dividiert durch|multipliziert mit|x) {b} [aus]
+(was ist|was sind|was ergibt|was macht|wie viel ist|wieviel ist|wie viel sind|wieviel sind|wie viel macht|rechne|berechne) (einmal|zweimal|dreimal|viermal|fünfmal|sechsmal|siebenmal|achtmal|neunmal|zehnmal) {b}
+<can> {a} (plus|minus|mal|geteilt durch|durch) {b} (rechnen|ausrechnen|berechnen)
+
+== brightness.up
+(heller|etwas heller|ein bisschen heller|mach heller|mach es heller|mach das bild heller|mach den bildschirm heller|mach mal heller|bildschirm heller|helligkeit hoch|helligkeit höher|helligkeit erhöhen|helligkeit rauf|der bildschirm ist zu dunkel|das bild ist zu dunkel|es ist zu dunkel|zu dunkel|ich sehe nichts|ich seh nichts)
+(erhöh|erhöhe|steiger|steigere) die helligkeit [<bit>]
+(stell|stelle|dreh|drehe|mach|mache) (die helligkeit|den bildschirm|das bild) [<bit>] (hoch|höher|rauf|heller)
+<can> (den bildschirm|das bild|es) [<bit>] (heller machen|heller stellen|heller machst)
+<can> die helligkeit [<bit>] (erhöhen|hochstellen|hochdrehen|erhöhst)
+
+== brightness.down
+(dunkler|etwas dunkler|ein bisschen dunkler|mach dunkler|mach es dunkler|mach das bild dunkler|mach den bildschirm dunkler|mach mal dunkler|bildschirm dunkler|helligkeit runter|helligkeit niedriger|helligkeit senken|helligkeit verringern|der bildschirm ist zu hell|das bild ist zu hell|es ist zu hell|zu hell|das blendet)
+(senk|senke|verringer|verringere|reduzier|reduziere|dimm|dimme) (die helligkeit|den bildschirm) [<bit>]
+(stell|stelle|dreh|drehe|mach|mache) (die helligkeit|den bildschirm|das bild) [<bit>] (runter|herunter|niedriger|dunkler)
+<can> (den bildschirm|das bild|es) [<bit>] (dunkler machen|dunkler stellen|dimmen|dunkler machst)
+<can> die helligkeit [<bit>] (senken|verringern|reduzieren|runterdrehen|senkst)
+
+== brightness.set
+(stell|stelle|setz|setze|mach|mache|dreh|drehe|bring|regel|regle|änder|ändere|erhöh|erhöhe|senk|senke) (die helligkeit|die bildschirmhelligkeit|helligkeit) [hoch|runter] auf {number} [prozent] [hoch|runter]
+helligkeit [auf] {number} [prozent]
+<can> die helligkeit auf {number} [prozent] (stellen|setzen|machen|drehen|erhöhen|senken|stellst)
+
+== screenshot
+(screenshot|bildschirmfoto|screenshot bitte|foto vom bildschirm|speicher das bild|speichere das bild|screenshot machen|ein screenshot|einen screenshot)
+(mach|mache|nimm|schieß|schieße|knips|erstell|erstelle) [einen|ein|nen|das] (screenshot|bildschirmfoto|foto|bild) [auf|vom bildschirm|davon|vom spiel|hiervon]
+<can> [einen|ein|nen] (screenshot|bildschirmfoto|foto) [vom bildschirm|davon] (machen|machst|aufnehmen)
+
+== hdr.on
+(schalt|schalte|mach|mache|stell|stelle) [das] hdr [wieder] (an|ein)
+(aktivier|aktiviere) [das] hdr
+hdr (an|ein|einschalten|aktivieren|anmachen|anschalten)
+<can> [das] hdr (einschalten|anmachen|aktivieren|anschalten)
+
+== hdr.off
+(schalt|schalte|mach|mache|stell|stelle) [das] hdr [wieder] (aus|ab)
+(deaktivier|deaktiviere) [das] hdr
+hdr (aus|ausschalten|deaktivieren|ausmachen)
+<can> [das] hdr (ausschalten|ausmachen|deaktivieren|abschalten)
+
+== pc.battery
+(wie viel|wieviel) (akku|batterie|strom|saft|prozent) (habe ich|hab ich|hat der controller|hat mein controller|hat das gamepad|hat das pad|ist im controller|hat der akku|bleibt|bleibt mir|ist) [noch] [übrig|drin|im controller]
+(wie ist|was macht|wie steht es um) (der akku|der akkustand|die batterie|mein akku|der akku vom controller|der akkustand vom controller|die batterie vom controller)
+wie (voll|geladen|leer) ist (der akku|die batterie|der controller|mein controller|das gamepad|der akku vom controller)
+(akku|akkustand|batterie|batteriestand|controller akku|akku vom controller|ist der controller geladen|ist mein controller geladen|ist der controller voll|ist der akku voll|ist der akku leer|wie lange hält der akku|wie lange hält der akku noch|wie lange hält der controller noch)
+
+== pc.performance
+(wie viele|wieviele|wie viel|wieviel) (fps|frames|bilder pro sekunde) (habe ich|hab ich|sind das|sind es|macht das spiel|schafft das spiel|hat das spiel|bekomme ich|schaffe ich|läuft das spiel) [gerade|denn]
+(mit wie vielen|mit wie viel) (fps|frames) (läuft|spiele) (das spiel|das|ich) [gerade]
+(zeig|zeige|sag|sage) [die|meine] (fps|framerate|bildrate)
+(fps|fps anzeigen|zeig fps|framerate|bildrate|wie hoch sind die fps|wie sind die fps|wie sind meine fps|wie ist die framerate|wie ist die bildrate|was macht die framerate)
+wie (heiß|heiss|warm|kalt) (ist|wird) (die|der|meine|mein) (grafikkarte|gpu|cpu|prozessor|pc|computer|rechner)
+(wie ist|wie hoch ist|was ist) die temperatur (der|des|von der|vom|von) [meiner|meinem] (grafikkarte|gpu|cpu|prozessors|prozessor|pcs|pc|computers|computer|rechners|rechner)
+(wie geht es|wie gehts|wie läuft|was macht) (dem|meinem|der|mein) (pc|computer|rechner|grafikkarte|prozessor)
+(wie ausgelastet|wie stark ausgelastet) ist (die|der|meine|mein) (grafikkarte|gpu|cpu|prozessor|pc|computer|rechner)
+
+== pc.off
+(schalt|schalte|mach|mache|fahr|fahre|dreh) (den|meinen) (pc|computer|rechner) (aus|ab|runter|herunter)
+(schalt|schalte|mach|mache|fahr|fahre) alles (aus|ab|runter|herunter)
+(pc|computer|rechner) (aus|ausschalten|ausmachen|herunterfahren|runterfahren|abschalten)
+(herunterfahren|runterfahren|fahr runter|fahr herunter|alles aus|alles ausschalten|ich gehe schlafen|ich geh schlafen|ich gehe jetzt schlafen|ich geh jetzt schlafen|ich gehe ins bett|ich geh ins bett|ich gehe jetzt ins bett|ich geh jetzt ins bett|gute nacht mach alles aus|gute nacht schalt alles aus|schalt dich ab)
+<can> (den pc|den computer|den rechner|alles|meinen pc) (ausschalten|ausmachen|herunterfahren|runterfahren|abschalten|ausmachst|ausschaltest|herunterfährst)
+
+== pc.hibernate
+(ruhezustand|standby|stand by|in den ruhezustand|ab in den ruhezustand|geh in den ruhezustand|geh in den standby|pc schlafen legen|energiesparmodus|energie sparen)
+(versetz|versetze|schick|schicke|leg|lege|setz|setze|bring|bringe|fahr|fahre) (den|meinen) (pc|computer|rechner) (in den ruhezustand|in den standby|in den stand by|in den schlafmodus|in den energiesparmodus|schlafen|zum schlafen|in ruhezustand)
+(pc|computer|rechner) in den (ruhezustand|standby|schlafmodus|energiesparmodus) [versetzen|schicken]
+<can> (den|meinen) (pc|computer|rechner) (in den ruhezustand|in den standby|in den schlafmodus|schlafen) (versetzen|schicken|legen|setzen|versetzt|schickst)
+
+== pc.restart
+(starte|start|boote|boot|fahr|fahre) (den|meinen) (pc|computer|rechner) (neu|wieder hoch)
+(neustart|neustarten|neu starten|mach einen neustart|mach nen neustart|starte neu|reboot|pc neu starten|pc neustarten|computer neu starten|computer neustarten|rechner neu starten|rechner neustarten)
+<can> (den|meinen) (pc|computer|rechner) (neu starten|neustarten|rebooten|neu startest)
+
+== pc.desktop
+(desktop|zum desktop|geh zum desktop|gehe zum desktop|geh auf den desktop|bring mich zum desktop|bring mich auf den desktop|zeig den desktop|zeig mir den desktop|zeige mir den desktop|zurück zum desktop|geh zurück zum desktop|wechsel zum desktop|wechsle zum desktop|öffne den desktop|ich will zum desktop|ich will zurück zum desktop|ich möchte zum desktop|ich möchte zurück zum desktop|zurück zu windows|geh zu windows|geh zurück zu windows|bring mich zu windows|desktop anzeigen)
+(beende|beend|verlass|verlasse|schließ|schließe) [den] gaming mode
+(raus aus dem gaming mode|gaming mode beenden|gaming mode verlassen|geh aus dem gaming mode raus|mach den gaming mode aus)
+
+== pc.home
+(nach hause|geh nach hause|gehe nach hause|bring mich nach hause|zurück nach hause|home|startseite|zur startseite|zurück zur startseite|hauptmenü|zum hauptmenü|zurück zum hauptmenü|bring mich hier raus|hol mich hier raus|raus hier)
+
+== reply
+{yes} [{yes}] [{yes}]
+
+== goodbye
+[ok|okay|gut|super] [nein] [danke|vielen dank] (das wars|das war es|das war alles|das ist alles|mehr brauche ich nicht|mehr brauch ich nicht|ich brauche nichts mehr|ich brauch nichts mehr|ich brauche nichts|ich brauche sonst nichts|sonst nichts|sonst nichts mehr|nichts weiter|alles gut|passt alles|wir sind fertig|ich bin fertig|du kannst gehen|du kannst wieder gehen|reicht|das reicht|das reicht mir|mehr nicht|mir reichts|fertig) [danke|vielen dank] [aster]
+
+== hush
+(hör auf|hör auf damit|aufhören|sei still|sei leise|sei ruhig|ruhe|psst|pst|halt die klappe|halt den mund|halt den rand|klappe|klappe zu|schnauze|halt die schnauze|hör auf zu reden|hör auf zu labern|still|schweig|genug geredet|ruhe jetzt|ruhe bitte|sei mal still|schluss jetzt)
+
+== again
+(wiederhole|wiederhol|wiederhole das|wiederhol das|wiederhole das noch mal|wiederhol das nochmal|noch mal|nochmal|noch einmal|wie bitte|bitte was|wie|was|hä|häh|hm|was hast du gesagt|was hast du gerade gesagt|was sagst du|ich habe dich nicht verstanden|ich hab dich nicht verstanden|ich habe das nicht verstanden|ich hab das nicht verstanden|ich habe nicht verstanden|ich versteh nicht|ich verstehe nicht|ich habe dich nicht gehört|ich hab dich nicht gehört|ich habe das nicht gehört|ich habe nichts gehört|sag das noch mal|sag das nochmal|sag es noch mal|sag noch mal|kannst du das wiederholen|könntest du das wiederholen|kannst du das noch mal sagen|kannst du das nochmal sagen)
+
+== help
+(hilfe|hilf mir|hilf mir mal|ich brauche hilfe|ich brauch hilfe|was kannst du|was kannst du alles|was kannst du so|was kannst du denn|was kannst du tun|was kannst du machen|was kannst du alles machen|was kannst du für mich tun|was kann ich dich fragen|was kann ich dich alles fragen|was kann ich fragen|was kann ich sagen|was kann ich zu dir sagen|welche befehle gibt es|welche befehle kennst du|welche befehle verstehst du|was für befehle gibt es|wie funktionierst du|wie funktioniert das|wie funktioniert das hier|wie kannst du mir helfen|kannst du mir helfen|womit kannst du mir helfen|wobei kannst du mir helfen|was sind deine funktionen)

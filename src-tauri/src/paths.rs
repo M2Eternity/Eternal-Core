@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Where Aster keeps what it makes: one folder, `%LOCALAPPDATA%\Aster`.
 //!
 //! ```text

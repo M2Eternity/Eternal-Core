@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Whether the game under the launch window shows a picture yet, or still one flat colour.
 //!
 //! With Aster Vision the launch window goes by what the game really shows (Andrea, 28 Dec: «voglio che la finestra di

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keep the borderless shell and its WebView2 viewport on the same physical pixels.
 //! Quick settings and full-screen widgets render inside this same webview.
 use std::sync::{atomic::{AtomicBool, AtomicU64, Ordering}, OnceLock};

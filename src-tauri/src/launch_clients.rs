@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! External programs belonging to a particular launch. A path proves the role
 //! of the image, never the age of the process or ownership of its window.
 use std::{path::{Path, PathBuf}, sync::LazyLock};
@@ -156,6 +157,12 @@ impl Linked {
                 linked.images.extend(key(Path::new(path)));
             }
         }
+        // A recomp that still needs its setup, or has a new option to ask about: RecompLauncher opens its window.
+        if let ("recomp", Launch::Exe { path, .. }) = (game.source.as_str(), &game.launch) {
+            linked.images.extend(key(Path::new(path)));
+        }
+        // The launcher whose link starts the game can come forward with a question of its own.
+        if let Some(client) = crate::library::launchers::client(&game.source) { linked.images.extend(key(&client)); }
         let Some(dir) = install else { return linked; };
         let steam_id = match &game.launch {
             Launch::Uri { uri } => crate::launch_arguments::steam_id(game, uri)

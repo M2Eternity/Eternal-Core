@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Use Steam's own mounted folder indices. An index is never persisted between requests.
 use super::{connect, evaluate_value, owner_or_start, steam_owner, PAGE};
 use crate::failure::{Code, Failure};

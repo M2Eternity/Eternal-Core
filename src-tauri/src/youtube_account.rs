@@ -138,6 +138,7 @@ async fn media(app: &AppHandle, session: &embedded::Session, answer: &Value, for
         duration: answer.pointer("/videoDetails/lengthSeconds").and_then(Value::as_str).and_then(|length| length.parse().ok()),
         http_headers: std::collections::HashMap::from([("User-Agent".to_owned(), agent.to_owned())]),
         vcodec: None,
+        loudness: super::loudness(answer),
     })
 }
 

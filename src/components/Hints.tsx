@@ -172,7 +172,7 @@ function HintLine({ items, previewLanguage, device: previewDevice, standalone, o
       // AppHints uses R/RS for movement, distinct from pressing R3.
       const movement = button === "r3" && label === "Scroll" && device === "pad";
       const glyph = movement ? <span className="glyph round" style={{ "--g": 1 } as CSSProperties} data-input-glyph="">
-        <span style={{ fontSize: "82%" }}>{padProfile.family === "playstation" ? "R" : "RS"}</span>
+        <span style={{ fontSize: "82%" }}>{padProfile.family === "playstation" || padProfile.model === "steam-controller-2" ? "R" : "RS"}</span>
       </span> : centerKey && gaming ? <WindowsKeyGlyph /> : <Glyph b={button} device={device} keyLabel={keyLabels?.[0]} />;
       return <button type="button" className={"hint is-pressable" + (controlCenter ? " control-center-hint" : "")}
         aria-keyshortcuts={centerKey ? (gaming ? "Meta" : "Tab") : undefined}

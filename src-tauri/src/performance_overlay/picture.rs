@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What the performance overlay looks like. The words are drawn once, when they change; the line of the graph is a strip
 //! that slides under a fixed rectangle, by less than a pixel at a time (Andrea, 28 Dec: the graph has to be fluid, «in full
 //! FPS»). Only numbers here, no window: the same picture is for the window over a game and for a game's own frame.

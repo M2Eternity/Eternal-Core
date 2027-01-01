@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Aster as this user's Windows shell (Gaming Mode as a console).
 //!
 //! Windows starts one program after sign-in, the shell: normally Explorer, with the desktop and

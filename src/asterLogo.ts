@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { DEFAULT_ACCENT } from "./aster";
 import originalLogo from "./aster-logo.png";
 import highResolutionLogo from "../src-tauri/icons/aster-logo.png";

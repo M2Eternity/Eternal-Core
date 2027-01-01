@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Eden's own settings that Aster sets (Andrea, 11 Dec).
 //!
 //! `defaults` is written once, when Aster installs Eden, and once for copies installed before this
@@ -137,9 +138,13 @@ fn sdl_device(binding: &str) -> Option<(&str, usize)> {
     Some((guid?, port?))
 }
 
+/// A pad whose sensors Eden's own SDL reads: a Sony one, or the Steam Controller of 2026.
 fn sony_motion(guid: &str) -> bool {
-    guid.get(28..30) == Some("68") && guid.get(8..12) == Some("4c05")
-        && matches!(guid.get(16..20), Some("6802" | "c405" | "cc09" | "a00b" | "e60c" | "f20d" | "5f0e"))
+    guid.get(28..30) == Some("68") && match guid.get(8..12) {
+        Some("4c05") => matches!(guid.get(16..20), Some("6802" | "c405" | "cc09" | "a00b" | "e60c" | "f20d" | "5f0e")),
+        Some("de28") => matches!(guid.get(16..20), Some("0213" | "0313" | "0413" | "0513")),
+        _ => false,
+    }
 }
 
 fn empty_binding(binding: &str) -> bool {
@@ -151,22 +156,50 @@ fn stock_motion(binding: &str, key: &str) -> bool {
     fields.len() == 3 && fields.contains(&"engine:keyboard") && fields.contains(&key) && fields.contains(&"toggle:0")
 }
 
+/// The same text Eden writes when the DualSense is chosen as input device in its own settings.
+fn sony_binding(guid: &str, port: usize) -> String { format!("\"engine:sdl,guid:{guid},port:{port},pad:0,motion:0\"") }
+
+/// The motion of the Steam Controller (steam_motion.rs), as Eden names a pad of a motion server: its address as the GUID.
+const STEAM_MOTION: &str = "\"engine:cemuhookudp,guid:0000000000000000000000007f000001,port:26760,pad:0,motion:0\"";
+const STEAM_MOTION_NOTE: &str = ".aster-steam-motion";
+
+/// Eden puts the fields of a binding in an order of its own when it saves.
+fn same_fields(left: &str, right: &str) -> bool {
+    let fields = |binding: &str| { let mut fields: Vec<_> = binding.trim_matches('"').split(',').map(str::to_owned).collect(); fields.sort(); fields };
+    fields(left) == fields(right)
+}
+
+/// What Aster, or Eden itself, writes for the motion of a Sony pad.
+fn plain_sony_motion(binding: &str) -> bool {
+    let field = |name: &str| binding.trim_matches('"').split(',').find_map(|field| field.strip_prefix(name));
+    field("guid:").zip(field("port:").and_then(|port| port.parse().ok()))
+        .is_some_and(|(guid, port)| sony_motion(guid) && same_fields(binding, &sony_binding(guid, port)))
+}
+
+/// Eden looks for motion servers where it always does, and the first is this PC.
+fn stock_motion_server(text: &str) -> bool {
+    value(text, "Controls", "udp_input_servers\\default") == Some("true") || value(text, "Controls", "udp_input_servers")
+        .is_none_or(|servers| servers.trim_matches('"').split(',').next() == Some("127.0.0.1:26760"))
+}
+
 /// Eden reads motion separately from buttons. A manual binding can coexist with the button mapping Aster made.
-fn configure_motion(text: &mut String, player: usize, guid: &str, port: usize) -> bool {
+/// `steam`: the pad stands for a Steam Controller whose motion can be read. `noted`: Aster wrote that motion here
+/// before, which its own section no longer says once Eden has saved.
+fn configure_motion(text: &mut String, player: usize, guid: &str, port: usize, steam: bool, noted: bool) -> bool {
     let profile = format!("player_{player}_profile_name");
     if value(text, "Controls", &profile).is_some_and(|name| !name.trim_matches('"').is_empty()) { return false; }
-    // The same text Eden writes when the DualSense is chosen as input device in its own settings.
-    let binding = sony_motion(guid).then(|| format!("\"engine:sdl,guid:{guid},port:{port},pad:0,motion:0\""));
+    let steam = steam && stock_motion_server(text);
+    let binding = if steam { Some(STEAM_MOTION.to_owned()) } else { sony_motion(guid).then(|| sony_binding(guid, port)) };
     let mut changed = false;
     for (side, stock_key) in [("left", "code:55"), ("right", "code:56")] {
         let key = format!("player_{player}_motion{side}");
         let previous = value(text, "Controls", &key);
         // Core 3.5.0 (code check N0721): Eden drops the [Aster] section when it saves, so a binding that is exactly the text
         // Aster writes for the Sony pad it names counts as Aster's too, and follows the slot to the next pad.
-        let ours = |value: &str| sdl_device(value).is_some_and(|(guid, port)| sony_motion(guid)
-            && value == format!("\"engine:sdl,guid:{guid},port:{port},pad:0,motion:0\""));
-        let managed = value(text, "Aster", &key).is_some_and(|owned| Some(owned) == previous)
-            || previous.is_some_and(ours);
+        let ours = |value: &str| sdl_device(value).is_some_and(|(guid, port)| sony_motion(guid) && value == sony_binding(guid, port));
+        let managed = value(text, "Aster", &key).is_some_and(|owned| Some(owned) == previous) || previous.is_some_and(|binding|
+            // The pad that was there took its buttons away too, and gets the same motion again when it is back.
+            ours(binding) || steam && plain_sony_motion(binding) || noted && same_fields(binding, STEAM_MOTION));
         let default = value(text, "Controls", &format!("{key}\\default"));
         // Eden saves an empty binding as [empty] and drops Aster's own section when it saves its settings.
         if !managed && previous.is_some_and(|value| !stock_motion(value, stock_key) && !empty_binding(value))
@@ -222,7 +255,7 @@ fn player_lines(player: usize, guid: &str, port: usize, sdl3: bool) -> Vec<(Stri
 
 /// Map available devices in connection order at each launch. A mapping made by Aster is identifiable
 /// by its complete set of exact bindings. A changed binding makes the slot user-owned.
-fn pads_for(original: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String> {
+fn pads_with(original: &str, connected: &[[u8; 16]], sdl3: bool, steam: bool, noted: bool) -> Option<String> {
     if connected.is_empty() { return None; }
     let guids: Vec<String> = connected.iter().map(|guid| eden_guid_for(*guid, sdl3)).collect();
     let original = original.replace("\r\n", "\n");
@@ -266,7 +299,8 @@ fn pads_for(original: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String
                     changed = true;
                 }
             }
-            changed |= configure_motion(&mut next, player, guid, port);
+            // The pad that stands for the Steam Controller is the first of them.
+            changed |= configure_motion(&mut next, player, guid, port, steam && guid == guids[0] && port == 0, noted);
         } else if was_managed && value(&next, "Controls", &connected_key) != Some("false") {
             set(&mut next, "Controls", &connected_key, "false");
             changed = true;
@@ -276,7 +310,14 @@ fn pads_for(original: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String
 }
 
 #[cfg(test)]
+fn pads_for(text: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String> { pads_with(text, connected, sdl3, false, false) }
+
+#[cfg(test)]
 fn pads(text: &str, connected: &[[u8; 16]]) -> Option<String> { pads_for(text, connected, false) }
+
+fn has_steam_motion(text: &str) -> bool {
+    text.lines().any(|line| line.split_once('=').is_some_and(|(key, binding)| key.starts_with("player_") && same_fields(binding, STEAM_MOTION)))
+}
 
 fn read(file: &Path) -> Result<String, String> {
     match fs::read_to_string(file) {
@@ -320,7 +361,9 @@ pub(crate) fn prepare(user: &Path) -> Result<String, String> {
         set(&mut launch_config, "UI", "confirmStop", "2");
     }
     let sdl3 = user.parent().is_some_and(uses_sdl3);
-    let pads = match pads_for(&launch_config, &connected, sdl3) {
+    let note = user.join("config").join(STEAM_MOTION_NOTE);
+    let noted = note.exists();
+    let pads = match pads_with(&launch_config, &connected, sdl3, crate::guide::steam_controller_motion(), noted) {
         Some(text) => {
             launch_config = text;
             format!("{} connected pad(s) set as Pro Controller (SDL {})", connected.len().min(8), if sdl3 { 3 } else { 2 })
@@ -331,7 +374,11 @@ pub(crate) fn prepare(user: &Path) -> Result<String, String> {
     if launch_config != current {
         let backup = file.with_extension("ini.aster-original");
         if !current.is_empty() && !backup.exists() { fs::copy(&file, backup).map_err(|error| error.to_string())?; }
+        let steam = has_steam_motion(&launch_config);
+        // First the note: without it a power cut here would make this motion look like the player's own.
+        if steam && !noted && !has_steam_motion(&current) { fs::write(&note, "").map_err(|error| error.to_string())?; }
         crate::emulator_bios::write_emulator_config(&file, file.exists().then_some(current.as_str()), &launch_config, "Eden settings changed during launch")?;
+        if noted && !steam { let _ = fs::remove_file(&note); }
     }
     Ok(format!("{}{pads}", if wrote_defaults { "fullscreen defaults written; " } else { "" }))
 }
@@ -361,6 +408,64 @@ mod tests {
         let saved = motion.split("\n[Aster]").next().unwrap().to_owned();
         let switched = pads(&saved, &[BITDO]).unwrap();
         assert_eq!(value(&switched, "Controls", "player_0_motionleft"), Some("\"\""));
+    }
+
+    #[test]
+    fn the_steam_controllers_motion_takes_the_dualsenses_place_and_gives_it_back() {
+        const XBOX: [u8; 16] = [3, 0, 0, 0, 0x5e, 4, 0, 0, 0xea, 2, 0, 0, 0, 0, b'x', 1];
+        let keys = ["player_0_motionleft", "player_0_motionright"];
+        let read = |text: &str| keys.map(|key| value(text, "Controls", key).unwrap().to_owned());
+        // As Eden saves: Aster's section gone, the fields in another order.
+        let saved = |text: &str| text.split("\n[Aster]").next().unwrap()
+            .replace("engine:cemuhookudp,guid:0000000000000000000000007f000001,", "guid:0000000000000000000000007f000001,engine:cemuhookudp,")
+            .replace(",pad:0,motion:0", ",motion:0,pad:0");
+        let sony = pads("", &[SONY]).unwrap();
+        for sony in [sony.clone(), saved(&sony)] {
+            let steam = pads_with(&sony, &[XBOX], false, true, false).unwrap();
+            assert_eq!(read(&steam), [STEAM_MOTION, STEAM_MOTION]);
+            assert!(has_steam_motion(&steam) && !has_steam_motion(&sony));
+            assert!(pads_with(&steam, &[XBOX], false, true, true).is_none());
+            for steam in [steam.clone(), saved(&steam)] {
+                let back = pads_with(&steam, &[SONY], false, false, true).unwrap();
+                assert!(read(&back).iter().all(|binding| plain_sony_motion(binding)));
+                // Another Xbox pad, or no reading from this one: no motion.
+                assert_eq!(read(&pads_with(&steam, &[XBOX], false, false, true).unwrap()), ["\"\"", "\"\""]);
+            }
+            // Two pads: the motion is the first one's, and only its.
+            let two = pads_with("", &[XBOX, BITDO], false, true, false).unwrap();
+            assert_eq!(read(&two), [STEAM_MOTION, STEAM_MOTION]);
+            assert_eq!(value(&two, "Controls", "player_1_motionleft"), None);
+        }
+        // The player's own: another server, another pad of a server, the same one with no note of Aster's.
+        for own in ["[Controls]\nudp_input_servers\\default=false\nudp_input_servers=10.0.0.2:26760\n".to_owned(),
+            "[Controls]\nplayer_0_motionleft\\default=false\nplayer_0_motionleft=\"engine:cemuhookudp,pad:1\"\nplayer_0_motionright\\default=false\nplayer_0_motionright=\"engine:cemuhookudp,pad:1\"\n".to_owned()] {
+            assert!(!has_steam_motion(&pads_with(&own, &[XBOX], false, true, false).unwrap()));
+        }
+        let own = format!("[Controls]\nplayer_0_motionleft\\default=false\nplayer_0_motionleft={STEAM_MOTION}\n");
+        assert_eq!(value(&pads(&own, &[SONY]).unwrap(), "Controls", "player_0_motionleft"), Some(STEAM_MOTION));
+    }
+
+    #[test]
+    fn the_steam_controller_read_by_eden_itself_has_its_own_sensors() {
+        const STEAM: [u8; 16] = [3, 0, 0, 0, 0xde, 0x28, 0, 0, 0x04, 0x13, 0, 0, 2, 1, b'h', 0];
+        const XBOX: [u8; 16] = [3, 0, 0, 0, 0x5e, 4, 0, 0, 0xea, 2, 0, 0, 0, 0, b'x', 1];
+        const GUID: &str = "03000000de2800000413000002016800";
+        let motion = |text: &str, player: usize| value(text, "Controls", &format!("player_{player}_motionleft")).map(str::to_owned);
+        let alone = pads_for("", &[STEAM], true).unwrap();
+        assert_eq!(value(&alone, "Controls", "player_0_button_a"), Some(format!("\"engine:sdl,port:0,guid:{GUID},button:1\"").as_str()));
+        assert_eq!(value(&alone, "Controls", "player_0_button_dup"), Some(format!("\"engine:sdl,port:0,guid:{GUID},hat:0,direction:up\"").as_str()));
+        assert_eq!(motion(&alone, 0), Some(sony_binding(GUID, 0)));
+        assert_eq!(pads_for(&alone, &[STEAM], true), None);
+        // After an Aster that gave Eden the Xbox pad and the motion server.
+        let before = pads_with("", &[XBOX], true, true, false).unwrap();
+        assert_eq!(motion(&before, 0).as_deref(), Some(STEAM_MOTION));
+        let after = pads_with(&before, &[STEAM], true, false, true).unwrap();
+        assert_eq!(motion(&after, 0), Some(sony_binding(GUID, 0)));
+        // With a DualSense each has its own, in the order asked for.
+        let two = pads_for(&after, &[SONY, STEAM], true).unwrap();
+        assert!(motion(&two, 0).unwrap().contains("4c050000e60c") && motion(&two, 1) == Some(sony_binding(GUID, 0)));
+        // The pad is gone: another one takes its place and its motion goes with it.
+        assert_eq!(motion(&pads_for(&alone, &[XBOX], true).unwrap(), 0).as_deref(), Some("\"\""));
     }
 
     #[test]

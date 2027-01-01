@@ -19,13 +19,13 @@ pub(crate) mod melonds_core;
 const FAILED: &str = "The emulator installation did not finish successfully";
 const INVALID: &str = "The emulator package could not be verified";
 const DOWNLOAD_INTERRUPTED: Failure = Failure::fixed(Code::EmulatorDownloadInterrupted, "The emulator download was interrupted");
-const MAX_EXTRACTED: u64 = 512 * 1024 * 1024;
+const MAX_EXTRACTED: u64 = 1024 * 1024 * 1024;
 pub(crate) static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(()); // Core 3.1.0: emu_keep.rs's go back takes it too
 
 pub(crate) struct DownloadSource {
     pub(crate) url: &'static str,
-    /// Empty only for Eden's nightly builds, which publish no checksum: they are taken over HTTPS from
-    /// Eden's own server alone (Andrea, 9 Dec: «Gli update li prendi da qui per Eden»).
+    /// Empty for the newer versions of the projects that publish no checksum (Eden, Dolphin, RetroArch, Mednafen):
+    /// they are taken over HTTPS from the project's own server alone.
     pub(crate) sha256: &'static str,
     pub(crate) bytes: u64,
 }
@@ -35,14 +35,22 @@ impl DownloadSource {
     /// (each nightly has its own address).
     fn key(&self) -> String {
         if !self.sha256.is_empty() { return self.sha256.to_owned(); }
-        format!("{:x}", Sha256::digest(self.url.as_bytes()))
+        self.address_key()
     }
+
+    fn address_key(&self) -> String { format!("{:x}", Sha256::digest(self.url.as_bytes())) }
+
+    /// Whether `mark` names this file. An update without a published checksum left its address, and a later Aster
+    /// that knows the checksum of the same file does not download it again.
+    fn is(&self, mark: &str) -> bool { mark == self.key() || mark == self.address_key() }
 }
 
 pub(crate) struct Package {
     id: &'static str,
     source: DownloadSource,
     executable: &'static str,
+    /// RetroArch's cores, an archive of their own.
+    cores: Option<DownloadSource>,
 }
 
 impl Package {
@@ -50,7 +58,7 @@ impl Package {
     pub(crate) fn executable(&self) -> &'static str { self.executable }
 
     fn download_size(&self) -> u64 {
-        self.source.bytes + if self.id == "retroarch" { RETROARCH_CORES.bytes } else { 0 }
+        self.source.bytes + self.cores.as_ref().map_or(0, |cores| cores.bytes)
     }
 }
 
@@ -107,6 +115,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 9_885_102,
             },
             executable: "flycast.exe",
+            cores: None,
         },
         // Original Xbox. xbased emulates the console's kernel itself, so it needs no BIOS, MCPX or hard
         // disk image, and it reads ISO, XISO, CHD, CCI and game folders.
@@ -118,6 +127,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 12_366_578,
             },
             executable: "xbased.exe",
+            cores: None,
         },
         // Core 3.3.0: kept beside xbased, for an original Xbox that already plays with xemu (see PORTABLE).
         "xemu" => Package {
@@ -128,6 +138,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 11_420_991,
             },
             executable: "xemu.exe",
+            cores: None,
         },
         "ppsspp" => Package {
             id: "ppsspp",
@@ -137,6 +148,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 20_390_334,
             },
             executable: "PPSSPPWindows64.exe",
+            cores: None,
         },
         "xenia" => Package {
             id: "xenia",
@@ -146,6 +158,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 4_042_226,
             },
             executable: "xenia_canary.exe",
+            cores: None,
         },
         "pcsx2" => Package {
             id: "pcsx2",
@@ -155,6 +168,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 25_670_075,
             },
             executable: "pcsx2-qt.exe",
+            cores: None,
         },
         "rpcs3" => Package {
             id: "rpcs3",
@@ -164,6 +178,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 37_601_087,
             },
             executable: "rpcs3.exe",
+            cores: None,
         },
         "retroarch" => Package {
             id: "retroarch",
@@ -173,15 +188,18 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 202_509_078,
             },
             executable: "retroarch.exe",
+            cores: Some(RETROARCH_CORES),
         },
         "dolphin" => Package {
             id: "dolphin",
             source: DownloadSource {
+                // Core 4.1.0: Aster 1.4.0 ships 2612. Core stays on 2609b until 2612 is seen to wake well from Quick Resume.
                 url: "https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b-x64.7z",
                 sha256: "926eb7594d885b4fba8fd9807058d90618efab4b3d75d1ef297022ba14925133",
                 bytes: 20_028_240,
             },
             executable: "Dolphin.exe",
+            cores: None,
         },
         "cemu" => Package {
             id: "cemu",
@@ -191,6 +209,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 26_374_093,
             },
             executable: "Cemu.exe",
+            cores: None,
         },
         "azahar" => Package {
             id: "azahar",
@@ -200,6 +219,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 94_280_089,
             },
             executable: "azahar.exe",
+            cores: None,
         },
         "eden" => Package {
             id: "eden",
@@ -209,6 +229,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 31_319_001,
             },
             executable: "eden.exe",
+            cores: None,
         },
         "vita3k" => Package {
             id: "vita3k",
@@ -218,6 +239,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 24_870_235,
             },
             executable: "Vita3K.exe",
+            cores: None,
         },
         "duckstation" => Package {
             id: "duckstation",
@@ -227,6 +249,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 75_137_257,
             },
             executable: "duckstation-qt-x64-ReleaseLTCG.exe",
+            cores: None,
         },
         // mGBA's releases carry no checksum on GitHub: this one is the file's own SHA-256, as Scoop publishes it.
         "mgba" => Package {
@@ -237,6 +260,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 14_156_919,
             },
             executable: "mGBA.exe",
+            cores: None,
         },
         "mesen" => Package {
             id: "mesen",
@@ -246,6 +270,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 34_259_023,
             },
             executable: "Mesen.exe",
+            cores: None,
         },
         "melonds" => Package {
             id: "melonds",
@@ -255,6 +280,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 19_484_283,
             },
             executable: "melonDS.exe",
+            cores: None,
         },
         "mednafen" => Package {
             id: "mednafen",
@@ -264,6 +290,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 7_144_801,
             },
             executable: "mednafen.exe",
+            cores: None,
         },
         // Core 3.1.0 ("Add PS4 to 3.1.0"): shadPS4's official Windows release (github.com/shadps4-emu/shadPS4), the SDL build;
         // newer releases come through `github_release` below with GitHub's own SHA-256.
@@ -275,6 +302,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 31_725_856,
             },
             executable: "shadPS4.exe",
+            cores: None,
         },
         "mame" => Package {
             id: "mame",
@@ -284,6 +312,7 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
                 bytes: 87_626_249,
             },
             executable: "mame.exe",
+            cores: None,
         },
         _ => return None,
     })
@@ -337,10 +366,17 @@ impl Extraction<'_> {
         }
         self.remaining = self.remaining.checked_sub(size).ok_or(INVALID)?;
         fs::create_dir_all(path.parent().ok_or(INVALID)?).map_err(|_| FAILED)?;
-        let mut file = OpenOptions::new().create_new(true).write(true).open(&path).map_err(|_| INVALID)?;
-        if io::copy(&mut input.take(size + 1), &mut file).map_err(|_| INVALID)? != size {
-            return Err(INVALID.into());
+        // A full disk or an antivirus says nothing against the archive: only what is read from it can be wrong.
+        let mut file = OpenOptions::new().create_new(true).write(true).open(&path)
+            .map_err(|error| if error.kind() == io::ErrorKind::AlreadyExists { INVALID } else { FAILED })?;
+        let (mut input, mut buffer, mut copied) = (input.take(size + 1), vec![0; 64 * 1024], 0);
+        loop {
+            let read = input.read(&mut buffer).map_err(|_| INVALID)?;
+            if read == 0 { break; }
+            file.write_all(&buffer[..read]).map_err(|_| FAILED)?;
+            copied += read as u64;
         }
+        if copied != size { return Err(INVALID.into()); }
         #[cfg(windows)]
         if path.extension().and_then(|value| value.to_str()).is_some_and(|ext| ["exe", "dll"].iter().any(|name| ext.eq_ignore_ascii_case(name))) {
             // Preserve the usual Windows trust prompt when the archive was acquired by Aster.
@@ -369,6 +405,7 @@ fn unpack_7z(
     let files = &reader.archive().files;
     if files.len() > max_entries || files.iter().try_fold(max_unpacked, |budget, entry|
         budget.checked_sub(entry.size())).is_none() { return Err(INVALID.into()); }
+    let mut reason = None;
     reader.for_each_entries(|entry, input| {
         let attributes = entry.windows_attributes();
         let mode = (attributes >> 16) & 0o170000;
@@ -378,14 +415,14 @@ fn unpack_7z(
             return Err(io::Error::other(INVALID).into());
         }
         if selected.is_none_or(|paths| paths.contains(path)) {
-            extraction.write(path, entry.is_directory(), entry.size(), input).map_err(io::Error::other)?;
+            extraction.write(path, entry.is_directory(), entry.size(), input).map_err(|error| { reason = Some(error.clone()); io::Error::other(error) })?;
         }
         // Continue drains and checks CRC even for skipped files in the solid block.
         Ok(true)
     }).map_err(|error| {
         crate::failure::warn(Code::EmulatorExtractionFailed, &format!("emulator 7z: extraction failed ({error})"));
         INVALID.to_owned()
-    })
+    }).map_err(|error| reason.unwrap_or(error))
 }
 
 /// The folder holding the emulator's program: the archive's top, or the one folder an archive wraps it in.
@@ -402,7 +439,7 @@ fn unpack(archive: File, output: &Path, expected_exe: &str, seven_zip_memory_kib
     fs::create_dir(output).map_err(|_| FAILED)?;
     let mut extraction = Extraction { output, remaining: max_extracted };
     if let Some(memory_kib) = seven_zip_memory_kib {
-        unpack_7z(archive, &mut extraction, memory_kib, 4096, max_extracted, None)?;
+        unpack_7z(archive, &mut extraction, memory_kib, 16_384, max_extracted, None)?;
     } else {
         let mut zip = zip::ZipArchive::new(archive).map_err(|_| INVALID)?;
         // xbased alone ships about 3,000 entries (its mods and cheats folders).
@@ -417,23 +454,36 @@ fn unpack(archive: File, output: &Path, expected_exe: &str, seven_zip_memory_kib
     executable_folder(output, expected_exe).ok_or_else(|| INVALID.into())
 }
 
-fn mame_archive(mut verified_wrapper: File, staging: &Path) -> Result<File, String> {
-    // This offset belongs to the pinned MAME 0.289 x64 executable. Use only its 7z payload.
-    verified_wrapper.seek(SeekFrom::Start(205_824)).map_err(|_| INVALID)?;
+/// MAME comes as a small program with a 7z archive behind it. The archive starts with its own length and a checksum
+/// of its start, so it is found wherever a version has it, and the program is never run.
+fn mame_archive(mut wrapper: File, staging: &Path) -> Result<File, String> {
+    let mut start = Vec::new();
+    (&mut wrapper).take(4 * 1024 * 1024).read_to_end(&mut start).map_err(|_| INVALID)?;
+    let whole = wrapper.metadata().map_err(|_| INVALID)?.len();
+    let (at, size) = start.windows(32).enumerate().find_map(|(at, head)| {
+        if !head.starts_with(b"7z\xBC\xAF\x27\x1C") { return None; }
+        let number = |from: usize| Some(u64::from_le_bytes(head[from..from + 8].try_into().ok()?));
+        let mut sum = flate2::Crc::new();
+        sum.update(&head[12..32]);
+        let size = number(12)?.checked_add(number(20)?)?.checked_add(32)?;
+        (sum.sum().to_le_bytes() == head[8..12] && size <= whole - at as u64).then_some((at as u64, size))
+    }).ok_or(INVALID)?;
+    wrapper.seek(SeekFrom::Start(at)).map_err(|_| INVALID)?;
     let mut output = OpenOptions::new().create_new(true).read(true).write(true)
         .open(staging.join("mame.7z")).map_err(|_| FAILED)?;
-    if io::copy(&mut verified_wrapper, &mut output).map_err(|_| FAILED)? != 87_420_425 {
-        return Err(INVALID.into());
-    }
+    if io::copy(&mut wrapper.take(size), &mut output).map_err(|_| FAILED)? != size { return Err(INVALID.into()); }
     output.seek(SeekFrom::Start(0)).map_err(|_| FAILED)?;
     Ok(output)
 }
 
+/// What an archive may ask to be opened: the largest today is RPCS3's, 192 MiB of dictionary.
+const UNPACK_MEMORY_KIB: usize = 320 * 1024;
+
 fn unpack_retroarch(base: File, cores: File, output: &Path, expected_exe: &str) -> Result<PathBuf, String> {
     fs::create_dir(output).map_err(|_| FAILED)?;
-    let base_budget = 544 * 1024 * 1024;
+    let base_budget = 1024 * 1024 * 1024;
     let mut extraction = Extraction { output, remaining: base_budget };
-    unpack_7z(base, &mut extraction, 96 * 1024, 16_384, base_budget, None)?;
+    unpack_7z(base, &mut extraction, UNPACK_MEMORY_KIB, 32_768, base_budget, None)?;
     let contents = output.join(RETROARCH_ROOT);
     if !contents.join(expected_exe).is_file() { return Err(INVALID.into()); }
     unpack_retroarch_cores(cores, output, &retroarch_core_paths())?;
@@ -446,8 +496,8 @@ fn retroarch_core_paths() -> HashSet<PathBuf> {
 }
 
 fn unpack_retroarch_cores(cores: File, output: &Path, selected: &HashSet<PathBuf>) -> Result<(), String> {
-    let mut extraction = Extraction { output, remaining: 224 * 1024 * 1024 };
-    unpack_7z(cores, &mut extraction, 96 * 1024, 256, 1500 * 1024 * 1024, Some(selected))?;
+    let mut extraction = Extraction { output, remaining: 512 * 1024 * 1024 };
+    unpack_7z(cores, &mut extraction, UNPACK_MEMORY_KIB, 1024, 4096 * 1024 * 1024, Some(selected))?;
     if selected.iter().any(|path| !output.join(path).is_file()) { return Err(INVALID.into()); }
     Ok(())
 }
@@ -457,10 +507,10 @@ fn unpack_retroarch_cores(cores: File, output: &Path, selected: &HashSet<PathBuf
 fn missing_retroarch_cores(target: &Path, package: &Package) -> Result<HashSet<PathBuf>, String> {
     let cores = target.join("cores");
     let exe = target.join(package.executable);
-    if package.id != "retroarch" || package.source.sha256.is_empty()
+    if package.id != "retroarch"
         || !target.ancestors().all(plain_path) || !plain_path(&cores) || !cores.is_dir()
         || !plain_path(&exe) || !exe.is_file() || !plain_path(&target.join(PACKAGE_MARK))
-        || installed_package(target).as_deref() != Some(package.source.sha256) {
+        || installed_package(target).is_none() {
         return Err("Choose emulator executable".into());
     }
     let mut missing = HashSet::new();
@@ -471,6 +521,10 @@ fn missing_retroarch_cores(target: &Path, package: &Package) -> Result<HashSet<P
             Err(error) if error.kind() == io::ErrorKind::NotFound => { missing.insert(member); }
             _ => return Err(FAILED.into()),
         }
+    }
+    // Cores go only beside the RetroArch they were made for.
+    if !missing.is_empty() && !installed_package(target).is_some_and(|mark| package.source.is(&mark)) {
+        return Err("Choose emulator executable".into());
     }
     Ok(missing)
 }
@@ -538,7 +592,9 @@ pub(crate) async fn download(id: &str, package: &DownloadSource, path: &Path, ca
     let client = reqwest::Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|redirect| {
-            let allowed = matches!(redirect.url().host_str(), Some("github.com" | "release-assets.githubusercontent.com" |
+            // The assistant's models are on Hugging Face, which hands them out from its own servers.
+            let allowed = redirect.url().host_str().is_some_and(|host| host.ends_with(".hf.co"))
+                || matches!(redirect.url().host_str(), Some("huggingface.co" | "github.com" | "release-assets.githubusercontent.com" |
                 "objects.githubusercontent.com" | "buildbot.libretro.com" | "dl.dolphin-emu.org" | "stable.eden-emu.dev" | "nightly.eden-emu.dev" |
                 "mednafen.github.io"));
             if allowed && redirect.previous().len() < 5 { redirect.follow() } else { redirect.error("Unexpected package redirect") }
@@ -615,7 +671,7 @@ pub(crate) async fn download(id: &str, package: &DownloadSource, path: &Path, ca
     Ok(Some(file.into_std().await))
 }
 
-async fn download_resumable(id: &str, package: &DownloadSource, path: &Path, cancelled: Option<&AtomicBool>,
+pub(crate) async fn download_resumable(id: &str, package: &DownloadSource, path: &Path, cancelled: Option<&AtomicBool>,
     progress: impl Fn(&str, u64),
 ) -> Result<Option<File>, String> {
     // R121, 9 Dec: buildbot.libretro.com dropped TLS handshakes for about a minute and two retries within
@@ -645,8 +701,8 @@ struct DownloadedPackage {
     cores: Option<(File, PathBuf)>,
 }
 
-fn retroarch_cores_download(root: &Path) -> PathBuf {
-    root.join(format!(".retroarch-cores-{}.download", RETROARCH_CORES.sha256))
+fn retroarch_cores_download(root: &Path, cores: &DownloadSource) -> PathBuf {
+    root.join(format!(".retroarch-cores-{}.download", cores.key()))
 }
 
 async fn download_package(root: &Path, package: &Package, cancelled: Option<&AtomicBool>,
@@ -654,9 +710,9 @@ async fn download_package(root: &Path, package: &Package, cancelled: Option<&Ato
 ) -> Result<Option<DownloadedPackage>, String> {
     let archive_path = root.join(format!(".{}-{}.download", package.id, package.source.key()));
     let Some(archive) = download_resumable(package.id, &package.source, &archive_path, cancelled, &progress).await? else { return Ok(None); };
-    let cores = if package.id == "retroarch" {
-        let path = retroarch_cores_download(root);
-        let Some(file) = download_resumable("retroarch cores", &RETROARCH_CORES, &path, cancelled, |phase, received| {
+    let cores = if let Some(cores) = &package.cores {
+        let path = retroarch_cores_download(root, cores);
+        let Some(file) = download_resumable("retroarch cores", cores, &path, cancelled, |phase, received| {
             progress(phase, package.source.bytes + received);
         }).await? else { return Ok(None); };
         Some((file, path))
@@ -713,7 +769,7 @@ pub(crate) async fn install_in_background(app: &AppHandle, package: Package) -> 
     result
 }
 
-async fn install_reporting(package: Package, report: impl Fn(&str, u64, u64)) -> Result<(), String> {
+async fn install_reporting(mut package: Package, report: impl Fn(&str, u64, u64)) -> Result<(), String> {
     let _installing = INSTALL.lock().await;
     let root = directory();
     prepare_root(&root)?;
@@ -725,6 +781,11 @@ async fn install_reporting(package: Package, report: impl Fn(&str, u64, u64)) ->
         crate::log::info(&format!("emulator {}: the version from an interrupted update is back in place", package.id));
         return Ok(());
     }
+    // A RetroArch that has updated itself takes the cores of its own version.
+    if package.id == "retroarch" && installed_package(&target).is_some_and(|mark| !package.source.is(&mark))
+        && missing_retroarch_cores(&target, &package).is_err() {
+        if let Ok((newer, _)) = newest("retroarch").await { package = newer; }
+    }
     // The folder is there without its program (an antivirus took it, a disk error): it is installed again
     // around the player's data.
     let broken = target.is_dir() && plain_path(&target) && !target.join(package.executable).exists();
@@ -735,11 +796,12 @@ async fn install_reporting(package: Package, report: impl Fn(&str, u64, u64)) ->
     } else { None };
     let install_xenia_patches = package.id == "xenia";
     let stage = Staging::create(&root).map_err(|_| FAILED)?;
-    let total = if repair.is_some() { RETROARCH_CORES.bytes } else { package.download_size() };
+    let total = match &package.cores { Some(cores) if repair.is_some() => cores.bytes, _ => package.download_size() };
     let progress = |phase: &str, received: u64| report(phase, received, total);
     if let Some(selected) = repair {
-        let path = retroarch_cores_download(&root);
-        let archive = download_resumable("retroarch cores", &RETROARCH_CORES, &path, None, &progress).await?.ok_or(FAILED)?;
+        let cores = package.cores.as_ref().ok_or(FAILED)?;
+        let path = retroarch_cores_download(&root, cores);
+        let archive = download_resumable("retroarch cores", cores, &path, None, &progress).await?.ok_or(FAILED)?;
         progress("extract", total);
         return tauri::async_runtime::spawn_blocking(move || {
             unpack_retroarch_cores(archive, &stage.0, &selected)?;
@@ -804,12 +866,8 @@ fn build_contents(stage: &Path, package: &Package, archive: File, cores: Option<
     } else {
         let mame = package.id == "mame";
         let archive = if mame { mame_archive(archive, stage)? } else { archive };
-        let memory_kib = (mame || package.source.url.ends_with(".7z")).then_some(match package.id {
-            "rpcs3" => 224 * 1024, // 192 MiB dictionary plus decoder and BCJ2 overhead
-            "vita3k" => 128 * 1024, // 96 MiB dictionary plus decoder and BCJ2 overhead
-            _ => 96 * 1024,
-        });
-        let max_extracted = if mame { 600 * 1024 * 1024 } else { MAX_EXTRACTED };
+        let memory_kib = (mame || package.source.url.ends_with(".7z")).then_some(UNPACK_MEMORY_KIB);
+        let max_extracted = if mame { 1536 * 1024 * 1024 } else { MAX_EXTRACTED };
         // Dolphin, Cemu and Azahar put everything in one folder named after the version («Cemu_2.6»).
         unpack(archive, &contents, package.executable, memory_kib, max_extracted)?
     };
@@ -944,7 +1002,7 @@ fn shipped_folders(id: &str) -> &'static [&'static str] {
         "dolphin" => &["Sys"],
         "ppsspp" => &["assets"],
         // Aster 1.3.5: MAME's game lists and plugins too.
-        "mame" => &["hash", "plugins"],
+        "mame" => &["hash", "plugins", "bgfx"],
         _ => &[],
     }
 }
@@ -1223,13 +1281,26 @@ fn recover(root: &Path, clean: bool) {
 /// downloading it at every start would not help. The player can still install it.
 fn repaired(root: &Path, id: &str) -> PathBuf { root.join(format!(".repaired-{id}")) }
 
+/// The newest package that could not be opened here, one line for each time. A version packed in a way this Aster does
+/// not know is not downloaded again at every start; the next version is tried as usual.
+fn refused(root: &Path, id: &str) -> PathBuf { root.join(format!(".refused-{id}-{}", env!("CARGO_PKG_VERSION"))) }
+
+fn refuse(root: &Path, id: &str, key: &str) {
+    let path = refused(root, id);
+    let before = fs::read_to_string(&path).ok().filter(|text| text.lines().all(|line| line == key)).unwrap_or_default();
+    let _ = fs::write(path, format!("{before}{key}\n"));
+}
+
+fn is_refused(root: &Path, id: &str, key: &str) -> bool {
+    fs::read_to_string(refused(root, id)).is_ok_and(|text| text.lines().filter(|line| *line == key).count() >= 3)
+}
+
 fn installed_package(target: &Path) -> Option<String> {
     fs::read_to_string(target.join(PACKAGE_MARK)).ok().map(|value| value.trim().to_owned())
 }
 
 /// Where each emulator publishes its Windows builds on GitHub, and which release file is the portable one.
-/// RetroArch, Dolphin, Eden and Mednafen publish elsewhere, and MAME's installer has no fixed layout: those
-/// keep the package this Aster ships.
+/// RetroArch, Dolphin, Mednafen and Eden publish on servers of their own (`newest`).
 fn github_release(id: &str) -> Option<(&'static str, fn(&str) -> bool)> {
     Some(match id {
         "flycast" => ("flyinghead/flycast", |name| name.starts_with("flycast-win64-") && name.ends_with(".zip")),
@@ -1247,6 +1318,7 @@ fn github_release(id: &str) -> Option<(&'static str, fn(&str) -> bool)> {
         "mesen" => ("nesdev-org/MesenCE", |name| name.starts_with("mesen_") && name.ends_with("_windows.zip")),
         "melonds" => ("melonDS-emu/melonDS", |name| name.starts_with("melonds-") && name.ends_with("-windows-x86_64.zip")),
         "xemu" => ("xemu-project/xemu", |name| name == "xemu-win-x86_64-release.zip"), // Core 3.3.0: see PORTABLE
+        "mame" => ("mamedev/mame", |name| name.starts_with("mame") && name.ends_with("b_x64.exe")),
         _ => return None,
     })
 }
@@ -1271,11 +1343,18 @@ pub(crate) fn github_asset(repo: &str, release: &serde_json::Value, matches: fn(
 /// the older package this Aster ships.
 async fn newest(id: &'static str) -> Result<(Package, String), String> {
     let pinned = package(id).ok_or(FAILED)?;
-    if id == "eden" { return newest_eden(pinned).await; }
-    let Some((repo, matches)) = github_release(id) else {
+    if !crate::eternal::aster_guards::emulator_raises_itself(id) { // Core 4.1.0: the version Core pins is the newest
         let version = pinned.source.url.rsplit('/').next().unwrap_or_default().to_owned();
         return Ok((pinned, version));
-    };
+    }
+    match id {
+        "eden" => return newest_eden(pinned).await,
+        "dolphin" => return newest_dolphin(pinned).await,
+        "mednafen" => return newest_mednafen(pinned).await,
+        "retroarch" => return newest_retroarch(pinned).await,
+        _ => {}
+    }
+    let (repo, matches) = github_release(id).ok_or(FAILED)?;
     let request = crate::art::client().get(format!("https://api.github.com/repos/{repo}/releases/latest"))
         .header("Accept", "application/vnd.github+json");
     let release = crate::art::fetch_json(request).await.map_err(|reason| format!("GitHub did not answer: {reason}"))?;
@@ -1286,7 +1365,68 @@ async fn newest(id: &'static str) -> Result<(Package, String), String> {
     let (url, sha256, bytes) = github_asset(repo, &release, matches).ok_or("the release has no verifiable Windows file")?;
     // A handful of short strings per start, for as long as Aster runs.
     let source = DownloadSource { url: Box::leak(url.into_boxed_str()), sha256: Box::leak(sha256.into_boxed_str()), bytes };
-    Ok((Package { id, source, executable: pinned.executable }, tag))
+    Ok((Package { id, source, executable: pinned.executable, cores: None }, tag))
+}
+
+/// A file on its project's own server, which publishes no checksum: known by its address and its size.
+async fn on_server(url: String) -> Result<DownloadSource, String> {
+    let head = crate::art::client().head(&url).send().await.map_err(|_| "the server did not answer")?;
+    // The answer has no body: its length is in the header only.
+    let bytes = head.status().is_success().then(|| head.headers().get(reqwest::header::CONTENT_LENGTH)?.to_str().ok()?.parse::<u64>().ok()).flatten()
+        .filter(|size| (1..=1536 * 1024 * 1024).contains(size)).ok_or("the newest version has no size")?;
+    // A handful of short strings per start, for as long as Aster runs.
+    Ok(DownloadSource { url: Box::leak(url.into_boxed_str()), sha256: "", bytes })
+}
+
+async fn page(url: &str) -> Result<String, String> {
+    let answer = crate::art::client().get(url).send().await.and_then(reqwest::Response::error_for_status)
+        .map_err(|error| error.without_url().to_string())?;
+    answer.text().await.map_err(|error| error.without_url().to_string())
+}
+
+/// The highest version a page names between `before` and `after`: figures and dots only, so no test version.
+fn highest_version(page: &str, before: &str, after: &str) -> Option<String> {
+    page.match_indices(before).filter_map(|(at, _)| {
+        let rest = &page[at + before.len()..];
+        let version = &rest[..rest.find(|c: char| !c.is_ascii_digit() && c != '.')?];
+        rest[version.len()..].starts_with(after).then_some(())?;
+        let parts = version.split('.').map(str::parse).collect::<Result<Vec<u32>, _>>().ok()?;
+        (2..=4).contains(&parts.len()).then_some((parts, version))
+    }).max().map(|(_, version)| version.to_owned())
+}
+
+/// Dolphin's build for this PC, from the answer its own updater reads.
+fn dolphin_build(release: &serde_json::Value) -> Option<(String, String)> {
+    let version = release.get("shortrev")?.as_str()?;
+    if version.is_empty() || version.len() > 20 || !version.bytes().all(|byte| byte.is_ascii_alphanumeric()) { return None; }
+    let url = format!("https://dl.dolphin-emu.org/releases/{version}/dolphin-{version}-x64.7z");
+    release.get("artifacts")?.as_array()?.iter().any(|file| file.get("url").and_then(serde_json::Value::as_str) == Some(&url))
+        .then(|| (version.to_owned(), url))
+}
+
+async fn newest_dolphin(pinned: Package) -> Result<(Package, String), String> {
+    let release = crate::art::fetch_json(crate::art::client().get("https://dolphin-emu.org/update/latest/beta/")).await
+        .map_err(|reason| format!("Dolphin's server did not answer: {reason}"))?;
+    let (version, url) = dolphin_build(&release).ok_or("Dolphin's newest version has no Windows build")?;
+    if url == pinned.source.url { return Ok((pinned, version)); }
+    Ok((Package { source: on_server(url).await?, ..pinned }, version))
+}
+
+async fn newest_mednafen(pinned: Package) -> Result<(Package, String), String> {
+    let list = page("https://mednafen.github.io/releases/").await?;
+    let version = highest_version(&list, "/releases/files/mednafen-", "-win64.zip").ok_or("Mednafen's page names no version")?;
+    let url = format!("https://mednafen.github.io/releases/files/mednafen-{version}-win64.zip");
+    if url == pinned.source.url { return Ok((pinned, version)); }
+    Ok((Package { source: on_server(url).await?, ..pinned }, version))
+}
+
+async fn newest_retroarch(pinned: Package) -> Result<(Package, String), String> {
+    let list = page("https://buildbot.libretro.com/stable/").await?;
+    let version = highest_version(&list, "/stable/", "/").ok_or("RetroArch's server names no version")?;
+    let file = |name: &str| format!("https://buildbot.libretro.com/stable/{version}/windows/x86_64/{name}");
+    if file("RetroArch.7z") == pinned.source.url { return Ok((pinned, version)); }
+    let (source, cores) = (on_server(file("RetroArch.7z")).await?, on_server(file("RetroArch_cores.7z")).await?);
+    Ok((Package { source, cores: Some(cores), ..pinned }, version))
 }
 
 /// The Windows x64 build of an Eden nightly, from the release's notes: only a link to Eden's nightly server,
@@ -1308,12 +1448,7 @@ async fn newest_eden(pinned: Package) -> Result<(Package, String), String> {
     let tag = release.get("tag_name").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
     let notes = release.get("body").and_then(serde_json::Value::as_str).unwrap_or_default();
     let url = eden_windows_build(&tag, notes).ok_or("the nightly has no Windows build")?;
-    let head = crate::art::client().head(&url).send().await.map_err(|_| "Eden's server did not answer")?;
-    // The answer has no body: its length is in the header only.
-    let bytes = head.status().is_success().then(|| head.headers().get(reqwest::header::CONTENT_LENGTH)?.to_str().ok()?.parse::<u64>().ok()).flatten()
-        .filter(|size| (1..=1536 * 1024 * 1024).contains(size)).ok_or("the nightly has no size")?;
-    let source = DownloadSource { url: Box::leak(url.into_boxed_str()), sha256: "", bytes };
-    Ok((Package { id: "eden", source, executable: pinned.executable }, tag))
+    Ok((Package { source: on_server(url).await?, ..pinned }, tag))
 }
 
 /// Request 127: 45 seconds after every start, each emulator Aster installed is brought to the newest version,
@@ -1347,12 +1482,15 @@ pub(crate) fn update_in_background(app: AppHandle) {
             let whole = target.join(package.executable).exists();
             let key = package.source.key();
             if whole {
-                if installed_package(&target) == Some(package.source.key()) { continue; }
+                if installed_package(&target).is_some_and(|mark| package.source.is(&mark)) { continue; }
                 if !crate::eternal::emu_keep::may_update(&app, id, &target, &version) { continue; } // Core 3.1.0 (item 11)
             } else {
                 if fs::read_to_string(repaired(&root, id)).is_ok_and(|done| done == key) { continue; }
                 crate::log::warn(&format!("emulator {id}: its program is missing, it is installed again around the player's data"));
             }
+            // With its size: a file still being put on the server is another one when it is whole.
+            let attempt = format!("{key}-{}", package.download_size());
+            if is_refused(&root, id, &attempt) { continue; }
             let cancel = std::sync::Arc::new(AtomicBool::new(false));
             if let Ok(mut running) = UPDATE_CANCEL.lock() { running.push((id, cancel.clone())); }
             let result = update(&app, &root, &target, package, &version, &cancel).await;
@@ -1370,6 +1508,7 @@ pub(crate) fn update_in_background(app: AppHandle) {
                     "waiting"
                 }
                 Err(error) => {
+                    if error.message() == INVALID { refuse(&root, id, &attempt); }
                     crate::failure::warn(error.code.or(Code::EmulatorUpdateFailed), &format!("emulator {id}: update failed ({error})"));
                     "failed"
                 }
@@ -1382,6 +1521,8 @@ pub(crate) fn update_in_background(app: AppHandle) {
 /// The updates running now, each with the switch that stops it. One runs at a time, but the list keeps
 /// the cancel tied to the emulator the player picked in the activity menu.
 static UPDATE_CANCEL: std::sync::Mutex<Vec<(&'static str, std::sync::Arc<AtomicBool>)>> = std::sync::Mutex::new(Vec::new());
+/// Every download and installation of an emulator holds it, not only the updates.
+pub(crate) fn updating() -> bool { INSTALL.try_lock().is_err() }
 
 /// One emulator's update or background install, as a row of the activity menu (src/emulatorUpdates.ts).
 /// `phase` is download, install, done, cancelled, waiting (the emulator is open) or failed.
@@ -1403,12 +1544,12 @@ pub fn emulator_update_cancel(preset: String) {
 }
 
 /// Half-downloaded archives of versions that are no longer the newest.
-fn remove_stale_downloads(root: &Path, id: &str, current: &str) {
+fn remove_stale_downloads(root: &Path, id: &str, current: &[PathBuf]) {
     let Ok(entries) = fs::read_dir(root) else { return };
     let prefix = format!(".{id}-");
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&prefix) && name.ends_with(".download") && name != current {
+        if name.starts_with(&prefix) && name.ends_with(".download") && !current.contains(&entry.path()) {
             let _ = fs::remove_file(entry.path());
         }
     }
@@ -1417,9 +1558,9 @@ fn remove_stale_downloads(root: &Path, id: &str, current: &str) {
 /// `Ok(false)` when the player cancelled it.
 async fn update(app: &AppHandle, root: &Path, target: &Path, package: Package, version: &str, cancel: &AtomicBool) -> Result<bool, Failure> {
     let _installing = INSTALL.lock().await;
-    if package.id != "retroarch" {
-        remove_stale_downloads(root, package.id, &format!(".{}-{}.download", package.id, package.source.key()));
-    }
+    let current: Vec<PathBuf> = std::iter::once(root.join(format!(".{}-{}.download", package.id, package.source.key())))
+        .chain(package.cores.as_ref().map(|cores| retroarch_cores_download(root, cores))).collect();
+    remove_stale_downloads(root, package.id, &current);
     let id = package.id;
     let total = package.download_size();
     report_update(app, id, "download", 0, total, version, true);
@@ -1437,6 +1578,11 @@ async fn update(app: &AppHandle, root: &Path, target: &Path, package: Package, v
         let open = || program.exists() && crate::emulators::managed_binary_running(&program).unwrap_or(true);
         if open() { return Err(BUSY); }
         let fresh = checked_contents(&stage.0, &package, archive, cores, &archive_path, extra_path.as_deref())?;
+        // The ScummVM core and the data Aster gives it go together: the one here stays until Aster has data for the next.
+        let scummvm = target.join("cores/scummvm_libretro.dll");
+        if package.id == "retroarch" && crate::retrobios::catalog::scummvm::compatible(&scummvm) {
+            fs::copy(&scummvm, fresh.join("cores/scummvm_libretro.dll")).map_err(|_| FAILED)?;
+        }
         replace_when(&root, &target, &fresh, || {
             // No game starts between this look and the new version being in place.
             #[cfg(windows)]
@@ -1463,6 +1609,7 @@ mod tests {
             id: "retroarch",
             executable: "retroarch.exe",
             source: DownloadSource { url: "", sha256: "fixture", bytes: 1 },
+            cores: None,
         };
         let target = root.join(package.id);
         fs::create_dir_all(target.join("cores")).unwrap();
@@ -1610,7 +1757,36 @@ mod tests {
         assert_eq!(github_asset(repo, &elsewhere, matches), None);
         let unverified = serde_json::json!({ "assets": [asset("pcsx2-v2.9.0-windows-x64-Qt.7z", good, None)] });
         assert_eq!(github_asset(repo, &unverified, matches), None);
-        assert!(github_release("eden").is_none() && github_release("mame").is_none());
+        // Every emulator Aster installs has a place its newest version comes from.
+        assert!(PORTABLE.iter().all(|id| package(id).is_some()
+            && (github_release(id).is_some() || matches!(*id, "eden" | "dolphin" | "mednafen" | "retroarch"))));
+        let (_, mame) = github_release("mame").unwrap();
+        assert!(mame("mame0290b_x64.exe") && !mame("mame0290b_arm64.exe") && !mame("mame0290s.zip"));
+    }
+
+    #[test]
+    fn the_newest_version_on_a_projects_own_server_is_found() {
+        let list = r#"<a href="/stable/1.9.9/">1.9.9</a><a href="/stable/1.22.2/">1.22.2</a><a href="/stable/1.10.0/">x</a><a href="/stable/test/">y</a>"#;
+        assert_eq!(highest_version(list, "/stable/", "/").as_deref(), Some("1.22.2"));
+        let page = r#"<a href="/releases/files/mednafen-1.33.0-UNSTABLE-win64.zip"><a href="/releases/files/mednafen-1.32.1-win64.zip"><a href="/releases/files/mednafen-1.29.0-win64.zip">"#;
+        assert_eq!(highest_version(page, "/releases/files/mednafen-", "-win64.zip").as_deref(), Some("1.32.1"));
+        assert_eq!(highest_version("nothing", "/stable/", "/"), None);
+        let good = "https://dl.dolphin-emu.org/releases/2612/dolphin-2612-x64.7z";
+        let release = |version: &str, url: &str| serde_json::json!({ "shortrev": version, "artifacts": [{ "system": "Windows x64", "url": url }] });
+        assert_eq!(dolphin_build(&release("2612", good)), Some(("2612".into(), good.into())));
+        assert_eq!(dolphin_build(&release("2612", "https://example.com/dolphin-2612-x64.7z")), None);
+        assert_eq!(dolphin_build(&release("../2612", good)), None);
+    }
+
+    #[test]
+    fn a_package_that_cannot_be_opened_is_left_alone_after_three_tries() {
+        let stage = Staging::create(&std::env::temp_dir()).unwrap();
+        for _ in 0..2 { refuse(&stage.0, "dolphin", "a"); }
+        assert!(!is_refused(&stage.0, "dolphin", "a"));
+        refuse(&stage.0, "dolphin", "a");
+        assert!(is_refused(&stage.0, "dolphin", "a") && !is_refused(&stage.0, "dolphin", "b"));
+        refuse(&stage.0, "dolphin", "b");
+        assert!(!is_refused(&stage.0, "dolphin", "b") && !is_refused(&stage.0, "dolphin", "a"));
     }
 
     #[test]

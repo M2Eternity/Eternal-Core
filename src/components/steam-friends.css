@@ -1,6 +1,7 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The compact board shows the list as a whole. Focus moves between contacts
    without opening a conversation or changing the background. */
-.cc-widget-steamFriends:has(.sf-mini) > .cc-card-heading { display: none; }
+.cc-widget-friends:has(.sf-mini) > .cc-card-heading { display: none; }
 .sf-mini, .sf-page {
   /* Andrea, 22 Dec: «L'online è sempre verde»: one colour, and the small pad over the face says who is playing. */
   --sf-online: #a4e585;
@@ -87,6 +88,8 @@ button.sf-person:is([aria-current=true], :hover, :focus) { background: var(--ui-
 .sf-list .setup-scroll-viewport.sf-people { padding: .5rem .6rem; scroll-padding: .5rem; }
 .sf-list .setup-scroll-viewport.sf-people:is(.has-before,.has-after) { padding-inline-end: 1.65rem; }
 .sf-chat > header { flex: none; }
+/* At the bottom of the card, whatever is above it: the same place for every friend. */
+.sf-chat > .sf-action { flex: none; margin-block-start: auto; }
 .sf-chat-log {
   flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; overscroll-behavior: contain;
   display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding: .5rem .15rem;

@@ -256,7 +256,7 @@ const storeList: Game[] = storeSeeds.map(([name, appid, price, discount]) => ({
 }));
 
 let settings: Settings = {
-  sources: { steam: true, epic: true, gog: true, xbox: true, ubisoft: false, amazon: true, ea: false, battlenet: true, itch: true },
+  sources: { steam: true, epic: true, gog: true, xbox: true, ubisoft: false, amazon: true, ea: false, battlenet: true, itch: true, recomp: true, hydra: false, kryoto: false, ascendara: false },
   steamgriddbKey: "",
   language: "",
   gamePass: true,
@@ -301,7 +301,7 @@ let steamKey = "";
 let xboxTag: string | null = null;
 let autostart = false;
 /** As on the Ally: Xbox mode, Developer Mode off, so setup has the home app to offer. */
-const fullScreen = { active: false, canSwitch: true };
+const fullScreen = { active: false, canSwitch: true, hibernates: true };
 const listeners = new Map<GameEvent, Set<(p: unknown) => void>>();
 const emit = (e: GameEvent, payload: unknown) => listeners.get(e)?.forEach((cb) => cb(payload));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

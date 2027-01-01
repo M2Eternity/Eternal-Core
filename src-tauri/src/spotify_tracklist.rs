@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The whole track list of a playlist, an album or an artist's popular tracks, asked from
 //! Spotify itself with the signed-in Connect session (the same requests librespot makes for
 //! its own playlist and metadata reading), instead of the rows the web player happens to keep

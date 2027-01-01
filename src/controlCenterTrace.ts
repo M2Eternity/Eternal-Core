@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { api, isTauri } from "./api";
 import { traceMove } from "./eternal/look/motionTrace"; // Core 3.0.0 (M4): the [motion] line for the opening
 import { markOpenAsked, watchOpenSteps } from "./eternal/controlCenter/openSteps"; // Core 4.0.0 (tour 26): each open's steps

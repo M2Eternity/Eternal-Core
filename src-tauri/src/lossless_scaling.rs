@@ -532,9 +532,9 @@ fn fills_most(window: windows_sys::Win32::Foundation::HWND) -> bool {
     known && area(&rect) * 2 >= area(&screen.rcMonitor)
 }
 
-/// Whether something of Aster's is over the game.
+/// Whether something of Aster's is over the game, or the game rests around a sleep.
 #[cfg(windows)]
-fn set_aside() -> bool { crate::panel_hold::active() || crate::guide::presented() || crate::launch_curtain::covering_main() }
+fn set_aside() -> bool { crate::panel_hold::active() && !crate::panel_hold::for_voice() || crate::sleep_rest::active() || crate::guide::presented() || crate::launch_curtain::covering_main() }
 
 /// What `follow` acts on, cheap to look at.
 #[cfg(windows)]

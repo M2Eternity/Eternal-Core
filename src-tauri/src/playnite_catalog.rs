@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Explicit, read-only import from the Playnite library selected by the player.
 use crate::model::{Game, Launch};
 use serde::Deserialize;

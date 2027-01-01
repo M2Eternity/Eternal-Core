@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Which per-game media "Delete downloaded themes" and "Delete downloaded soundbites"
 // act on. Kept free of app state so the rules can be checked on their own:
 // deleting themes never touches a Launch Curtain soundbite, and the other way round.

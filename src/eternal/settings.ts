@@ -266,6 +266,9 @@ export interface EternalSettings {
    *  the shared anti-cheat check says clear (anticheat.rs). Read by Rust (aster_guards.rs `aster_vision`). The row per game
    *  comes with drawing 50. */
   asterVision?: Record<string, boolean>;
+  /** Core 4.1.0: Epic games (ids to true) that keep Epic's overlay, which Aster 1.4 puts aside while they run (game/epicOverlay.tsx).
+   *  Read by Rust (aster_guards.rs `puts_epic_overlay_aside`). */
+  epicOverlayOn?: Record<string, boolean>;
   /** Core 3.5.0: Aster 1.3's automatic Windows sign-in and lock on leaving Gaming Mode (console_logon.rs). Off until he turns it
    *  on; Rust refuses to turn sign-in on without it (aster_guards.rs `windows_sign_in`). The row comes with drawing 52. */
   windowsSignIn?: boolean;
@@ -588,6 +591,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   asterVision: {},
   windowsSignIn: false,
   asterVisionHeld: [],
+  epicOverlayOn: {},
   asterVisionChecked: {},
   windowsSignInAfterSleep: false,
   windowsLockOnLeave: false,

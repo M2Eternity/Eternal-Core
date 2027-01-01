@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The Playhub WPF stages are measured in device-independent pixels. */
 @property --ph-x { syntax: "<length>"; initial-value: 0px; inherits: false; }
 @property --ph-y { syntax: "<length>"; initial-value: 0px; inherits: false; }

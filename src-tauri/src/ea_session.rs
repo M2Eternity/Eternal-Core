@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::{fs::File, io::{Read, Seek, SeekFrom}, path::Path};
 
 /// Consult the EA client's own most recent authentication transition in this Windows profile.

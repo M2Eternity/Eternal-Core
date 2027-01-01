@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Only the page itself reads these. Inherited, they made the engine work out everything inside the page again
    at the first and at the last step of every scroll: 30 ms with a few hundred covers. */
 @property --setup-scroll-before { syntax: "<color>"; inherits: false; initial-value: #000; }
@@ -19,6 +20,34 @@
 .setup-scroll-viewport.has-before { --setup-scroll-before: transparent; }
 .setup-scroll-viewport.has-after { --setup-scroll-after: transparent; }
 .setup-scroll-viewport:is(.has-before, .has-after) { padding-inline-end: max(13px, 1.4rem); }
+/* Lists whose first row is too near the edge of the box: it cut the light of the focus. The box reaches further out and
+   the rows stay where they were. `--list-top`, `--list-bottom` and `--list-start` are the room each list has always kept
+   around its rows; `--list-rise` and `--list-drop` are only what the light still lacks, because a longer reach would lie
+   over the field or the button next to the list and take its clicks. What scrolls away fades where it did.
+   The game's own menu does the same in game-quick-menu.css. */
+.setup-scroll-frame.is-panel-list > .setup-scroll-viewport:is(.aster-settings-categories, .game-edition-list, .artpick-grid,
+  .dc-scroll:not(.dc-guild-scroll, .dc-settings-list, .dc-pane-scroll)) {
+  margin-block: calc(-1 * var(--list-rise)) calc(-1 * var(--list-drop));
+  padding-block: calc(var(--list-top) + var(--list-rise)) calc(var(--list-bottom) + var(--list-drop));
+  scroll-padding-block: calc(var(--list-rise) + 2.2rem) calc(var(--list-drop) + 2.2rem);
+  mask-image: linear-gradient(to bottom, var(--setup-scroll-before, #000) var(--list-rise), #000 calc(var(--list-rise) + .95rem),
+    #000 calc(100% - var(--list-drop) - .95rem), var(--setup-scroll-after, #000) calc(100% - var(--list-drop)));
+}
+.setup-scroll-viewport.aster-settings-categories { --list-top: .5rem; --list-rise: .8rem; --list-bottom: .5rem; --list-drop: .8rem; }
+.setup-scroll-viewport.game-edition-list { --list-top: max(6px, .6rem); --list-rise: .7rem; --list-bottom: max(15px, 1.4rem); --list-drop: 0rem; --list-start: max(9px, .9rem); }
+.setup-scroll-viewport.artpick-grid { --list-top: .95rem; --list-rise: .35rem; --list-bottom: 1.25rem; --list-drop: 0rem; --list-start: .85rem; }
+.setup-scroll-viewport.dc-scroll { --list-top: max(4px, .35rem); --list-rise: .95rem; --list-bottom: max(10px, .9rem); --list-drop: .4rem; --list-start: max(8px, .65rem); }
+.setup-scroll-frame.is-panel-list > .setup-scroll-viewport:is(.game-edition-list, .artpick-grid,
+  .dc-scroll:not(.dc-guild-scroll, .dc-settings-list, .dc-pane-scroll)) {
+  margin-inline-start: -.7rem;
+  padding-inline-start: calc(var(--list-start) + .7rem);
+}
+/* Without a scroll bar the other side is as near. */
+.setup-scroll-frame.is-panel-list > .setup-scroll-viewport:is(.game-edition-list,
+  .dc-scroll:not(.dc-guild-scroll, .dc-settings-list, .dc-pane-scroll)):not(.has-before, .has-after) {
+  margin-inline-end: -.7rem;
+  padding-inline-end: calc(var(--list-start) + .7rem);
+}
 .setup-scroll-track {
   position: absolute;
   inset-block: .5rem;

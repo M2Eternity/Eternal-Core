@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isTauri } from "../api";
 import { resolveGameAudioSrc, youtubeVideoId } from "../gameMedia";

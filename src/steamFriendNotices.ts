@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // ---- Aster's own notifications for Steam friends ----
 // Every few seconds Aster looks at the friends list of the running Steam client (the same one Steam's
 // own friends window shows) and tells the player what is new: a friend coming online, a message, an

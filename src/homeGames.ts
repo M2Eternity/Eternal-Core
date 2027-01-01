@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { HOME_PIN_LIMIT } from "./aster";
 import { compareGames } from "./gameOrder";
 import { gamePassGames, isGame } from "./store";

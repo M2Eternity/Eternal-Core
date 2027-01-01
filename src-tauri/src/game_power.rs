@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Windows power mode a game asks for, only while it runs. The one Windows had comes back when the game ends,
 //! when Aster closes, and at the next start after a crash or a power cut. A mode the person picks meanwhile stays.
 

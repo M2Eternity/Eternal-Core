@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::fmt::Write as _;
 use std::fs;
 use std::io::ErrorKind;
@@ -27,6 +28,26 @@ pub(crate) fn uses_sdl3(folder: &Path, program: &str) -> bool {
 /// buttons are inside it, so what Aster writes follows the copy that is installed now. None when the
 /// program cannot be read; whoever asks keeps what is known to work.
 pub(crate) fn program_has(program: &Path, word: &'static str) -> Option<bool> {
+    program_tells(program, word, |bytes| bytes.windows(word.len()).any(|part| part == word.as_bytes()))
+}
+
+/// Whether the installed copy reads the Steam Controller of 2026 by itself, motion and vibration too. SDL does from 3.4.0
+/// on, which has the pad's numbers in its list of controllers: the wired one, then the Bluetooth one. No version is
+/// written everywhere (RPCS3 has none), the list is.
+pub(crate) fn reads_steam_controller(folder: &Path, program: &str) -> bool {
+    let library = folder.join("SDL3.dll");
+    let program = if library.is_file() { library } else { folder.join(program) };
+    program_tells(&program, "Steam Controller 2026", lists_steam_controller).unwrap_or(false)
+}
+
+fn lists_steam_controller(bytes: &[u8]) -> bool {
+    let entry = |product: u8| [product, 0x13, 0xde, 0x28];
+    // Two numbers and a pointer for each: 16 bytes, or 12 in a 32-bit program.
+    bytes.windows(4).enumerate().any(|(at, part)| part == entry(2)
+        && [16, 12].into_iter().any(|step| bytes.get(at + step..at + step + 4) == Some(&entry(3)[..])))
+}
+
+fn program_tells(program: &Path, word: &'static str, tells: impl Fn(&[u8]) -> bool) -> Option<bool> {
     use std::sync::Mutex;
     type Known = std::collections::HashMap<(std::path::PathBuf, &'static str), (u64, std::time::SystemTime, bool)>;
     static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
@@ -36,7 +57,7 @@ pub(crate) fn program_has(program: &Path, word: &'static str) -> Option<bool> {
     let key = (program.to_owned(), word);
     if let Some((_, _, answer)) = known.get(&key).filter(|(bytes, at, _)| *bytes == size && *at == written) { return Some(*answer); }
     let bytes = fs::read(program).ok()?;
-    let answer = bytes.windows(word.len()).any(|part| part == word.as_bytes());
+    let answer = tells(&bytes);
     known.insert(key, (size, written, answer));
     Some(answer)
 }
@@ -77,7 +98,15 @@ const WII_U_BUTTONS: [u8; 24] = [1, 0, 3, 2, 9, 10, 42, 43, 6, 4, 11, 12, 13, 14
 /// How a pad reaches Cemu: a Sony pad with a gyroscope through SDL (buttons and motion), an Xbox-family pad
 /// through XInput by its slot, the way Cemu itself sets them up.
 #[derive(Clone, Debug, PartialEq)]
-enum CemuPad { Sdl(String), XInput(u32) }
+enum CemuPad {
+    Sdl(String), XInput(u32),
+    /// The Steam Controller: its buttons on XInput, its motion from Aster (steam_motion.rs).
+    SteamXInput(u32),
+}
+
+/// A controller of Cemu's with no button of its own: motion only.
+const CEMU_MOTION: &str = "<controller><api>DSUController</api><uuid>0</uuid><display_name>Controller 1</display_name>\
+    <motion>true</motion><ip>127.0.0.1</ip><port>26760</port><mappings></mappings></controller>\n";
 
 /// Cemu's own XInput defaults (VPADController/ProController::set_default_mapping), as GamePad mapping id →
 /// XInput button id: A B X Y L R ZL ZR + - Up Down Left Right StickL StickR, left stick, right stick.
@@ -93,7 +122,7 @@ fn cemu_profile_for(player: usize, pad: &CemuPad) -> String {
             let _ = write!(profile, "<controller><api>SDLController</api><uuid>{uuid}</uuid>\n<motion>true</motion><mappings>\n");
             &WII_U_BUTTONS
         }
-        CemuPad::XInput(slot) => {
+        CemuPad::XInput(slot) | CemuPad::SteamXInput(slot) => {
             let _ = write!(profile, "<controller><api>XInput</api><uuid>{slot}</uuid><display_name>Controller {}</display_name>\n\
                 <axis><deadzone>0.15</deadzone><range>1</range></axis><rotation><deadzone>0.15</deadzone><range>1</range></rotation>\
                 <trigger><deadzone>0.15</deadzone><range>1</range></trigger><mappings>\n", slot + 1);
@@ -103,7 +132,9 @@ fn cemu_profile_for(player: usize, pad: &CemuPad) -> String {
     for (index, button) in buttons.iter().enumerate() {
         let _ = writeln!(profile, "<entry><mapping>{}</mapping><button>{button}</button></entry>", mapping(index));
     }
-    profile.push_str("</mappings></controller>\n</emulated_controller>\n");
+    profile.push_str("</mappings></controller>\n");
+    if matches!(pad, CemuPad::SteamXInput(_)) { profile.push_str(CEMU_MOTION); }
+    profile.push_str("</emulated_controller>\n");
     profile
 }
 
@@ -119,7 +150,10 @@ fn cemu_managed_pad(player: usize, profile: &str) -> Option<CemuPad> {
             matches!(index.len(), 1 | 2) && index.bytes().all(|byte| byte.is_ascii_digit())
                 && guid.len() == 32 && guid.bytes().all(|byte| byte.is_ascii_hexdigit())
         })).map(|uuid| CemuPad::Sdl(uuid.to_owned()))?,
-        "XInput" => CemuPad::XInput(field("uuid")?.parse().ok().filter(|slot| *slot < 4)?),
+        "XInput" => {
+            let slot = field("uuid")?.parse().ok().filter(|slot| *slot < 4)?;
+            if profile.contains("<api>DSUController</api>") { CemuPad::SteamXInput(slot) } else { CemuPad::XInput(slot) }
+        }
         _ => return None,
     };
     profile.lines().eq(cemu_profile_for(player, &pad).lines()).then_some(pad)
@@ -143,7 +177,7 @@ fn cemu_stale(profile: &str, pads: &[CemuPad]) -> bool {
 fn cemu_managed_guid(profile: &str) -> Option<String> {
     match cemu_managed_pad(0, profile)? {
         CemuPad::Sdl(uuid) => uuid.split_once('_').map(|(_, guid)| guid.to_owned()),
-        CemuPad::XInput(_) => None,
+        CemuPad::XInput(_) | CemuPad::SteamXInput(_) => None,
     }
 }
 
@@ -173,7 +207,14 @@ fn cemu_pads_for(pads: impl Iterator<Item = (Option<[u8; 16]>, Option<u32>)>, sd
 }
 
 pub(super) fn prepare_cemu(portable: &Path, sdl3: bool) -> Result<bool, &'static str> {
-    let pads = cemu_pads(sdl3);
+    let mut pads = cemu_pads(sdl3);
+    // The motion is the first player's: that is where the pad that stands for the Steam Controller is, alone or not.
+    if crate::guide::steam_controller_motion() {
+        let slot = crate::guide::connected_pads().first().and_then(|pad| pad.xinput_slot);
+        if let (Some(slot), Some(pad)) = (slot, pads.first_mut()) {
+            if *pad == CemuPad::XInput(slot) { *pad = CemuPad::SteamXInput(slot); }
+        }
+    }
     let folder = portable.join("controllerProfiles");
     if pads.is_empty() && fs::symlink_metadata(&folder).is_err() { return Ok(false); }
     if fs::symlink_metadata(&folder).is_err_and(|error| error.kind() == ErrorKind::NotFound) {
@@ -275,6 +316,23 @@ mod tests {
     }
 
     #[test]
+    fn the_steam_controller_adds_its_motion_to_the_xbox_pad_and_leaves_with_it() {
+        let steam = cemu_profile_for(0, &CemuPad::SteamXInput(2));
+        let doc = roxmltree::Document::parse(&steam).unwrap();
+        let controllers: Vec<_> = doc.root_element().children().filter(|node| node.has_tag_name("controller")).collect();
+        let field = |index: usize, key: &str| controllers[index].children().find(|node| node.has_tag_name(key)).and_then(|node| node.text());
+        assert_eq!(controllers.len(), 2);
+        assert_eq!((field(0, "api"), field(0, "uuid"), field(0, "motion")), (Some("XInput"), Some("2"), None));
+        assert_eq!((field(1, "api"), field(1, "uuid"), field(1, "motion")), (Some("DSUController"), Some("0"), Some("true")));
+        assert_eq!((field(1, "ip"), field(1, "port")), (Some("127.0.0.1"), Some("26760")));
+        assert_eq!(controllers[1].descendants().filter(|node| node.has_tag_name("entry")).count(), 0);
+        // Aster's, so the DualSense takes its place again; a motion server the player chose is not.
+        assert_eq!(cemu_managed_pad(0, &steam), Some(CemuPad::SteamXInput(2)));
+        assert_eq!(cemu_managed_pad(0, &steam.replace("26760", "26761")), None);
+        assert_eq!(cemu_managed_pad(0, &cemu_profile_for(0, &CemuPad::XInput(2))), Some(CemuPad::XInput(2)));
+    }
+
+    #[test]
     fn sdl2_uses_usb_bus_for_sony_bluetooth_hidapi_but_preserves_the_checksum() {
         let guid = [5, 0, 0xe1, 0x9e, 0x4c, 5, 0, 0, 0xe6, 0x0c, 0, 0, 0, 0, b'h', 0];
         assert!(sony_hidapi(guid));
@@ -297,6 +355,30 @@ mod tests {
         // The second twin's profile is still one Aster wrote, and can be replaced.
         let CemuPad::Sdl(twin) = &pads[2] else { panic!() };
         assert_eq!(cemu_managed_pad(1, &cemu_profile_for(1, &pads[2])), Some(CemuPad::Sdl(twin.clone())));
+    }
+
+    #[test]
+    fn an_emulator_that_knows_the_steam_controller_tells_it_by_its_list_of_controllers() {
+        let list = |step: usize| {
+            let mut bytes = vec![0u8; 100];
+            for (index, product) in [2u8, 3, 4, 5].into_iter().enumerate() {
+                bytes[20 + index * step..][..4].copy_from_slice(&[product, 0x13, 0xde, 0x28]);
+            }
+            bytes
+        };
+        assert!(lists_steam_controller(&list(16)) && lists_steam_controller(&list(12)));
+        // The first number alone, by chance, or nothing.
+        assert!(!lists_steam_controller(&list(16)[..36]) && !lists_steam_controller(&[2, 0x13, 0xde, 0x28]) && !lists_steam_controller(&[]));
+        let dir = std::env::temp_dir().join(format!("aster-triton-probe-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert!(!reads_steam_controller(&dir, "emu.exe"));
+        fs::write(dir.join("emu.exe"), list(16)).unwrap();
+        assert!(reads_steam_controller(&dir, "emu.exe"));
+        // The library beside the program is the one it uses.
+        fs::write(dir.join("SDL3.dll"), b"an older one").unwrap();
+        assert!(!reads_steam_controller(&dir, "emu.exe"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

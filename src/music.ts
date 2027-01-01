@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -243,7 +244,7 @@ export function pauseLocalMusicForPreview() {
     if (queueStopped || revision !== playbackRevision || !audio.paused || audio.ended) return;
     if (!fadeMs) { beforePlay?.(); await audio.play(); return; }
     const preference = useMusic.getState().volume;
-    const target = preference / 100 * gain;
+    const target = level();
     let applied = 0;
     audio.volume = applied;
     try {

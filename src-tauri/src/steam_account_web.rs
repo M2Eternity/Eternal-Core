@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam's own browser transport. The signed-in WebView sends same-origin read requests
 //! using its session cookies. No cookie, password or bearer token crosses into Aster.
 

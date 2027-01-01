@@ -1,4 +1,4 @@
-// Core 3.3.0 (board T25FriendsServices): the one Friends widget, id "discord" as before. The right stick turns it: Discord's
+// Core 3.3.0 (board T25FriendsServices): the one Friends widget, id "friends" (Aster 1.4's; "discord" before 4.1.0). The right stick turns it: Discord's
 // own card (pins, calls, unchanged), Steam friends with the last message, Xbox friends with Game Bar on the last row. Only
 // the services he is signed in to have a page; with Discord alone it is the card it always was. Start opens the page the
 // card is on, larger; holding Start opens the Friends page there (extended.tsx).
@@ -7,7 +7,6 @@ import { DiscordIcon } from "../../components/DiscordParts";
 import { t } from "../../i18n";
 import { openDiscordTab } from "../../discord";
 import { useSteamFriends } from "../../steamFriends";
-import { onlineFaces } from "../../steamFriendsModel";
 import { openGameDetails, openSignIn, useStore } from "../../store";
 import type { Game } from "../../types";
 import { WidgetDots } from "../controlCenter/dots";
@@ -49,21 +48,21 @@ export function openCardPage(leave: Leave) {
   leave(() => to === "discord" ? openDiscordTab() : openFriends(to), false, true);
 }
 
-export function FriendsPreview({ active, leave, expand, priority, children }: {
-  active: boolean; leave: Leave; expand: () => void; priority: number; children: ReactNode;
+export function FriendsPreview({ active, leave, expand, priority, aster, children }: {
+  active: boolean; leave: Leave; expand: () => void; priority: number; /** Aster mode: its own card. */ aster: ReactNode; children: ReactNode;
 }) {
   const core = useCoreMarks();
   const { page, pages } = useCardPages();
   const turns = core && pages.length > 1;
   const [turned, setTurned] = useState(false); // only a turn fades in, never the Control Center opening
-  useWidgetPager("discord", active && turns, (side) => {
+  useWidgetPager("friends", active && turns, (side) => {
     const next = stepFriends(page, side, pages);
     if (!next) return false;
     setTurned(true);
     showCardPage(next);
     return true;
   });
-  if (!core) return <>{children}</>;
+  if (!core) return <>{aster}</>;
   // The frame is Discord's card's own (cc-discord-preview is-idle): the same edges, size and hidden heading on every page.
   return <div className={"core-fcard" + (turns ? " has-dots" : "") + (turned ? " is-turned" : "")} data-service={page}>
     {page === "discord" ? children : <div key={page} className="cc-discord-preview is-idle">
@@ -75,10 +74,11 @@ export function FriendsPreview({ active, leave, expand, priority, children }: {
 }
 
 /** Start on the card: the page it shows, in the Control Center's larger view. */
-export function FriendsExtended({ back, leave, priority, children }: { back: () => void; leave: Leave; priority: number; children: ReactNode }) {
+export function FriendsExtended({ back, leave, priority, aster, children }: { back: () => void; leave: Leave; priority: number; aster: ReactNode; children: ReactNode }) {
   const core = useCoreMarks();
   const { page } = useCardPages();
-  if (!core || page === "discord") return <>{children}</>;
+  if (!core) return <>{aster}</>;
+  if (page === "discord") return <>{children}</>;
   return <section className="cc-widget-page sf-page core-fr-embed" aria-label={t("Friends")}>
     <h2 className="core-fr-embed-head"><ServiceMark service={page} />{t("Friends")}</h2>
     {page === "steam" ? <SteamPane active priority={priority} embedded={{ leave, onExit: back }} />
@@ -103,7 +103,7 @@ function CardFaces({ people, id, onPress }: { people: RowPerson[]; id: string; o
 function useCardFocus() {
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const widget = card.current?.closest<HTMLElement>("[data-widget=discord]");
+    const widget = card.current?.closest<HTMLElement>("[data-widget=friends]");
     return () => { if (widget?.contains(widget.ownerDocument.activeElement)) widget.focus({ preventScroll: true }); };
   }, []);
   return card;
@@ -114,8 +114,8 @@ function SteamCard({ active, leave, expand, priority }: { active: boolean; leave
   const { views, failed, retry } = useSteamFriends(card);
   const unread = useSteamUnread(true, card);
   const call = useSteamCallNow();
-  const options = useWidgetOptions("discord", active, priority);
-  const online = views ? onlineFaces(views, views.length) : undefined;
+  const options = useWidgetOptions("friends", active, priority);
+  const online = views ? views.filter((view) => view.status !== "offline") : undefined;
   const last = unread[0];
   const from = last && views?.find((friend) => friend.key === last.key);
   const count = unread.reduce((sum, chat) => sum + chat.count, 0);
@@ -149,7 +149,7 @@ function SteamCard({ active, leave, expand, priority }: { active: boolean; leave
 function XboxCard({ active, leave, priority }: { active: boolean; leave: Leave; priority: number }) {
   const card = useCardFocus();
   const feed = useXboxFriends(true, card);
-  const options = useWidgetOptions("discord", active, priority);
+  const options = useWidgetOptions("friends", active, priority);
   const on = feed.friends?.filter((friend) => friend.status !== "offline");
   const people = on && [...on.filter((friend) => friend.game), ...on.filter((friend) => !friend.game)].map(xboxPerson);
   const line = xboxLine(feed.state);

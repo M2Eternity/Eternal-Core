@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Live previews of other programs' windows inside Aster's window, for the window manager.
 //!
 //! Windows draws them itself (DWM thumbnails): nothing is captured and nothing is injected into

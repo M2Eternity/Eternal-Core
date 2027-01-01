@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use serde::Serialize;
 #[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
@@ -444,6 +445,50 @@ pub async fn dashboard_window_icon(handle: isize, pid: u32) -> Option<String> {
     { let _ = (handle, pid); None }
 }
 
+/// The card a sound belongs to: the one its program has a window in, or the nearest one among the programs that
+/// started it (a browser and Discord play from a process of their own). The desktop starts everything and Aster
+/// starts the games: what they started is not theirs.
+#[cfg(any(test, windows))]
+fn sound_card(pid: u32, cards: &[WindowEntry], parent: impl Fn(u32) -> Option<u32>) -> Option<usize> {
+    let mut node = pid;
+    for step in 0..16 {
+        if node == std::process::id() { return None; }
+        if let Some(card) = cards.iter().position(|card| card.members.iter()
+            .any(|member| member.pid == node && (step == 0 || !member.explorer))) { return Some(card); }
+        node = parent(node)?;
+    }
+    None
+}
+
+/// The volume of a card's program, and its new one where `level` is given. None where it makes no sound.
+#[tauri::command]
+pub async fn dashboard_window_volume(handle: isize, pid: u32, created: String, level: Option<u8>) -> Result<Option<u8>, String> {
+    #[cfg(windows)]
+    {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+        let Ok(created) = created.parse::<u64>() else { return Ok(None) };
+        tauri::async_runtime::spawn_blocking(move || {
+            let cards = snapshot_windows();
+            let Some(mine) = cards.iter().position(|card| card.handle == handle && card.pid == pid && card.created == created) else { return Ok(None) };
+            let mut processes = System::new();
+            processes.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+            // A parent started after its child holds a recycled PID: it is a stranger.
+            let parent = |pid| {
+                let node = processes.process(Pid::from_u32(pid))?;
+                let parent = processes.process(node.parent()?)?;
+                (parent.start_time() <= node.start_time()).then(|| parent.pid().as_u32())
+            };
+            // A game's sound is only its own card's, never of the launcher that started it.
+            crate::audio_devices::program_level(|sound| match crate::launcher::window_game_id(sound) {
+                Some(id) => cards.iter().position(|card| card.game_id.as_ref() == Some(&id)),
+                None => sound_card(sound, &cards, parent),
+            } == Some(mine), level)
+        }).await.map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    { let _ = (handle, pid, created, level); Ok(None) }
+}
+
 #[cfg(windows)]
 fn window_pid(handle: isize) -> u32 {
     let mut pid = 0;
@@ -620,10 +665,11 @@ fn act_on(listed: &Listed, handle: isize, pid: u32, created: u64, action: &str) 
 
 /// The programs of the stores, which keep working for the player after their window is closed.
 fn store_client_name(name: &str) -> bool {
-    matches!(name.to_ascii_lowercase().as_str(), "steam.exe" | "steamwebhelper.exe" | "epicgameslauncher.exe"
+    let name = name.to_ascii_lowercase();
+    crate::library::launchers::is_client(&name) || matches!(name.as_str(), "steam.exe" | "steamwebhelper.exe" | "epicgameslauncher.exe"
         | "galaxyclient.exe" | "eadesktop.exe" | "ealauncher.exe" | "upc.exe" | "uplay.exe" | "ubisoftconnect.exe"
         | "uplaywebcore.exe" | "battle.net.exe" | "riotclientservices.exe" | "riotclientux.exe" | "amazon games.exe"
-        | "amazon games ui.exe" | "itch.exe" | "rockstarservice.exe" | "socialclubhelper.exe")
+        | "amazon games ui.exe" | "itch.exe" | "recomplauncher.exe" | "rockstarservice.exe" | "socialclubhelper.exe")
 }
 
 #[cfg(windows)]
@@ -646,6 +692,30 @@ mod store_client_tests {
             assert!(!super::store_client_name(name), "{name}");
         }
     }
+}
+
+/// Home + B: the game being played is closed as «Close» on its card closes it. One without a card (its window is not
+/// among the open ones) is closed as «Close game» does in the Control Center.
+#[cfg(windows)]
+pub(crate) fn close_game_in_play(app: &tauri::AppHandle, front: isize) {
+    let app = app.clone();
+    // Off the pad's thread: listing the windows and ending a program can both take a moment.
+    std::thread::spawn(move || {
+        let Some(id) = crate::launcher::game_in_play(front as _) else {
+            return crate::log::info("pad: Home + B, no game to close");
+        };
+        let started = std::time::Instant::now();
+        let card = snapshot_windows().into_iter().find(|card| card.game_id.as_deref() == Some(id.as_str()));
+        // A game at rest under one of Aster's screens has to answer what is asked of it.
+        if card.as_ref().is_some_and(|card| card.members.iter().any(|member| crate::panel_hold::holds(member.pid))) {
+            crate::panel_hold::release("closed with Home + B");
+        }
+        let listed = card.map(|card| (card.handle, card.pid, card.created, Listed::Card(card)));
+        let closed = listed.as_ref().is_some_and(|(handle, pid, created, listed)| act_on(listed, *handle, *pid, *created, "close"));
+        if closed { crate::launcher::free_cursor_after_close(); }
+        let result = if closed { Ok(()) } else { crate::launcher::close(&app, &id) };
+        crate::log::info(&format!("pad: Home + B closed {id} card={} accepted={:?} elapsed_ms={}", listed.is_some(), result, started.elapsed().as_millis()));
+    });
 }
 
 #[tauri::command]
@@ -862,6 +932,26 @@ mod grouping {
     fn window(handle: isize, pid: u32, owner: isize, title: &str, game: Option<&str>) -> Seen {
         Seen { handle, pid, created: u64::from(pid), explorer: false, owner, title: title.into(),
             game_id: game.map(str::to_owned), minimized: false, enabled: true, no_activate: false }
+    }
+
+    #[test]
+    fn a_sound_goes_to_the_nearest_card_that_started_it() {
+        let mut desktop = window(3, 30, 0, "Downloads", None);
+        desktop.explorer = true;
+        let cards = group(vec![window(1, 10, 0, "Discord", None), window(2, 20, 0, "Launcher", None),
+            window(4, 40, 0, "Game", Some("epic:game")), desktop], None);
+        let at = |pid: u32| cards.iter().position(|card| card.pid == pid);
+        // 11 is Discord's audio process, 40 a game the launcher started, 41 its helper, 50 a program the desktop started.
+        let parent = |pid| match pid { 11 => Some(12), 12 => Some(10), 10 | 20 | 50 => Some(30), 40 => Some(20), 41 => Some(40), _ => None };
+        assert_eq!(sound_card(11, &cards, parent), at(10));
+        assert_eq!(sound_card(40, &cards, parent), at(40));
+        assert_eq!(sound_card(41, &cards, parent), at(40));
+        assert_eq!(sound_card(20, &cards, parent), at(20));
+        assert_eq!(sound_card(30, &cards, parent), at(30));
+        assert_eq!(sound_card(50, &cards, parent), None);
+        // A game Aster started is not a sound of whoever started Aster; and a ring of parents ends.
+        assert_eq!(sound_card(60, &cards, |pid| Some(if pid == 60 { std::process::id() } else { 20 })), None);
+        assert_eq!(sound_card(70, &cards, |_| Some(70)), None);
     }
 
     #[test]

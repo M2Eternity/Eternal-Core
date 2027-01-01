@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Default GameCube bindings for physically connected SDL pads.
 use std::fs;
 use std::path::Path;
@@ -279,30 +280,75 @@ fn wii_keys() -> impl Iterator<Item = &'static str> {
     std::iter::once("Device").chain(WII_PAD.iter().map(|(key, _)| *key)).chain(WII_MOTION.iter().map(|(key, _)| *key))
 }
 
-fn wii_pad_value(key: &str, device: &str) -> Option<String> {
+/// `motion`: the device the sensors are read from, when it is not the Remote's own.
+fn wii_pad_value(key: &str, device: &str, motion: Option<&str>) -> Option<String> {
     if key == "Device" { return Some(device.to_owned()); }
     WII_PAD.iter().find(|(name, _)| *name == key).map(|(_, value)| (*value).to_owned())
         // The sensors follow the Remote's device (a pad without a gyroscope simply reports none).
-        .or_else(|| WII_MOTION.iter().find(|(name, _)| *name == key).map(|(_, stock)| format!("`{stock}`")))
+        .or_else(|| WII_MOTION.iter().find(|(name, _)| *name == key).map(|(_, stock)| match motion {
+            Some(motion) => format!("`{motion}:{stock}`"),
+            None => format!("`{stock}`"),
+        }))
+}
+
+/// Dolphin reads motion from the servers listed in DSUClient.ini, and names a pad there by the server. The text to
+/// write, if any, and the pad to read. A list the player made is not touched: Aster's server is used if it is in it.
+fn motion_server(text: &str, wanted: bool) -> Option<(Option<String>, Option<String>)> {
+    const SECTION: &str = "Server";
+    const OURS: &str = "Aster:127.0.0.1:26760;";
+    let entries = optional_windows_value(text, SECTION, "Entries")?.unwrap_or_default();
+    let enabled = optional_windows_value(text, SECTION, "Enabled")?.is_some_and(|value| value.eq_ignore_ascii_case("true"));
+    let mut next = text.to_owned();
+    if !wanted {
+        if entries != OURS { return Some((None, None)); }
+        for key in ["Entries", "Enabled"] { crate::emulators::emulator_ini::clear_windows(&mut next, SECTION, key)?; }
+        return Some((Some(next), None));
+    }
+    let known = entries.split(';').find_map(|entry| match entry.split(':').collect::<Vec<_>>()[..] {
+        [name, "127.0.0.1" | "localhost", "26760"] if !name.is_empty() && !name.contains('`') => Some(format!("DSUClient/0/{name}")),
+        _ => None,
+    });
+    if enabled && known.is_some() { return Some((None, known)); }
+    if !entries.is_empty() && entries != OURS { return Some((None, None)); }
+    set_or_add_windows(&mut next, SECTION, "Entries", OURS)?;
+    set_or_add_windows(&mut next, SECTION, "Enabled", "True")?;
+    Some((Some(next), Some("DSUClient/0/Aster".into())))
+}
+
+/// The Steam Controller's motion (steam_motion.rs), for the first Remote.
+fn motion_source(config: &Path, wanted: bool) -> Option<String> {
+    let path = config.join("DSUClient.ini");
+    if !path.ancestors().all(crate::emulators::rom_discovery::plain_path) { return None; }
+    let current = read_firmware_config(&path, WII_ERROR).ok()?;
+    let (next, source) = motion_server(current.as_deref().unwrap_or_default(), wanted)?;
+    if let Some(next) = next {
+        if let Err(error) = store_firmware_config(&path, current.as_deref(), &next, WII_ERROR) {
+            crate::log::warn(error);
+            return None;
+        }
+    }
+    source
 }
 
 /// Remote `remote` (Wiimote1..4) on the pad `device`, or back to what it was when no pad is there.
 /// Andrea, 17 Dec: «sovrascrive la tastiera solo nel momento in cui vede che c'è un controller collegato. Se non
 /// c'è un controller collegato, il controllo rimane alla tastiera.» · «Se il Wiimote l'hai mappato tu, Aster non
 /// lo tocca: ovvio.» Aster saves the keyboard settings it replaces and puts them back when the pad is gone.
-fn wii_remote_settings(text: &str, remote: &str, device: Option<&str>) -> Option<String> {
+fn wii_remote_settings_for(text: &str, remote: &str, device: Option<&str>, motion: Option<&str>) -> Option<String> {
     let marker = format!("{remote} device");
+    let motion_marker = format!("{remote} motion");
+    let written_motion = optional_windows_value(text, "Aster", &motion_marker)?;
     let current = optional_windows_value(text, remote, "Device")?;
     let written = optional_windows_value(text, "Aster", &marker)?;
     // Still exactly what Aster wrote: nobody changed it since.
     let owned = written.is_some_and(|written| current == Some(written) && wii_keys().all(|key| {
-        optional_windows_value(text, remote, key).flatten() == wii_pad_value(key, written).as_deref()
+        optional_windows_value(text, remote, key).flatten() == wii_pad_value(key, written, written_motion).as_deref()
     }));
     let source = optional_windows_value(text, remote, "Source")?;
     let mut next = text.to_owned();
     match device {
         Some(device) => {
-            if owned && current == Some(device) { return None; }
+            if owned && current == Some(device) && written_motion == motion { return None; }
             let free = current.is_none_or(|value| value == KEYBOARD_MOUSE)
                 && matches!(source, None | Some("1")) || (remote != "Wiimote1" && current.is_none() && source == Some("0"));
             if !owned && !free { return None; }
@@ -311,9 +357,13 @@ fn wii_remote_settings(text: &str, remote: &str, device: Option<&str>) -> Option
                     let saved = optional_windows_value(text, remote, key)?.unwrap_or(ABSENT);
                     set_or_add_windows(&mut next, "Aster", &format!("{remote} keyboard {key}"), saved)?;
                 }
-                set_or_add_windows(&mut next, remote, key, &wii_pad_value(key, device)?)?;
+                set_or_add_windows(&mut next, remote, key, &wii_pad_value(key, device, motion)?)?;
             }
             set_or_add_windows(&mut next, "Aster", &marker, device)?;
+            match motion {
+                Some(motion) => set_or_add_windows(&mut next, "Aster", &motion_marker, motion)?,
+                None => crate::emulators::emulator_ini::clear_windows(&mut next, "Aster", &motion_marker)?,
+            }
         }
         None => {
             if !owned { return None; }
@@ -326,10 +376,15 @@ fn wii_remote_settings(text: &str, remote: &str, device: Option<&str>) -> Option
                 crate::emulators::emulator_ini::clear_windows(&mut next, "Aster", &saved_key)?;
             }
             crate::emulators::emulator_ini::clear_windows(&mut next, "Aster", &marker)?;
+            crate::emulators::emulator_ini::clear_windows(&mut next, "Aster", &motion_marker)?;
         }
     }
     (next != text).then_some(next)
 }
+
+#[cfg(test)]
+fn wii_remote_settings(text: &str, remote: &str, device: Option<&str>) -> Option<String> { wii_remote_settings_for(text, remote, device, None) }
+
 fn wii_overridden(root: &Path, rom: &Path) -> Result<bool, &'static str> {
     let Some((id, revision)) = crate::rom_signatures::verified_dolphin_disc(rom) else { return Ok(true); };
     let (Some(first), Some(region)) = (id.get(..1), id.get(..3)) else { return Ok(true); };
@@ -372,10 +427,12 @@ pub(crate) fn prepare_wii(binary: &Path, rom: &Path, real: usize) -> Result<bool
     }
     if wii_overridden(root, rom)? { return Ok(false); }
     let Some(text) = read_firmware_config(&path, WII_ERROR)? else { return Ok(false); };
+    let motion = motion_source(&config, crate::guide::steam_controller_motion());
     let mut next = text.clone();
     for (index, remote) in ["Wiimote1", "Wiimote2", "Wiimote3", "Wiimote4"].into_iter().enumerate() {
         if index < real { continue; }
-        if let Some(updated) = wii_remote_settings(&next, remote, devices.get(index - real).map(String::as_str)) { next = updated; }
+        if let Some(updated) = wii_remote_settings_for(&next, remote, devices.get(index - real).map(String::as_str),
+            motion.as_deref().filter(|_| index == real)) { next = updated; }
     }
     if next == text { return Ok(false); }
     store_firmware_config(&path, Some(&text), &next, WII_ERROR)
@@ -425,6 +482,49 @@ mod tests {
         assert!(second.contains("Source = 1"));
         assert!(wii_remote_settings(&second, "Wiimote2", None).unwrap().contains("Source = 0"));
     }
+
+    #[test]
+    fn the_steam_controllers_motion_comes_with_it_and_the_dualsense_has_its_own_again() {
+        let stock = "[Wiimote1]\nDevice = DInput/0/Keyboard Mouse\nIMUGyroscope/Yaw Left = `Gyro Yaw Left`\n";
+        let (xbox, server) = (Some("SDL/0/Xbox One Controller"), Some("DSUClient/0/Aster"));
+        let sony = wii_remote_settings(stock, "Wiimote1", Some("SDL/0/PS5 Controller")).unwrap();
+        let steam = wii_remote_settings_for(&sony, "Wiimote1", xbox, server).unwrap();
+        let read = |text: &str, key: &str| optional_windows_value(text, "Wiimote1", key).flatten().map(str::to_owned);
+        assert_eq!(read(&steam, "Device").as_deref(), xbox);
+        assert_eq!(read(&steam, "Buttons/A").as_deref(), Some("`Button S`"));
+        assert_eq!(read(&steam, "IMUAccelerometer/Up").as_deref(), Some("`DSUClient/0/Aster:Accel Up`"));
+        assert_eq!(read(&steam, "IMUGyroscope/Yaw Left").as_deref(), Some("`DSUClient/0/Aster:Gyro Yaw Left`"));
+        assert!(wii_remote_settings_for(&steam, "Wiimote1", xbox, server).is_none());
+        // Without readings the same pad, and only that.
+        assert_eq!(read(&wii_remote_settings(&steam, "Wiimote1", xbox).unwrap(), "IMUAccelerometer/Up").as_deref(), Some("`Accel Up`"));
+        assert_eq!(wii_remote_settings(&steam, "Wiimote1", Some("SDL/0/PS5 Controller")).unwrap(), sony);
+        let back = wii_remote_settings(&steam, "Wiimote1", None).unwrap();
+        assert_eq!(read(&back, "IMUGyroscope/Yaw Left").as_deref(), Some("`Gyro Yaw Left`"));
+        assert!(!back.contains("Wiimote1 motion") && !back.contains("DSUClient"));
+        // Motion set by hand stays.
+        let mine = steam.replace("Aster:Accel Up", "Mine:Accel Up");
+        assert!(wii_remote_settings(&mine, "Wiimote1", Some("SDL/0/PS5 Controller")).is_none());
+    }
+
+    #[test]
+    fn dolphins_own_list_of_motion_servers_stays_the_players() {
+        let (written, source) = motion_server("", true).unwrap();
+        let written = written.unwrap();
+        assert_eq!(source.as_deref(), Some("DSUClient/0/Aster"));
+        assert_eq!(optional_windows_value(&written, "Server", "Entries"), Some(Some("Aster:127.0.0.1:26760;")));
+        assert_eq!(optional_windows_value(&written, "Server", "Enabled"), Some(Some("True")));
+        assert_eq!(motion_server(&written, true).unwrap(), (None, Some("DSUClient/0/Aster".into())));
+        let (gone, source) = motion_server(&written, false).unwrap();
+        assert!(source.is_none() && !gone.unwrap().contains("26760"));
+        assert_eq!(motion_server("", false).unwrap(), (None, None));
+        let own = "[Server]\nEnabled = True\nEntries = Phone:192.168.0.2:26760;DS4:127.0.0.1:26760;\n";
+        assert_eq!(motion_server(own, true).unwrap(), (None, Some("DSUClient/0/DS4".into())));
+        assert_eq!(motion_server(own, false).unwrap(), (None, None));
+        for own in ["[Server]\nEnabled = True\nEntries = Phone:192.168.0.2:26760;\n", "[Server]\nEnabled = False\nEntries = DS4:127.0.0.1:26760;\n"] {
+            assert_eq!(motion_server(own, true).unwrap(), (None, None));
+        }
+    }
+
     #[test]
     fn core_lows_a_keyboard_port_stays_when_no_controller_is_found() {
         let mine = "[GCPad1]\nDevice = DInput/0/Keyboard Mouse\nButtons/A = `X`\n";

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! NVIDIA global 3D profile controls, read and written through the driver's public NVAPI DRS API.
 //! ABI definitions follow NVIDIA/nvapi nvapi.h, nvapi_interface.h and NvApiDriverSettings.h
 //! at 51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e. Only curated DWORD settings are writable.

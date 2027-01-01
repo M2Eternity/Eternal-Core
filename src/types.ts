@@ -1,4 +1,4 @@
-export type Source = "steam" | "epic" | "gog" | "xbox" | "ubisoft" | "amazon" | "ea" | "battlenet" | "itch" | "custom";
+export type Source = "steam" | "epic" | "gog" | "xbox" | "ubisoft" | "amazon" | "ea" | "battlenet" | "itch" | "recomp" | "hydra" | "kryoto" | "ascendara" | "custom";
 
 export interface Art {
   cover: string[];
@@ -286,7 +286,7 @@ export interface MusicFolder {
   icon?: string;
   onHome?: boolean;
 }
-export type WidgetId = "activity" | "weather" | "news" | "music" | "audio" | "apps" | "notifications" | "discord" | "steamFriends" | "lossless"
+export type WidgetId = "activity" | "weather" | "news" | "music" | "audio" | "apps" | "notifications" | "friends" | "lossless" | "opensense"
   | import("./eternal/controlCenter/ids").CoreWidgetId; // Core: Core's own widgets (src/eternal/controlCenter)
 export type GuideId = "navigation" | "control-center-widgets" | "control-center" | "window-dashboard" | "game-music" | "launch-window" | "artwork" | "settings" | "library" | "keyboard";
 export interface EmulationGraphicsPreferences {
@@ -340,8 +340,10 @@ export interface AsterSettings {
   /** Games taken off Home's row, with when (ms). One comes back once it is played or installed again after that. */
   homeRemovedAt?: Record<string, number>;
   gameDualSenseAsXbox?: Record<string, boolean>;
-  /** The pad a game sees while the option above is on; absent means Xbox One. */
-  gameXboxPadType?: Record<string, "xbox360">;
+  /** The pad a game sees while the option above is on; absent means the one below, or Xbox One. */
+  gameXboxPadType?: Record<string, "xboxone" | "xbox360">;
+  /** The pad every PC game sees, unless it has a choice of its own. Absent: Automatic, an Xbox One pad only where a game doesn't support the DualSense. */
+  gamePadType?: "xboxone" | "xbox360";
   gameHdr?: Record<string, boolean>;
   /** The Windows power mode used while a game runs; absent means the one Windows has. */
   gamePowerMode?: Record<string, string>;
@@ -360,6 +362,13 @@ export interface AsterSettings {
   gameSkipLauncher?: Record<string, boolean>;
   /** Apps that receive the controller as it is, without Aster's pointer and keyboard. */
   appPadControlOff?: Record<string, boolean>;
+  steamHiddenGames?: boolean;
+  /** Every other sound of the PC goes down while a friend speaks in a call. On unless turned off. */
+  voiceDuck?: boolean;
+  /** In Discord calls the friends hear the DualSense's own microphone, over Bluetooth too. */
+  padCallMicrophone?: boolean;
+  /** In Discord calls the friends' voices come out of the DualSense. */
+  padCallSpeaker?: boolean;
   gameLaunchOptions?: Record<string, string>;
   /** For a Steam game with more than one way to start: the ways Steam offered last, and the one always used. */
   steamLaunchWays?: Record<string, { options: string[]; always?: string }>;

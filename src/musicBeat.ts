@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /**
  * Andrea, 22 Dec: the mascot keeps time with the music, as the cat of spicetify-cat-jam-synced does. That
  * one is given the beats by Spotify; Aster finds them in the music it is playing: the rises of the low end

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Local title GPDs written by Xenia Canary, keyed by the Xbox 360 execution ID.
 use crate::failure::{Code, Failure};
 use crate::model::{Achievement, Game, Launch};

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -10,6 +11,7 @@ import { Layer, useInput } from "../input";
 import { sound } from "../sound";
 import { gameById, startSteamUpdates, startStoreUpdate, toast, useStore } from "../store";
 import { useStoreUpdates, type StoreUpdate } from "../storeUpdates";
+import { launcherInstallFeedback, updateRecomp } from "../storeInstall";
 import { SOURCE_NAME, speedText } from "../util";
 import { ActionConfirmation } from "./ActionConfirmation";
 import { AsterIcon } from "./AsterIcon";
@@ -118,6 +120,9 @@ export const LAUNCHER_HINT: Partial<Record<StoreUpdate["source"], string>> = {
   ea: "Update it in the EA app",
 };
 
+/** RecompLauncher asks about each of its updates in its own window: a row to press, never part of «Update all». */
+const updatable = (game: StoreUpdate) => game.actionable || game.source === "recomp";
+
 function ActivityRowContents({ entry }: { entry: PanelControl }) {
   if (entry.kind === "update-all") return <>
     <span className="activity-art" aria-hidden="true"><AsterIcon name="libraryRefresh" /></span>
@@ -136,7 +141,7 @@ function ActivityRowContents({ entry }: { entry: PanelControl }) {
         <span className="activity-row-detail">{SOURCE_NAME[game.source]}{game.scheduledAt
           ? ` · ${t("Steam scheduled it for {date}", { date: new Intl.DateTimeFormat(language(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(game.scheduledAt * 1000) })}` : ""}</span>
       </span>
-      {game.actionable ? <span className="activity-update-action" aria-hidden="true">
+      {updatable(game) ? <span className="activity-update-action" aria-hidden="true">
         <Glyph b="a" size={.86} />{t("Update")}
       </span> : LAUNCHER_HINT[game.source] ? <span className="activity-speed">{t(LAUNCHER_HINT[game.source]!)}</span> : null}
     </>;
@@ -434,6 +439,7 @@ export function Activities({ active, center }: {
     }
     if (entry.kind === "update") {
       if (entry.game.actionable) startStoreUpdate(entry.game);
+      else if (entry.game.source === "recomp") void updateRecomp(entry.game.id).catch((error) => toast(launcherInstallFeedback("recomp", error) ?? errorText(error), "warn"));
       return "silent" as const;
     }
     if (entry.row.resume) {
@@ -475,7 +481,7 @@ export function Activities({ active, center }: {
   else if (selectedActivity?.action?.kind === "pause") hints.unshift(["x", "Pause"]);
   if (selectedActivity?.resume) hints.unshift(["a", "Resume"]);
   else if (selectedActivity && !startingUpdate(selected!)) hints.unshift(["a", "Open"]);
-  else if (selected?.kind === "update" && selected.game.actionable) hints.unshift(["a", "Update"]);
+  else if (selected?.kind === "update" && updatable(selected.game)) hints.unshift(["a", "Update"]);
   else if (selected?.kind === "update-all") hints.unshift(["a", "Update all"]);
   useHints(hints, inputPriority, opened && active && !confirming);
 
@@ -527,8 +533,8 @@ export function Activities({ active, center }: {
               {entry.kind === "heading" ? <h3>{t(entry.title)}</h3> : <button type="button" data-id={entry.id}
                 className={`activity-row aster-row${selected?.id === entry.id ? " is-focused" : ""}`}
                 aria-label={entry.kind === "update-all" ? t("Update all") : entry.kind === "activity" ? entry.row.title
-                  : entry.game.actionable ? t("Update {name}", { name: entry.game.title }) : undefined}
-                aria-disabled={entry.kind === "update" && !entry.game.actionable || undefined}
+                  : updatable(entry.game) ? t("Update {name}", { name: entry.game.title }) : undefined}
+                aria-disabled={entry.kind === "update" && !updatable(entry.game) || undefined}
                 onFocus={() => setFocused(entry.id)} onClick={() => activate(entry)}>
                 <ActivityRowContents entry={entry} />
               </button>}

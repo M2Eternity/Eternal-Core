@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Games whose install folder is moving to another drive or library. While a move runs the
 //! store's own records can say anything for a moment: the old folder already gone, both folders
 //! present, or no record at all between two writes. Every library scan keeps the entry it had for

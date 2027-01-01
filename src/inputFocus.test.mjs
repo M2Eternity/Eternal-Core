@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex } from "./homeShortcut.ts";
+import { createPadEcho } from "./padKeyEcho.ts";
 import { focusedLevel, horizontalRepeater } from "./rightStick.ts";
 import { browserPadProfile, genericPad } from "./padProfiles.ts";
 import { runInNewContext } from "node:vm";
@@ -25,7 +26,7 @@ function controller() {
     addEventListener(name, fn) { handlers[name] = fn; } };
   const entry = { repeatPad: { current: () => true }, verticalStick: { current: (value) => stick.push(value) } };
   const api = runInNewContext(script + "\nbindInputWindow(window); ({ poll, setNativeNavigation, setBackgroundInput, configureHomeShortcut })", {
-    HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex,
+    createPadEcho, ASTER_STEAM_ECHO: false, HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex,
     window, document, focusedLevel, horizontalRepeater, entries: [entry], leadEntry: () => entry, performance: { now: () => time },
     dispatch: (action, repeat, _, phase) => { events.push([action, repeat, phase]); return entry; },
     console: { error(error) { throw error; } }, padProfile: {}, padOwnership: {}, nativeState: null,
@@ -33,7 +34,7 @@ function controller() {
     corePipChord() {}, coreCaptureButton() {}, // Core 1.4.0: picture in picture and capture (src/eternal/media)
     lastPadPress: 0, lastKeyboardOrPointerAt: 0, recentNativeInput: null, recentBrowserInput: null,
     deferredBrowserInput: null, browserClaim: null, onKey() {}, onMouseSide() {}, markActivity() {}, noteRawPad() {}, // Core 3.2.0: rawIdleFor's pad reader
-    installMouseIdle() {}, lastInput: 0,
+    installMouseIdle() {}, dropSteamMouse() {}, lastInput: 0,
   });
   return {
     events, stick, focus: (value) => { focus = value; }, blur() { focus = false; handlers.blur(); },

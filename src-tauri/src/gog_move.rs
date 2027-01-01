@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! GOG Galaxy's records of where a game is, rewritten when the game moves to another folder.
 //!
 //! Galaxy keeps two: the machine-wide `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>` keys (path,
@@ -264,8 +265,7 @@ pub fn run_task_request() -> bool {
 
 fn schtasks(args: &[&str]) -> bool {
     use std::os::windows::process::CommandExt;
-    let Some(system) = std::env::var_os("SystemRoot") else { return false };
-    std::process::Command::new(Path::new(&system).join("System32").join("schtasks.exe"))
+    std::process::Command::new(crate::install_trust::windows_folder().join("System32").join("schtasks.exe"))
         .args(args)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
@@ -319,8 +319,7 @@ pub(crate) fn task_ready() -> bool {
 /// The task's definition as schtasks prints it (UTF-16 or the console's code page).
 fn task_xml() -> Option<String> {
     use std::os::windows::process::CommandExt;
-    let system = std::env::var_os("SystemRoot")?;
-    let out = std::process::Command::new(Path::new(&system).join("System32").join("schtasks.exe"))
+    let out = std::process::Command::new(crate::install_trust::windows_folder().join("System32").join("schtasks.exe"))
         .args(["/Query", "/TN", TASK, "/XML"])
         .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)

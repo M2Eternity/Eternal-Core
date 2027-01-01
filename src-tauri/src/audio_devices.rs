@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize)]
@@ -85,6 +86,8 @@ pub async fn sync_provider_speaker_levels(app: tauri::AppHandle, endpoint_id: St
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || {
+            // Under a friend's voice these levels are low on purpose. They are written again at the next pass.
+            if crate::voice_duck::lowered() { return Ok(0); }
             let youtube = crate::provider_visuals::Provider::YoutubeMusic.target(&app);
             windows_audio::apply_provider_levels(&endpoint_id, mask, &levels, youtube)
         }).await.map_err(|error| error.to_string())?
@@ -373,11 +376,28 @@ pub fn audio_control_refresh() {
 #[cfg(windows)]
 pub use windows_audio::{endpoints, select, set_level};
 #[cfg(windows)]
-pub(crate) use windows_audio::{with_spatial_output, active_audio_owners, foreign_webview_audio, watch_devices};
+pub(crate) use windows_audio::{output_in_use, output_is, with_spatial_output, active_audio_owners, foreign_webview_audio, watch_devices};
 #[cfg(not(windows))]
 pub fn watch_devices(_: tauri::AppHandle) {}
 #[cfg(windows)]
 pub use windows_audio::game_level;
+#[cfg(windows)]
+pub(crate) use windows_audio::program_level;
+
+/// The level a program is heard at: that of what it is playing, or of what it has paused.
+#[cfg(any(test, windows))]
+fn heard_level(sounds: &[(u8, bool)]) -> Option<u8> {
+    let loudest = |playing: bool| sounds.iter().filter(|(_, active)| *active == playing).map(|(level, _)| *level).max();
+    loudest(true).or_else(|| loudest(false))
+}
+
+#[test]
+fn a_program_is_heard_at_the_level_of_what_it_plays() {
+    assert_eq!(heard_level(&[]), None);
+    assert_eq!(heard_level(&[(100, false), (40, true), (25, true)]), Some(40));
+    assert_eq!(heard_level(&[(100, false), (0, true)]), Some(0));
+    assert_eq!(heard_level(&[(70, false)]), Some(70));
+}
 
 #[cfg(not(windows))]
 pub fn endpoints() -> Result<Endpoints, String> { Ok(Endpoints::default()) }
@@ -397,7 +417,7 @@ mod windows_audio {
     use windows::Win32::Foundation::PROPERTYKEY;
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{eCapture, eCommunications, eConsole, eMultimedia, eRender,
-        AudioSessionStateActive, EDataFlow, ERole, IAudioClient, IAudioSessionControl2, IAudioSessionManager2,
+        AudioSessionStateActive, AudioSessionStateExpired, EDataFlow, ERole, IAudioClient, IAudioSessionControl2, IAudioSessionManager2,
         IMMDevice, IMMDeviceEnumerator, IMMEndpoint, IMMNotificationClient, ISimpleAudioVolume, MMDeviceEnumerator,
         DEVICE_STATE_ACTIVE, WAVEFORMATEXTENSIBLE};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
@@ -752,6 +772,16 @@ mod windows_audio {
     /// One unplug sends several notifications in a row: wait for them to settle into one look.
     const SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 
+    /// The default output as the device watch last saw it: read at once, without asking Windows.
+    static OUTPUT: Mutex<Option<String>> = Mutex::new(None);
+    pub(crate) fn output_in_use() -> Option<String> { OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    /// Whether the sound goes to this output now.
+    pub(crate) fn output_is(id: &str) -> bool {
+        let _com = Com::join();
+        enumerator().is_ok_and(|list| same_device(default_id(&list, eRender).as_deref(), Some(id)))
+    }
+
     /// Watches the audio devices for the whole run: a headset unplugged or plugged in mid-game,
     /// a default changed in Windows. Tells the interface when the default output moved, so the
     /// music mix and the speaker layout follow it, and puts the player's pick back when it returns.
@@ -772,6 +802,8 @@ mod windows_audio {
             }
             let pause = std::time::Duration::from_secs(if registered { 5 } else { 2 });
             let mut output = default_id(&list, eRender);
+            let note = |now: &Option<String>| *OUTPUT.lock().unwrap_or_else(|e| e.into_inner()) = now.clone();
+            note(&output);
             loop {
                 std::thread::park_timeout(pause);
                 if DEVICES_CHANGED.swap(false, std::sync::atomic::Ordering::AcqRel) {
@@ -782,6 +814,7 @@ mod windows_audio {
                 follow_pick(&list, Kind::Input);
                 let now = default_id(&list, eRender);
                 if !same_device(now.as_deref(), output.as_deref()) {
+                    note(&now);
                     output = now;
                     crate::volume_watch::output_changed();
                     let _ = app.emit_to("main", "aster-audio-endpoint", ());
@@ -1114,6 +1147,43 @@ mod windows_audio {
         let default = default_id(&list, eRender);
         let index = pick_game_session(&found.iter().map(|session| session.endpoint.as_str()).collect::<Vec<_>>(), default.as_deref())?;
         Some(found.swap_remove(index))
+    }
+
+    /// The volume of every sound a program has, on every output, as Windows' own mixer sets it: Windows remembers it
+    /// for that program. `mine` says whether a process is the program's. None where it has no sound.
+    pub(crate) fn program_level(mine: impl Fn(u32) -> bool, level: Option<u8>) -> Result<Option<u8>, String> {
+        let _com = Com::join();
+        let _change = CHANGE.lock().unwrap_or_else(|poison| poison.into_inner());
+        let list = enumerator().map_err(|_| NO_DEVICE)?;
+        let mut sounds: Vec<(ISimpleAudioVolume, bool)> = Vec::new();
+        unsafe {
+            let devices = list.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).map_err(|_| NO_DEVICE)?;
+            for index in 0..devices.GetCount().unwrap_or(0) {
+                let Ok(sessions) = devices.Item(index).and_then(|device| device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None))
+                    .and_then(|manager| manager.GetSessionEnumerator()) else { continue };
+                for entry in 0..sessions.GetCount().unwrap_or(0) {
+                    let Ok(control) = sessions.GetSession(entry).and_then(|item| item.cast::<IAudioSessionControl2>()) else { continue };
+                    // A paused song or a minimized game is silent now and keeps its volume.
+                    let Ok(state) = control.GetState() else { continue };
+                    let mut pid = 0;
+                    if state == AudioSessionStateExpired || control.IsSystemSoundsSession() != HRESULT(1)
+                        || (control.vtable().GetProcessId)(control.as_raw(), &mut pid) != HRESULT(0) || !mine(pid) { continue; }
+                    if let Ok(volume) = control.cast::<ISimpleAudioVolume>() { sounds.push((volume, state == AudioSessionStateActive)); }
+                }
+            }
+            let read = |volume: &ISimpleAudioVolume| Some(if volume.GetMute().ok()?.as_bool() { 0 }
+                else { (volume.GetMasterVolume().ok()? * 100.0).round() as u8 });
+            if let Some(level) = level {
+                let mut applied = false;
+                for (volume, _) in &sounds {
+                    let (Ok(previous), Ok(muted)) = (volume.GetMasterVolume(), volume.GetMute()) else { continue };
+                    applied |= apply_level(level, previous, muted.as_bool(), |value| volume.SetMasterVolume(value, null()),
+                        |muted| volume.SetMute(muted, null())).is_ok();
+                }
+                if !applied && !sounds.is_empty() { return Err(LEVEL_FAILED.into()); }
+            }
+            Ok(heard_level(&sounds.iter().filter_map(|(volume, active)| Some((read(volume)?, *active))).collect::<Vec<_>>()))
+        }
     }
 
     pub fn game_level(processes: &[GameProcess], current: impl Fn(GameProcess) -> bool,

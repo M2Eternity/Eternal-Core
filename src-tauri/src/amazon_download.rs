@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Amazon Games protocol, natively: device sign-in, token refresh, entitlements
 //! (library), build lookup and file download. Same endpoints the Amazon Games app uses;
 //! no Amazon client and no helper program. Only reqwest, tokio and the file system:

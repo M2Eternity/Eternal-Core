@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The volume in Gaming Mode (Andrea, 14 Dec).
 //!
 //! Without Explorer nobody answers the keyboard's volume keys and nobody shows the level. While

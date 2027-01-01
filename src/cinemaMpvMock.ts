@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Pretend mpv for `npm run dev` in a browser (see cinemaMpv.ts). Plays nothing: a still picture under the
 // transparent page, a clock, tracks in two languages and the properties the player observes.
 const mode = localStorage.getItem("aster.mockCinemaPlayer");

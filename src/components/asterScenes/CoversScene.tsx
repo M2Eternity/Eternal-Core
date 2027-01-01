@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { motion } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
 import { BOX, useDirect, useLoop, useSweep, type SceneProps } from "./director";

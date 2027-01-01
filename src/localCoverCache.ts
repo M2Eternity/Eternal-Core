@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Imported artwork is versioned on every save. Keep its bytes ready across virtual-grid remounts.
 const covers = new Map<string, string>();
 const pending = new Map<string, Promise<string>>();

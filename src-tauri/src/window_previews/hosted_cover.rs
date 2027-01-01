@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Owned by the dedicated return thread. Drop the preview before destroying its destination.
 use super::*;
 use std::{mem::size_of, ptr::{null, null_mut}, sync::OnceLock};

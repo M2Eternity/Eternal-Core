@@ -83,10 +83,16 @@ fn game_of(item: &Value) -> Option<Game> {
     Some(game)
 }
 
+/// The website behind the lists refuses a language without a country of its own: Latin American Spanish goes by Mexico's.
+/// The prices still come from the player's own market.
+fn website_language(language: &str) -> &str {
+    if language.eq_ignore_ascii_case("es-419") { "es-mx" } else { language }
+}
+
 /// One page of a list, counting from 1, by the store's English name of a genre if given.
 async fn fetch(list: &str, genre: Option<&str>, page: u32, language: &str) -> Result<Page, String> {
     let name = LISTS.iter().find(|(id, _, _)| *id == list).map_or("MostPopular", |(_, _, name)| name);
-    let mut query = vec![("mediaType", "games".to_string()), ("listName", name.to_string()), ("noItems", PAGE_SIZE.to_string()), ("pgNo", page.to_string()), ("gl", gamepass::market(language)), ("hl", language.to_string())];
+    let mut query = vec![("mediaType", "games".to_string()), ("listName", name.to_string()), ("noItems", PAGE_SIZE.to_string()), ("pgNo", page.to_string()), ("gl", gamepass::market(language)), ("hl", website_language(language).to_string())];
     if let Some(genre) = genre {
         query.push(("filteredCategories", genre.to_string()));
     }
@@ -275,6 +281,12 @@ mod tests {
         assert!(checked("9NXFX68ZNKK0").is_ok());
         assert!(checked("9NX'; calc").is_err());
         assert!(checked("").is_err());
+    }
+
+    #[test]
+    fn the_website_gets_a_language_with_a_country() {
+        assert_eq!(website_language("es-419"), "es-mx");
+        assert_eq!(website_language("it-it"), "it-it");
     }
 
     #[test]

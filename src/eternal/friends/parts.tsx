@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AwaitedPicture } from "../../components/SpotifyArtwork";
 import { DiscordIcon, initials } from "../../components/DiscordParts";
-import { changeCall, steamCall, useCall } from "../../components/SteamFriendsWidget";
+import { changeCall, coreSteamCall, useCall } from "../../components/SteamFriendsWidget";
 import { discordCallSince, discordVoice, observeDiscordState, refreshDiscordState, type DiscordWidgetState } from "../../discord";
 import { t } from "../../i18n";
 import { steamFriendsFeed } from "../../steamFriends";
@@ -74,7 +74,7 @@ export function FriendColumn({ id, area, title, aside, children }: { id: string;
 let startedCall: { key: string; at: number } | undefined;
 export async function callSteamFriend(key: string) {
   await changeCall(key, true);
-  if (steamCall().active === key) startedCall = { key, at: Date.now() };
+  if (coreSteamCall().active === key) startedCall = { key, at: Date.now() };
 }
 
 function Clock({ since }: { since?: number }) {

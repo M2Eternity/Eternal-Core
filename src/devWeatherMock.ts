@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Development only: realistic Open-Meteo-shaped forecasts for the browser preview, picked with
 // localStorage «aster.weatherMock» = "night" | "rain" | "sun", optionally "@HH:MM" for the local
 // time (e.g. "rain@14:10"). weatherLocations.ts imports this file only under import.meta.env.DEV.

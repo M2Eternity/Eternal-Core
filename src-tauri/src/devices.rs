@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Request 104: Settings › System › Devices.
 //! The game controllers connected to the PC, of any kind and over any link (pads, wheels, flight
 //! sticks, arcade sticks, guitars; Bluetooth, 2.4 GHz receivers, cable), and Bluetooth itself:
@@ -373,11 +374,28 @@ mod native {
         let mut used = vec![false; hid.len()];
         let mut found = Vec::new();
         let mut steam_pad = false; // Core 1.4.0
+        // Andrea, 30 Dec: «all'interno dei dispositivi vedo nessun controller collegato. Invece dovrebbe esserci Steam
+        // Controller». It has no gamepad collection for Windows to list, and its receiver shows the same ones with no pad
+        // on: the rows are the pads that Aster reads now, with Steam open or closed.
+        // Core 4.1.0: none here while Aster's own reader is off (aster_guards::ASTER_STEAM_PAD_READER); Core's rows are below.
+        let steam = crate::steam_haptics::connected();
+        for (path, product_id) in &steam {
+            let node = hid.iter().find(|h| h.id.eq_ignore_ascii_case(path)).and_then(node_of);
+            found.push(Controller {
+                id: path.clone(),
+                name: "Steam Controller".into(),
+                vendor_id: 0x28de,
+                product_id: *product_id,
+                kind: "gamepad",
+                connection: match *product_id { 0x1302 => "wired", 0x1303 => "bluetooth", _ => "wireless" },
+                bluetooth_id: node.map(token),
+            });
+        }
         for raw in raw_controllers() {
             let (Ok(vendor), Ok(product)) = (raw.HardwareVendorId(), raw.HardwareProductId()) else { continue };
             // Steam Input's virtual pad stands in for a real one already listed.
-            if vendor == 0x28de && product == 0x11ff {
-                steam_pad = true;
+            if vendor == 0x28de && (product == 0x11ff || steam.iter().any(|(_, listed)| *listed == product)) {
+                steam_pad |= product == 0x11ff;
                 continue;
             }
             // Core 2.4.0: Wii Remotes come from Core's own reader, one row per remote that answers (the DolphinBar

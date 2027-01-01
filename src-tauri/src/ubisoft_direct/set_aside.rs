@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Files an update or a repair replaces, kept until the whole change is in place.
 //!
 //! An update is written into the game's own folder. Every file it replaces is first renamed to

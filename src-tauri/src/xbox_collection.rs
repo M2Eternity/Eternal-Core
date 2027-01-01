@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Everything the Xbox account owns, from Microsoft's own list of purchases: the one the Xbox app
 //! shows as «owned». The title history holds only what was started at least once, so a game
 //! bought and never opened was missing from the Library however well the history was read.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Azahar 2127.1 Gateway files for verified Program IDs in Aster-managed profiles.
 use super::{newline, ppsspp, read_optional, Compatibility, Improvement, Target, READ, UNAVAILABLE};
 use super::nintendo_codes;

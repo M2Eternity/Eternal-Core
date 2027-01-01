@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Eden identifies the active program after resolving updates. Use the main NSO's build ID
 //! from a managed run, and let Eden enforce it again when it loads the selected code.
 #[path = "eden_catalogs.rs"]

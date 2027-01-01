@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .news-reader {
   --reader-footer-space: max(54px, 5.2rem);
   /* Heading and text share one column, so the source line, the title and the article start at the same edge. */

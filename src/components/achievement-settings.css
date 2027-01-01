@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .account-card:is([data-account="RetroAchievements"], [data-account="RPCS3"]) .account-card-heading {
   grid-template-columns: clamp(48px, 6rem, 92px) minmax(0, 1fr);
   gap: clamp(10px, 1.3rem, 24px);

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .aster-search-field.setup-input-row { width: 100%; display: block; }
 .aster-search-field.setup-input-row.aster-view-search {
   inline-size: min(100%, clamp(280px, 62rem, 1320px));

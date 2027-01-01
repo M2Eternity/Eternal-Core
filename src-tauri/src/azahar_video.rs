@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -54,7 +55,8 @@ pub(super) fn prepare(
         .is_some_and(|(folder, program)| super::emulator_motion::uses_sdl3(folder, program));
     if sdl3 { crate::log::info("azahar: built with SDL 3, pads named its way"); }
     let sony = super::emulator_motion::sony_guid(false, sdl3);
-    if let Some(next) = motion_config(&launch_config, sony.as_deref()) {
+    let motion = if crate::guide::steam_controller_motion() { Some(STEAM_MOTION.to_owned()) } else { sony.as_deref().map(sony_motion) };
+    if let Some(next) = motion_config_for(&launch_config, motion) {
         launch_config = next;
     }
     // Andrea, 17 Dec: «Azahar assegna i pad solo ai controller Sony» → «sistema».
@@ -84,7 +86,15 @@ pub(super) fn prepare(
     Ok((Some(guard), cleanup))
 }
 
-fn motion_config(text: &str, guid: Option<&str>) -> Option<String> {
+fn sony_motion(guid: &str) -> String { format!("\"engine:sdl,guid:{guid},port:0\"") }
+
+/// The motion of the Steam Controller (steam_motion.rs): where Azahar looks for it is in settings of its own.
+const STEAM_MOTION: &str = "\"engine:cemuhookudp\"";
+
+#[cfg(test)]
+fn motion_config(text: &str, guid: Option<&str>) -> Option<String> { motion_config_for(text, guid.map(sony_motion)) }
+
+fn motion_config_for(text: &str, target: Option<String>) -> Option<String> {
     const CONTROLS: &str = "Controls";
     const STOCK: &str = "\"engine:motion_emu,update_period:100,sensitivity:0.01,tilt_clamp:90.0\"";
     let number = |key| optional_windows_value(text, CONTROLS, key).map(|value| {
@@ -98,13 +108,16 @@ fn motion_config(text: &str, guid: Option<&str>) -> Option<String> {
     let key = if count > 0 { format!("profiles\\{slot}\\motion_device") } else { "motion_device".into() };
     let default = format!("{key}\\default");
     let ownership = format!("motionProfile{slot}");
+    // Another server chosen by the player is left alone, and this pad then has no motion.
+    let stock_server = [("udp_input_address", "127.0.0.1"), ("udp_input_port", "26760"), ("udp_pad_index", "0")].into_iter().all(|(name, stock)|
+        optional_windows_value(text, CONTROLS, &key.replace("motion_device", name)).is_some_and(|value| value.is_none_or(|value| value.trim_matches('"') == stock)));
+    let target = target.filter(|target| target != STEAM_MOTION || stock_server);
     let current = optional_windows_value(text, CONTROLS, &key)?;
     let owned = current.is_some() && optional_windows_value(text, "Aster", &ownership)? == current;
     if !owned && current.is_some_and(|value| value.trim_matches('"') != STOCK.trim_matches('"')) {
         return None;
     }
-    if guid.is_none() && !owned { return None; }
-    let target = guid.map(|guid| format!("\"engine:sdl,guid:{guid},port:0\""));
+    if target.is_none() && !owned { return None; }
     let value = target.as_deref().unwrap_or(STOCK);
     let default_value = if target.is_some() { "false" } else { "true" };
     if current == Some(value) && optional_windows_value(text, CONTROLS, &default)? == Some(default_value) {
@@ -376,6 +389,23 @@ mod tests {
         assert_eq!(optional_windows_value(&next, "Controls", "motion_device\\default"), Some(Some("false")));
         assert_eq!(optional_windows_value(&next, "Controls", "profiles\\size"), Some(None));
         assert_eq!(optional_windows_value(&next, "Controls", "button_a"), Some(Some("\"code:65,engine:keyboard\"")));
+    }
+
+    #[test]
+    fn the_steam_controllers_motion_takes_the_dualsenses_place_and_gives_it_back() {
+        let stock = "[Controls]\nprofiles\\size=1\nprofile=0\nprofiles\\1\\udp_input_port\\default=true\nprofiles\\1\\udp_input_port=26760\n";
+        let read = |text: &str| optional_windows_value(text, "Controls", "profiles\\1\\motion_device").flatten().map(str::to_owned);
+        let sony = motion_config(stock, Some(GUID)).unwrap();
+        let steam = motion_config_for(&sony, Some(STEAM_MOTION.into())).unwrap();
+        assert_eq!(read(&steam).as_deref(), Some(STEAM_MOTION));
+        assert!(motion_config_for(&steam, Some(STEAM_MOTION.into())).is_none());
+        assert_eq!(motion_config(&steam, Some(GUID)).unwrap(), sony);
+        assert!(read(&motion_config(&steam, None).unwrap()).unwrap().contains("engine:motion_emu"));
+        // Its own server, or its own motion.
+        let other = stock.replace("=26760", "=26761");
+        assert!(motion_config_for(&other, Some(STEAM_MOTION.into())).is_none());
+        let mine = format!("{stock}profiles\\1\\motion_device={STEAM_MOTION}\n");
+        assert!(motion_config(&mine, Some(GUID)).is_none());
     }
 
     #[test]

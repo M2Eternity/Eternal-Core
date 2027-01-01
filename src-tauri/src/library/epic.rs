@@ -191,7 +191,8 @@ fn preview_records(text: &str) -> Vec<Value> {
             "DisplayName": Path::new(dir).file_name()?.to_str()?,
             "InstallLocation": dir,
             "LaunchExecutable": s("launchExecutable").or(data("launchExe").and_then(Value::as_str)).unwrap_or_default(),
-            "AppVersionString": data("version").and_then(Value::as_str).unwrap_or_default(),
+            // Epic Launcher 2 writes the build beside the rest, not inside the manifest's data.
+            "AppVersionString": data("version").and_then(Value::as_str).filter(|v| !v.is_empty()).or(s("version")).unwrap_or_default(),
             "bIsIncompleteInstall": !complete,
         });
         if let Some(size) = data("buildSize").and_then(Value::as_u64).filter(|size| *size > 0) {

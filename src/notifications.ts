@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { coreHoldsNotice } from "./eternal/streaming/noticeHold"; // Core 1.4.0
 import { create } from "zustand";
 import { NoticeClocks } from "./noticeQueue";
@@ -14,6 +15,8 @@ export const NOTICE_THEMES: Record<NoticeTheme, string> = {
 export const ACHIEVEMENT_PROVIDERS = {
   steam: "Steam", epic: "Epic Games", gog: "GOG", xbox: "Xbox", retroachievements: "RetroAchievements",
   ea: "EA app", battlenet: "Battle.net", rpcs3: "RPCS3", shadps4: "shadPS4", vita3k: "Vita3K", xenia: "Xenia",
+  /** Kept by the game itself: no name to show. */
+  local: "",
 } as const;
 export type AchievementProvider = keyof typeof ACHIEVEMENT_PROVIDERS;
 export type NoticeMedia = {

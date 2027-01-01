@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useNoticeScale } from "../useNoticeScale";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -7,7 +8,7 @@ import { languageReady, loadLanguage, setLanguage, t } from "../i18n";
 import { noticeCategoryText, noticeText, NOTICE_THEMES, NOTIFICATION_CATEGORIES, NOTIFICATION_POSITIONS, NOTIFICATION_SIZES, TEXTURE_SERVER_UNREACHABLE, type Notice, type NoticeTheme, type NotificationPosition, type NotificationSize } from "../notifications";
 import { NoticeRows } from "./NoticeToast";
 import { NotificationBanner } from "./NotificationBanner";
-import { GlyphMark, WindowsKeyGlyph } from "./Glyph";
+import { GAME_PANEL_KEYS, GlyphMark, KeyCombination, WindowsKeyGlyph } from "./Glyph";
 import { genericPad, type PadProfile } from "../padProfiles";
 import { AsterIcon } from "./AsterIcon";
 import { CoreOverlayVolume, withoutCoreVolume } from "../eternal/shell/VolumeMeter"; // Core 3.3.0 (P4)
@@ -37,6 +38,8 @@ function shown(value: unknown): Shown | null {
   const size = NOTIFICATION_SIZES.find((option) => option === item.size) ?? 100;
   return { ...item, tone: item.tone === "warn" || item.tone === "info" ? item.tone : "good", stay, size } as Shown;
 }
+
+// Core 4.1.0: Hey Aster over a game (AssistantStage) is left out: asterGuards.ts ASTER_ASSISTANT.
 
 /** The window above a running game: it draws the notices the main window hands over, and nothing else. */
 export function NoticeOverlay() {
@@ -114,7 +117,7 @@ export function NoticeOverlay() {
       }
     }, () => {});
     const event = listen("aster-notice-overlay", () => void pull(), { target: "notice-overlay" });
-    void event.then(pull, () => {});
+    void event.then(() => pull(), () => {});
     return () => {
       live = false;
       clocks.clear();
@@ -208,7 +211,8 @@ function CallControls({ call }: { call: Ring }) {
 
   return <div className="aster-discord-call-controls" ref={box}>
     {!options ? <div className="aster-call-home">
-      {call.device === "keys" && call.gaming ? <WindowsKeyGlyph /> : <GlyphMark b="home" keyLabel="Tab" {...glyph} />}
+      {call.device !== "keys" ? <GlyphMark b="home" {...glyph} /> : call.gaming ? <WindowsKeyGlyph />
+        : <span className="glyph-inline" data-key-combination=""><KeyCombination keys={GAME_PANEL_KEYS.map((name) => t(name))} /></span>}
       <span>{t("Call options")}</span>
     </div> : <div className="aster-discord-call-actions">
       <button type="button" tabIndex={-1} className="aster-small-button" disabled={disabled}

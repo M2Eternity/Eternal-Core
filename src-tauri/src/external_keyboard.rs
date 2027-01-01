@@ -1,4 +1,6 @@
-//! A controller keyboard for a writable control in an Aster-launched Windows application.
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
+//! A controller keyboard for a writable control in an Aster-launched Windows application. Anywhere else it never
+//! offers itself: only the player opens it, by hand.
 
 use std::{
     ffi::c_void,
@@ -17,7 +19,7 @@ use windows::Win32::{
     UI::Accessibility::{
         CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationValuePattern,
         TreeScope_Descendants, UIA_DataItemControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
-        UIA_GroupControlTypeId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsReadOnlyAttributeId, UIA_ListControlTypeId,
+        UIA_CustomControlTypeId, UIA_GroupControlTypeId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsReadOnlyAttributeId, UIA_ListControlTypeId,
         UIA_ListItemControlTypeId, UIA_PaneControlTypeId, UIA_TextPatternId, UIA_TreeControlTypeId,
         UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_WindowControlTypeId,
     },
@@ -67,6 +69,9 @@ impl Origin {
             Scope::AccountPanel if account_panel(window) => {}
             Scope::Browser | Scope::Application if crate::launcher::app_navigation_window(window)
                 || crate::login_window::owns(window) => {}
+            // The pad's mouse turned on by hand (Home + Start) in a window that did come from Aster.
+            Scope::Anywhere if crate::launcher::app_navigation_window(window)
+                && !crate::launcher::foreground_is_tracked_game(window) => {}
             _ => return None,
         }
         let mut pid = 0;
@@ -83,6 +88,7 @@ impl Origin {
             Scope::AppDialog => Scope::current_app_dialog(window),
             Scope::GameDialog(dialog) => !crate::guide::presented() && dialog.is_current(),
             Scope::Application | Scope::Browser => !Scope::app_dialog(window),
+            Scope::Anywhere => !crate::guide::presented(),
             _ => true,
         };
         valid && Self::tracked(window, self.scope) == Some(self)
@@ -106,7 +112,7 @@ impl Origin {
     }
 
     fn requires_click(self) -> bool {
-        matches!(self.scope, Scope::LaunchConfiguration | Scope::GameDialog(_) | Scope::AppDialog)
+        matches!(self.scope, Scope::LaunchConfiguration | Scope::GameDialog(_) | Scope::AppDialog | Scope::Anywhere)
     }
 }
 
@@ -132,7 +138,7 @@ pub(crate) struct Click {
 impl Click {
     pub(crate) fn new(origin: Origin) -> Self {
         let mut pos = POINT::default();
-        let point = (origin.requires_click() && unsafe { GetCursorPos(&mut pos) } != 0).then_some((pos.x, pos.y));
+        let point = (unsafe { GetCursorPos(&mut pos) } != 0).then_some((pos.x, pos.y));
         Self { origin, at: Instant::now(), point }
     }
 
@@ -144,9 +150,11 @@ impl Click {
     }
 }
 
+const CLICK_LASTS: Duration = Duration::from_millis(600);
+
 fn may_open(origin: Origin, changed: bool, click: Option<Click>, field: Option<AutomationRect>) -> bool {
     if !origin.requires_click() { return changed || click.is_some(); }
-    let Some(click) = click.filter(|c| c.origin == origin && c.at.elapsed() < Duration::from_millis(600)) else { return false; };
+    let Some(click) = click.filter(|c| c.origin == origin && c.at.elapsed() < CLICK_LASTS) else { return false; };
     let (Some((x, y)), Some(rect)) = (click.point, field) else { return false; };
     x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
 }
@@ -328,6 +336,46 @@ fn writable_focus(field: &IUIAutomationElement) -> Option<bool> {
     }
 }
 
+/// What has the focus tells nothing of what is in it: the whole window, or a surface the program draws by itself.
+/// A browser's page is not one: it does describe its fields.
+fn says_nothing(kind: i32, framework: &str) -> bool {
+    framework != "Chrome" && [UIA_WindowControlTypeId.0, UIA_PaneControlTypeId.0, UIA_CustomControlTypeId.0].contains(&kind)
+}
+
+/// A field in a program that draws its own and does not describe them, where the player has just clicked: the writing
+/// caret is there, or the pointer has become the one for text.
+fn drawn_field(automation: &IUIAutomation, click: Click) -> Option<AutomationRect> {
+    use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::ClientToScreen, UI::WindowsAndMessaging::{
+        GetClientRect, GetCursorInfo, GetGUIThreadInfo, LoadCursorW, CURSORINFO, CURSOR_SHOWING, GUITHREADINFO, IDC_IBEAM,
+    }};
+    if click.at.elapsed() >= CLICK_LASTS || !click.origin.in_front() { return None; }
+    // A program too busy to answer has not said that it describes nothing.
+    let mute = unsafe { automation.GetFocusedElement() }.is_ok_and(|field| unsafe {
+        field.CurrentControlType().is_ok_and(|kind| field.CurrentFrameworkId().is_ok_and(|name| says_nothing(kind.0, &name.to_string())))
+    });
+    if !mute { return None; }
+    unsafe {
+        let mut at = POINT::default();
+        if GetCursorPos(&mut at) == 0 { return None; }
+        // The pointer has gone on since the click: what is under it now is not what was clicked.
+        if !click.point.is_some_and(|(x, y)| (at.x - x).abs() <= 24 && (at.y - y).abs() <= 24) { return None; }
+        let around = AutomationRect { left: at.x - 1, top: at.y - 24, right: at.x + 1, bottom: at.y + 24 };
+        let mut pointer = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+        if GetCursorInfo(&mut pointer) != 0 && pointer.flags & CURSOR_SHOWING != 0
+            && pointer.hCursor == LoadCursorW(std::ptr::null_mut(), IDC_IBEAM) { return Some(around); }
+        let thread = GetWindowThreadProcessId(click.origin.window as HWND, std::ptr::null_mut());
+        let mut gui = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        if thread == 0 || GetGUIThreadInfo(thread, &mut gui) == 0 || gui.hwndCaret.is_null()
+            || gui.rcCaret.bottom - gui.rcCaret.top < 4 { return None; }
+        let (mut area, mut corner) = (RECT::default(), POINT::default());
+        if GetClientRect(gui.hwndCaret, &mut area) == 0 || ClientToScreen(gui.hwndCaret, &mut corner) == 0 { return None; }
+        // On the caret's own line: a program made of one window has its buttons in the same area.
+        let line = gui.rcCaret.bottom - gui.rcCaret.top;
+        (at.x >= corner.x && at.x < corner.x + area.right
+            && at.y >= corner.y + gui.rcCaret.top - line && at.y < corner.y + gui.rcCaret.bottom + line).then_some(around)
+    }
+}
+
 fn under_window(automation: &IUIAutomation, root: &IUIAutomationElement, mut field: IUIAutomationElement) -> Option<()> {
     let walker = unsafe { automation.RawViewWalker() }.ok()?;
     for _ in 0..48 {
@@ -380,8 +428,16 @@ fn work(app: AppHandle, automation: IUIAutomation, pending: mpsc::Receiver<Reque
                     .and_then(|origin| focused_edit(&automation, origin).map(|field| (origin, field)));
                 // Andrea, 14 Dec: «se clicco su un campo di testo voglio vedere la tastiera». A click that finds
                 // no field says here what Windows reports under the focus, so the missing case can be read.
-                if clicked.is_some_and(|click| !click.origin.requires_click()) && target.is_none() {
-                    if let Some(origin) = origin {
+                if let Some((click, origin)) = clicked.zip(origin).filter(|_| target.is_none()) {
+                    // Nothing to follow in such a field: the keyboard stays with the window, as when opened by hand.
+                    if let Some(rect) = drawn_field(&automation, click).filter(|_| SESSION.lock().unwrap().is_none()) {
+                        if Origin::by_hand(origin.window as HWND, origin.scope).and_then(|place| show(&app, place, Some(rect), true)).is_some() {
+                            crate::log::info("keyboard: opened for a field the program draws by itself");
+                            (bound, seen) = (None, None);
+                            continue;
+                        }
+                    }
+                    if !origin.requires_click() {
                         let found = unsafe { automation.GetFocusedElement() }.ok().map(|field| unsafe {
                             format!("type={} framework={} focus={} writable={:?} process={}",
                                 field.CurrentControlType().map_or(0, |kind| kind.0),
@@ -410,7 +466,9 @@ fn work(app: AppHandle, automation: IUIAutomation, pending: mpsc::Receiver<Reque
                     let changed = !seen.as_ref().is_some_and(|(previous, edit)| *previous == *origin && same_element(&automation, edit, field));
                     let naming = clicked.is_none() && opens_for_a_name(origin.requires_click(), changed, since_click(*origin),
                         origin.requires_click() && changed && naming_field(&automation, field));
-                    if clicked.is_some() || (changed && !origin.requires_click()) || naming {
+                    // A field that took the focus by itself: only for somebody who is using the pad, not the mouse and
+                    // the keyboard of the PC.
+                    if clicked.is_some() || (changed && !origin.requires_click() && crate::guide::pad_used_last()) || naming {
                         let rect = unsafe { field.CurrentBoundingRectangle() }.ok();
                         if let Some(token) = (naming || may_open(*origin, changed, clicked, rect))
                             .then(|| show(&app, *origin, rect, false)).flatten() {
@@ -561,7 +619,7 @@ fn hide(app: &AppHandle) {
 fn packets(action: &str, text: Option<&str>) -> Result<Vec<INPUT>, &'static str> {
     let key = |code, scan, flags| [0, KEYEVENTF_KEYUP].map(|up| INPUT {
         r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-            wVk: code, wScan: scan, dwFlags: flags | up, ..KEYBDINPUT::default()
+            wVk: code, wScan: scan, dwFlags: flags | up, dwExtraInfo: crate::steam_keys::OURS, ..KEYBDINPUT::default()
         }},
     });
     match action {
@@ -730,6 +788,17 @@ mod tests {
             assert!(!may_open(origin, true, Some(Click { origin: other, ..clicked }), field));
         }
         assert!(may_open(Origin { scope: Scope::Application, ..origin }, true, None, None));
+    }
+
+    #[test]
+    fn it_never_offers_itself_on_the_desktop() {
+        assert!(Origin::tracked(10usize as HWND, Scope::Anywhere).is_none());
+    }
+
+    #[test]
+    fn only_a_mute_surface_is_judged_by_its_pointer() {
+        assert!(says_nothing(UIA_WindowControlTypeId.0, "Win32") && says_nothing(UIA_PaneControlTypeId.0, ""));
+        assert!(!says_nothing(UIA_PaneControlTypeId.0, "Chrome") && !says_nothing(UIA_EditControlTypeId.0, "Win32"));
     }
 
     #[test]

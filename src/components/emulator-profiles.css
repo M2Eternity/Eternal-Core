@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .emulator-profiles { position: absolute; inset: 0; z-index: 40; --emulator-list-inset: .35rem; }
 /* Andrea, 10 Dec (E62): each page fades out before the next fades in; the canvas under them keeps
    Settings from showing through between the pages and while the editor closes. */

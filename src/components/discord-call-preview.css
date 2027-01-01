@@ -1,5 +1,6 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* In a live call, the title is static and each face has its own focus stop. */
-.cc-widget-discord:has(.cc-room) {
+.cc-widget-friends:has(.cc-room) {
   background-image: radial-gradient(ellipse at 48% 26%, color-mix(in srgb, #9b85fc 22%, transparent), transparent 76%);
 }
 .cc-discord-call-panel.cc-room {

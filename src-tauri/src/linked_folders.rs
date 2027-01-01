@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -128,6 +129,12 @@ fn active_ids(folders: &[FolderLink]) -> HashSet<&str> {
         .collect()
 }
 
+/// The linked folder a game (its id without `custom:`) belongs to.
+pub fn folder_of(user: &UserData, id: &str) -> Option<String> {
+    user.linked_game_folders.iter().find(|folder| folder.enabled && folder.members.iter().any(|member| member == id))
+        .map(|folder| folder.path.clone())
+}
+
 pub fn visible_custom(user: &UserData) -> impl Iterator<Item = &CustomGame> {
     let active = active_ids(&user.linked_game_folders);
     user.custom.iter().filter(move |game| !managed_game(&game.id) || active.contains(game.id.as_str()))
@@ -197,7 +204,9 @@ struct ScanResult {
 fn reconcile(mut folder: FolderLink, known: &HashSet<String>, games: &HashMap<String, String>,
     managed: &HashSet<String>, explicit: bool) -> ScanResult {
     let before = folder.clone();
-    let current: HashSet<_> = folder.members.iter().filter_map(|id| games.get(id)).map(|path| path_key(path)).collect();
+    let mut current: HashSet<_> = folder.members.iter().filter_map(|id| games.get(id)).map(|path| path_key(path)).collect();
+    // A folder linked again finds the executables it had: another one would be another game, without its hours.
+    if folder.members.is_empty() { current = games.values().filter(|path| path_in_folder(path, &folder.path)).map(|path| path_key(path)).collect(); }
     let mut additions = Vec::new();
     // Chosen executables that are still there; a missing one gives the game back its own.
     let excluded = |path: &str| folder.exclusions.iter().any(|exception| exception.matches(path));
@@ -540,20 +549,21 @@ pub async fn link_game_folder(app: AppHandle, path: String) -> Result<Vec<Folder
 /// Lists what linking `path` would add, without linking it.
 #[tauri::command]
 pub async fn preview_linked_game_folder(app: AppHandle, path: String) -> Result<FolderPreview, String> {
-    let (known, managed) = {
+    let (known, current, managed) = {
         let state = app.state::<AppState>();
         let cache = state.cache.lock().unwrap();
         let user = state.user.lock().unwrap();
-        (crate::installed_executable_keys(&user, &cache, false), managed_install_folders(&cache))
+        let current: HashSet<_> = user.custom.iter().filter(|game| managed_game(&game.id)).map(|game| path_key(&game.path)).collect();
+        (crate::installed_executable_keys(&user, &cache, false), current, managed_install_folders(&cache))
     };
-    tauri::async_runtime::spawn_blocking(move || preview(&path, &known, &managed))
+    tauri::async_runtime::spawn_blocking(move || preview(&path, &known, &current, &managed))
         .await.map_err(|error| error.to_string())?
 }
 
-fn preview(path: &str, known: &HashSet<String>, managed: &HashSet<String>) -> Result<FolderPreview, String> {
+fn preview(path: &str, known: &HashSet<String>, current: &HashSet<String>, managed: &HashSet<String>) -> Result<FolderPreview, String> {
     let root = crate::folder_import::root(path)?;
     let path = library::real_path(&root.to_string_lossy());
-    let scan = scan_linked_preview(&path, known, managed)?;
+    let scan = scan_linked_preview(&path, known, current, managed)?;
     let games = scan.candidates.into_iter().map(|candidate| PreviewGame {
         game_id: format!("custom:{}", stable_id(GAME_PREFIX, &candidate.path)),
         path: candidate.path, name: candidate.name, group: candidate.group, recommended: candidate.recommended,
@@ -665,7 +675,7 @@ mod tests {
         fixture.executable("Catalog/Game/__CommonRedist/Installer.exe");
         let folder = fixture.folder();
 
-        let reviewed = preview(&folder.path, &HashSet::new(), &HashSet::new()).unwrap();
+        let reviewed = preview(&folder.path, &HashSet::new(), &HashSet::new(), &HashSet::new()).unwrap();
         assert_eq!(reviewed.scan_issue, None);
         assert!(!reviewed.truncated);
         assert_eq!(reviewed.games.len(), 1);
@@ -685,7 +695,7 @@ mod tests {
         let game = fixture.executable("ReadOnlyShare/Game.exe");
         let _lock = OpenOptions::new().read(true).share_mode(0).open(game).unwrap();
         let folder = fixture.folder();
-        assert_eq!(preview(&folder.path, &HashSet::new(), &HashSet::new()).unwrap().scan_issue, Some(ScanIssue::UnreadableEntries));
+        assert_eq!(preview(&folder.path, &HashSet::new(), &HashSet::new(), &HashSet::new()).unwrap().scan_issue, Some(ScanIssue::UnreadableEntries));
         let synced = reconcile(folder, &HashSet::new(), &HashMap::new(), &HashSet::new(), false);
         assert_eq!(synced.folder.status, Status::Partial);
         assert_eq!(synced.folder.scan_issue, Some(ScanIssue::UnreadableEntries));
@@ -763,7 +773,7 @@ mod tests {
         let main = fixture.executable("Turning Point/TurningPoint.exe");
         let alternative = fixture.executable("Turning Point/TurningPointLauncher.exe");
         let other = fixture.executable("Other/Other.exe");
-        let shown = preview(&fixture.0.to_string_lossy(), &HashSet::new(), &HashSet::new()).unwrap();
+        let shown = preview(&fixture.0.to_string_lossy(), &HashSet::new(), &HashSet::new(), &HashSet::new()).unwrap();
         let paths: HashSet<_> = shown.games.iter().map(|game| game.path.clone()).collect();
         assert_eq!(paths, HashSet::from([main.clone(), alternative.clone(), other.clone()]));
         let group = |path: &str| shown.games.iter().find(|game| game.path == path).unwrap().group.clone();

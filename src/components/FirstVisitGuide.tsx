@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -47,7 +48,8 @@ export function NavigationFirstVisit() {
 
 export function ControlCenterFirstVisit() {
   const { finish } = useFirstVisit("control-center");
-  return <FirstVisitGuide steps={controlCenterGuide} index={0} shortcutButton="home" onAdvance={finish} confirmDelay={SHELL_CONFIRM_DELAY} />;
+  return <FirstVisitGuide steps={controlCenterGuide} index={0} shortcutButton="home" onAdvance={finish}
+    confirmDelay={SHELL_CONFIRM_DELAY} />;
 }
 
 export function WindowDashboardFirstVisit() {

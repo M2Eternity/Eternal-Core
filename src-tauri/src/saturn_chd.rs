@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Saturn games Mednafen cannot open. It reads .cue, .ccd, .toc and .m3u discs, never .chd, so those games
 //! start in RetroArch's Beetle Saturn. They are imported like every other Saturn game and then moved here:
 //! same id, hours, pictures and choices, only the program changes.

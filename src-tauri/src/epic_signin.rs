@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Epic sign-in in Aster's own window (Settings → General → Accounts): Epic's login page, then the
 //! authorization code Epic shows on its redirect endpoint, read without a browser.
 use std::time::Duration;

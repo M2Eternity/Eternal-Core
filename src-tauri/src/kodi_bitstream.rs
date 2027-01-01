@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 extern "C" {
     fn aster_hevc_profile(data: *const u8, profile: *mut u8);
 }

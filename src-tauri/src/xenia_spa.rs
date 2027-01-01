@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 14 Dec: an Xbox 360 game never started still shows its achievements, read from the game's own
 //! file as RPCS3's trophies are. Every Xbox 360 executable carries its achievement list (names, texts in
 //! each language, Gamerscore) as a resource named after the title ID. Xenia writes its own record only at

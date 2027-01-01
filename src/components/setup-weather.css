@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* align-content: start: when the step is taller than the column, the spare room stays below Continue instead of
    being shared out between the rows (which put the list and the saved place away from the field). */
 .setup-weather { width: min(100%, 59rem); gap: 0; align-content: start; }
@@ -11,7 +12,7 @@
 /* With places listed the column is at its tallest: the subtitle has said its piece and steps aside, the scene is a
    little smaller and the step starts higher, so the list and Continue stay clear of the hints at the bottom. */
 .setup-weather:has(.setup-weather-results) .setup-extra-heading p { height: 0; margin-block-start: calc(-1 * var(--ui-space-3, .65rem)); opacity: 0; }
-.setup-step.is-weather { padding-block-start: clamp(56px, 8rem, 150px); }
+.setup-step:is(.is-weather, .is-assistant) { padding-block-start: clamp(56px, 8rem, 150px); }
 .setup-guide-slot.is-weather { --guide-eye: 6.2rem; }
 @media (prefers-reduced-motion: reduce) { .setup-weather .setup-extra-heading p { transition: none; } }
 .setup-weather-symbol { width: clamp(58px, min(10.5rem, 16vh), 124px); height: auto; color: var(--ink); }

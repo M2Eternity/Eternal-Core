@@ -41,7 +41,7 @@ import { pcCoverSources } from "../components/Cover";
 import { isUninstalledGog, useGogCover } from "../gogCover";
 import { Img } from "../components/Img";
 import { achievementSource } from "../achievementLinks";
-import { canStopLauncherWait, externalInstall, openInstallClient } from "../storeInstall";
+import { canStopLauncherWait, externalInstall, openInstallClient, throughLauncher } from "../storeInstall";
 import { InstallStat, Stat } from "../components/Stat";
 import { AchievementList, TROPHY } from "../components/AchievementList";
 import { mergeGameMetadata } from "../components/GameMetadataEditor";
@@ -540,7 +540,11 @@ export function Details() {
   const update = useGameUpdate(detailsId);
   useCountdown(install?.phase === "retrying" ? install.retryAt : undefined);
   const supportsAchievements = game && !isCatalog(game) && !isStoreItem(game) && achievementSource(game);
-  const hasAchievements = !!supportsAchievements && (achRead?.list?.length ?? game?.achievements?.total ?? 0) > 0;
+  const hasAchievements = !!supportsAchievements && (achRead?.list?.length ?? (throughLauncher(game.source) ? 0 : game.achievements?.total ?? 0)) > 0;
+  // The launcher can know how many were unlocked and not which: the number alone, with nothing to open.
+  const launcherCount = game && throughLauncher(game.source) && !hasAchievements ? game.achievements : null;
+  // Read again a moment after the game closes: its list changes with the count.
+  const launcherProgress = game && throughLauncher(game.source) ? `${game.achievements?.unlocked ?? 0}/${game.achievements?.total ?? 0}` : "";
   const canLoadAchievements = !!(game && supportsAchievements && ((game.achievements?.total ?? 0) > 0 ||
     (game.source === "steam" ? accounts?.steam.connected : game.source === "xbox" ? accounts?.xboxGamertag : true)));
 
@@ -607,7 +611,7 @@ export function Details() {
       if (result.list && !result.catalogOnly) rememberAchievements(detailsId, result.list);
     });
     return () => { live = false; };
-  }, [detailsId, game?.source, canLoadAchievements, allowPublicCatalog, achievements, achRevision, associationRevision, steamSession]);
+  }, [detailsId, game?.source, canLoadAchievements, allowPublicCatalog, achievements, achRevision, associationRevision, steamSession, launcherProgress]);
 
 
   const installOrigin = () => activityOrigin(actionList.current?.querySelector(".btn-play"));
@@ -660,7 +664,7 @@ export function Details() {
       },
     });
   }
-  if (game?.installed && !move && !(game.source === "steam" && install) && (game.managedInstall || game.source === "xbox" || game.source === "steam" || ["itch", "battlenet", "gog", "ea", "ubisoft"].includes(game.source)) && !running.some((r) => r.id === game.id)) {
+  if (game?.installed && !move && !(game.source === "steam" && install) && (game.managedInstall || game.source === "xbox" || game.source === "steam" || ["itch", "battlenet", "gog", "ea", "ubisoft"].includes(game.source) || throughLauncher(game.source)) && !running.some((r) => r.id === game.id)) {
     actions.push({
       id: "uninstall",
       label: uninstalling ? t("Uninstalling…") : armed ? t("Press {button} again", { button: faceLabel("a") }) : t("Uninstall"),
@@ -1080,10 +1084,11 @@ export function Details() {
           {!isSteamStoreGame(game) && info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
         </motion.div>}
         {/* Only stats with a value: a game never played or not on this PC has none to show as a dash. */}
-        {!isCatalog(game) && !isStoreItem(game) && !install && (played > 0 || !!coreBeat || lastSession || (hasAchievements && game.achievements) || info?.metacritic != null || info?.userScore != null || (game.installed && !!game.sizeBytes && !isEmulatedGame(game)) || (isEmulatedGame(game) && !!releaseYear)) && <motion.div ref={statsRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
+        {!isCatalog(game) && !isStoreItem(game) && !install && (played > 0 || !!coreBeat || lastSession || launcherCount || (hasAchievements && game.achievements) || info?.metacritic != null || info?.userScore != null || (game.installed && !!game.sizeBytes && !isEmulatedGame(game)) || (isEmulatedGame(game) && !!releaseYear)) && <motion.div ref={statsRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {played > 0 && !coreBeat && <Stat value={playedTime(played)} label={t("Played")} />}
           {lastSession && <Stat value={lastSession} label={t("Last played")} />}
           {coreBeat && <TimeToBeatStat beat={coreBeat} />}{/* Core: "12/32 Hours" beside the achievements */}
+          {launcherCount && <CoreAchievementsStat a={launcherCount} />}{/* Core 4.1.0: RecompLauncher knows only the number */}
           {hasAchievements && game.achievements && <CoreAchievementsStat a={game.achievements} onOpen={() => setAchievements(true)} />}
           {info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
           {info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Read-only inventory of present display adapters. The AMD-only view is filtered locally.
 use serde::Serialize;
 use time::Date;

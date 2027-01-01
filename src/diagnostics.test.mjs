@@ -23,7 +23,7 @@ function home({ loaf = false } = {}) {
     disconnect() { observers.delete(this); }
   }
   const script = readFileSync(new URL("./diagnostics.ts", import.meta.url), "utf8");
-  const source = stripTypeScriptTypes(script.replace(/^import [^\n]+\n/, "").replace(/^export /gm, ""));
+  const source = stripTypeScriptTypes(script.replace(/^import [^\n]+\n/m, "").replace(/^export /gm, ""));
   let id = 0, clock = 0;
   const events = {};
   const frames = new Map();

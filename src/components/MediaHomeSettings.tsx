@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useState } from "react";
 import { patchAster } from "../aster";
 import { HOME_MEDIA, MEDIA_ICONS, musicFolders } from "../homeMedia";

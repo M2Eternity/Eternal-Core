@@ -1,16 +1,17 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 export type PadFamily = "xbox" | "playstation" | "nintendo" | "generic";
 
 export type PadModel =
   | "xbox360" | "xbox-one"
   | "dualshock3" | "dualshock4" | "dualsense"
   | "switch-pro" | "switch2-pro" | "switch-joycon-left" | "switch-joycon-right" | "switch-joycon-pair"
-  | "8bitdo-ultimate-2c-wireless" | "steam-virtual"
+  | "8bitdo-ultimate-2c-wireless" | "steam-controller" | "steam-controller-2" | "steam-virtual"
   | "core-steam-controller"; // Core: a real Steam Controller behind Steam Input (src/eternal/devices/steamGlyph.tsx)
 
 export type PadProfile = {
   family: PadFamily;
   model: PadModel | null;
-  home: "generic" | "playstation" | "xbox";
+  home: "generic" | "playstation" | "xbox" | "steam";
 };
 
 export type ControllerBattery =
@@ -42,11 +43,13 @@ export type NativePadState = {
 export const genericPad: PadProfile = { family: "generic", model: null, home: "generic" };
 
 function profile(family: PadFamily, model: PadModel | null, xboxHardware = false): PadProfile {
-  return { family, model, home: family === "playstation" ? "playstation" : xboxHardware ? "xbox" : "generic" };
+  return { family, model, home: family === "playstation" ? "playstation" : xboxHardware ? "xbox" : model?.startsWith("steam-controller") ? "steam" : "generic" };
 }
 
 export function nativePadProfile(pad: NativePad): PadProfile {
-  return profile(pad.family, pad.model, pad.family === "xbox" && pad.vendorId === 0x045e && !pad.virtual);
+  // The 2026 model names its buttons as the Steam Deck does, the first one as an Xbox pad.
+  const second = pad.model === "steam-controller" && pad.productId !== null && pad.productId >= 0x1302 && pad.productId <= 0x1305;
+  return profile(pad.family, second ? "steam-controller-2" : pad.model, pad.family === "xbox" && pad.vendorId === 0x045e && !pad.virtual);
 }
 
 function hardwareId(name: string, field: "vendor" | "product") {
@@ -60,6 +63,7 @@ export function browserPadProfile(id: string): PadProfile {
   if (vendor === 0x2dc8 && (product === 0x310a || product === 0x301b) || /8bitdo.*ultimate\s+2c\s+wireless/i.test(id)) {
     return profile("xbox", "8bitdo-ultimate-2c-wireless");
   }
+  if (vendor === 0x28de && product !== null && product >= 0x1302 && product <= 0x1305) return profile("xbox", "steam-controller-2");
   if (vendor === 0x054c || /dualsense|dualshock|playstation|sony.*controller/i.test(id)) {
     if (product === 0x0268 || /dualshock\s*3|playstation\(r\)3/i.test(id)) return profile("playstation", "dualshock3");
     if (product === 0x05c4 || product === 0x09cc || product === 0x0ba0 || /dualshock\s*4/i.test(id)) {
@@ -97,7 +101,10 @@ const playstationLabels = {
 let coreNintendoSwap = false;
 export function setCoreNintendoLabels(swap: boolean) { coreNintendoSwap = swap; }
 
-export function padButtonLabel(family: PadFamily, button: keyof typeof xboxLabels) {
+const steamLabels: Partial<typeof xboxLabels> = { lb: "L1", rb: "R1", lt: "L2", rt: "R2", r3: "R3", l3: "L3" };
+
+export function padButtonLabel(family: PadFamily, button: keyof typeof xboxLabels, model?: PadModel | null) {
+  if (model === "steam-controller-2" && steamLabels[button]) return steamLabels[button]!;
   switch (family) {
     case "nintendo": return coreNintendoSwap && (button === "a" || button === "b") ? xboxLabels[button] : nintendoLabels[button]; // Core: swap
     case "playstation": return playstationLabels[button];

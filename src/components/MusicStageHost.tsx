@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { closeMusicStage, localMusicPosition, readMusicLevels, startMusicAnalysis, useMusic } from "../music";

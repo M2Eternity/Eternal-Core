@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* WindowDashboard moves each card and its picture from one measured frame. */
 .window-dashboard {
   position: absolute;
@@ -126,6 +127,10 @@
   margin-top: .9rem;
   animation: window-dashboard-fade var(--ui-dur-screen) var(--ui-ease-out) backwards;
 }
+/* The program's volume: a slider as in Settings, in a row like the others. */
+.window-dashboard-options > .aster-settings-volume { --settings-row-title: 1.24rem; display: grid; grid-template-columns: auto minmax(0, 1fr) 4ch; }
+.window-dashboard-options .aster-settings-volume .aster-settings-copy { padding: 0; border: 0; color: inherit; background: none; font: inherit; }
+.window-dashboard-options .aster-settings-volume output { color: var(--ink-2); font-size: 1rem; }
 /* The system monitor (Back): the page of the Control Center, over the cards. */
 .window-dashboard-monitor {
   position: absolute;

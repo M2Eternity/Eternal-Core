@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Spotify for the accounts it refuses to Aster's own player (the lasting refusal of the audio
 //! key, librespot issue 1649): the track is played by Spotify's web player in a page nobody
 //! sees, and Aster keeps the list, the order and what the player shows. The page plays one
@@ -412,7 +413,7 @@ impl SpotifyConnect {
         let mut receiver = self.receiver.lock().unwrap();
         if let Some(level) = change.volume.filter(|level| level.is_finite()).map(|level| level.clamp(0.0, 1.0)) {
             receiver.controls.volume = level;
-            volume(level * f32::from_bits(self.preview_gain.load(Ordering::Relaxed)));
+            volume(level * self.passing_gain());
             crate::music_volume::save(&self.path.with_file_name("spotify-volume"), f64::from(level));
         }
         if let Some(shuffle) = change.shuffle {
@@ -491,7 +492,7 @@ impl SpotifyConnect {
     async fn web_track(&self, app: &tauri::AppHandle) -> Result<Seen, &'static str> {
         let uri = { let order = ORDER.lock().unwrap(); order.items.get(order.at).map(|(_, uri)| uri.clone()) }.ok_or("playback")?;
         let id = id_of(&uri).ok_or("playback")?.to_owned();
-        let level = { let mut receiver = self.receiver.lock().unwrap(); receiver.pending_play = true; receiver.controls.volume * f32::from_bits(self.preview_gain.load(Ordering::Relaxed)) };
+        let level = { let mut receiver = self.receiver.lock().unwrap(); receiver.pending_play = true; receiver.controls.volume * self.passing_gain() };
         // Its name, artists and picture come from Spotify as for Aster's own player.
         let named = async {
             let session = self.home_session()?;

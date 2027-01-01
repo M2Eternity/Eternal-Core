@@ -1,0 +1,43 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* The voice assistant in the first setup. The light behind Aster's eye breathes while it listens. */
+.setup-assistant-light {
+  position: absolute;
+  left: 51.7%;
+  top: 52%;
+  width: 250%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--light) 72%, transparent), color-mix(in srgb, var(--light) 30%, transparent) 28%, color-mix(in srgb, var(--light) 9%, transparent) 60%, transparent);
+  animation: setup-assistant-breathe 1.5s ease-in-out infinite alternate;
+}
+.setup-guide-scene[data-scene="assistant"] { z-index: 0; }
+.setup .aster-eye-pupil { transition: fill .22s ease-out; }
+@keyframes setup-assistant-breathe { from { scale: .8; opacity: .6; } to { scale: 1.06; opacity: 1; } }
+
+.setup.has-guide .setup-extra.setup-assistant.is-choose { width: min(100%, 72rem); gap: var(--ui-space-2); }
+.setup-assistant-pair { gap: var(--ui-space-10); }
+.setup-assistant.is-choose .setup-startup-cards { width: 100%; }
+.setup-assistant.is-choose .setup-startup-choice .setup-action { white-space: nowrap; }
+.setup-assistant.is-choose .setup-startup-body { gap: var(--ui-space-5); }
+.setup-assistant.is-choose .setup-startup-choice small { max-width: 42ch; }
+.setup-assistant.is-choose .setup-startup-choice small + small { color: var(--ink-3); }
+.setup-assistant-language { display: grid; gap: var(--ui-space-2); justify-items: center; }
+.setup-assistant-language > :first-child { width: 100%; }
+.setup-assistant-note, .setup-assistant-language small, .setup-assistant-bar small { color: var(--ink-2); font-size: clamp(12px, 1.15rem, 18px); line-height: 1.4; text-wrap: balance; }
+.setup-assistant-note { margin-block-start: var(--ui-space-2); }
+.setup-assistant-bar { display: grid; gap: var(--ui-space-3); width: min(100%, 34rem); justify-items: center; font-variant-numeric: tabular-nums; }
+.setup-assistant-bar > :first-child { width: 100%; }
+.setup-assistant .setup-gaming-row .glyph-inline { vertical-align: middle; }
+.setup-assistant .setup-gaming-row .glyph-inline > * { margin: 0; translate: none; top: 0; }
+.setup-guide-lines .assistant-keys { vertical-align: middle; margin-inline: .15em; gap: .28em; margin-block: -.35em; translate: 0 -.06em; }
+
+.setup.has-guide .setup-extra.setup-assistant.is-try { width: min(100%, 88rem); gap: 0; }
+.setup-assistant.is-try .setup-guide-say { min-height: calc(2 * 1.35 * var(--ui-text-label) + 2 * var(--ui-space-4)); transition: none; }
+.setup-assistant-sentence { display: grid; justify-items: center; gap: var(--ui-space-8); width: 100%; padding-block-start: var(--ui-space-4); }
+.setup .setup-extra .setup-assistant-sentence .setup-startup-title { font-size: clamp(34px, 4.9rem, 98px); line-height: 1.08; text-wrap: balance; }
+.setup-assistant-result { display: grid; place-items: center; block-size: 5.4rem; }
+.setup-assistant-check { color: #35e07f; width: 4.6rem; height: 4.6rem; }
+.aster-light .setup-assistant-check { color: #17954f; }
+@media (prefers-reduced-motion: reduce) { .setup-assistant-light { animation: none; } }

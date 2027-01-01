@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { notify } from "./notifications";
 import { nativePadProfile, type ControllerBattery, type NativePad, type NativePadState } from "./padProfiles";
 

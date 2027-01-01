@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows-only integration test, run alone on an explicit private desktop.
 
 use super::GAME_AUDIO_PROCESSES;

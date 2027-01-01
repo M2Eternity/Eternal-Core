@@ -314,6 +314,38 @@ fn normalized(text: &str) -> String {
     text.to_lowercase().replace('&', "and").chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
+/// A game's folder as its title. A name somebody already wrote well keeps its signs («Half-Life 2»); one with
+/// versions, tags or underscores is cleaned.
+pub fn folder_title(raw: &str) -> Option<String> {
+    let clean = clean_title(raw)?;
+    let raw = raw.trim();
+    let written = raw.contains(' ') && !raw.contains(['_', '\\', '/']) && raw.chars().count() <= 120 && normalized(raw) == normalized(&clean);
+    Some(if written { raw.to_owned() } else { clean })
+}
+
+/// The names a linked game may officially go by, best first: its folder, which a person reads, then what its
+/// program says of itself.
+pub fn official_names(identity: &Identity) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for title in [identity.folder.as_deref().and_then(folder_title), identity.product_name.clone(), identity.exe.as_deref().and_then(clean_title)].into_iter().flatten() {
+        if title.chars().count() <= 160 && !out.iter().any(|known| normalized(known) == normalized(&title)) { out.push(title); }
+    }
+    out
+}
+
+/// Whether Aster itself gave this name, from the game's program or folder. `product` is the program's product name
+/// as the import read it. Anything else is the player's, and stays.
+pub fn automatic_name(name: &str, identity: &Identity, product: Option<&str>) -> bool {
+    let key = normalized(name);
+    let exe = identity.exe.as_deref();
+    let folder = identity.folder.as_deref();
+    crate::pick::generic_product(name) || [product.map(str::to_owned), identity.product_name.clone(),
+        exe.and_then(|exe| crate::folder_import::title(std::path::Path::new(exe))),
+        exe.and_then(|exe| std::path::Path::new(exe).file_stem()).map(|stem| stem.to_string_lossy().into_owned()),
+        exe.and_then(clean_title), folder.map(str::to_owned), folder.and_then(folder_title)]
+        .into_iter().flatten().any(|known| normalized(&known) == key)
+}
+
 /// What a game added from the PC is known by, for finding it in the catalogs.
 #[derive(Debug, Clone, Default)]
 pub struct Identity {
@@ -698,6 +730,23 @@ mod tests {
         assert_eq!(clean_title("launcher.exe"), None);
         assert_eq!(clean_title("Win64"), None);
         assert_eq!(clean_title("Cyberpunk 2077").as_deref(), Some("Cyberpunk 2077"));
+    }
+
+    #[test]
+    fn a_linked_game_is_named_by_its_folder_and_the_players_name_stays() {
+        assert_eq!(folder_title("Half-Life 2").as_deref(), Some("Half-Life 2"));
+        assert_eq!(folder_title("DOOM_Eternal").as_deref(), Some("DOOM Eternal"));
+        assert_eq!(folder_title("Celeste v1.4.0").as_deref(), Some("Celeste"));
+        let racer = Identity { exe: Some(r"C:\Games\Local\STAR WARS Galactic Racer\Launcher.exe".into()),
+            folder: Some("STAR WARS Galactic Racer".into()), ..Default::default() };
+        assert_eq!(official_names(&racer), ["STAR WARS Galactic Racer"]);
+        assert!(automatic_name("BootstrapPackagedGame", &racer, None));
+        assert!(!automatic_name("My racing game", &racer, None));
+        let onimusha = Identity { exe: Some(r"C:\Games\Local\Onimusha Way of the Sword\OnimushaWotS.exe".into()),
+            folder: Some("Onimusha Way of the Sword".into()), ..Default::default() };
+        assert!(automatic_name("OnimushaWotS", &onimusha, None));
+        assert!(automatic_name("Onimusha: Way of the Sword", &onimusha, None));
+        assert_eq!(official_names(&onimusha)[0], "Onimusha Way of the Sword");
     }
 
     #[test]

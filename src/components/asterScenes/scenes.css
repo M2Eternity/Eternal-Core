@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Aster's scenes. Objects are drawn in the ink of the letters (currentColor), filled with the
    page where they must hide what is behind them; light is the accent. Only transform and opacity
    move. With reduced motion every loop stops on its still pose. */

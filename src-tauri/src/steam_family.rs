@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam Families. Only membership and shared license counts affect the library.
 //! Presence is a separate, transient read and never gates a launch.
 use super::{current, fields, one_answer, rows, AppHandle, Call, HashMap, OwnedSteam, Site, STEAM_NO_ANSWER};

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Read the definitions and the linked player's progress from the Epic Games Store.
 use std::{
     collections::{HashMap, HashSet},

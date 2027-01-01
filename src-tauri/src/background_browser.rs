@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows browser policy for the independent session helper. No command lines, titles,
 //! suspend calls or persistent changes. The caller must restore on uncertain audio state.
 use std::{

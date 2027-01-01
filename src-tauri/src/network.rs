@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Settings > System > Internet connection: the Wi-Fi switch, the networks Windows remembers, the cables, and
 //! the settings of each one.
 //!
@@ -1041,9 +1042,8 @@ mod native {
     /// Windows' own netsh, without a console window.
     fn netsh(arguments: &[&str]) -> bool {
         use std::os::windows::process::CommandExt;
-        let windows = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
         // CREATE_NO_WINDOW
-        std::process::Command::new(windows.join(r"System32\netsh.exe")).args(arguments).creation_flags(0x0800_0000)
+        std::process::Command::new(crate::install_trust::windows_folder().join(r"System32\netsh.exe")).args(arguments).creation_flags(0x0800_0000)
             .output().is_ok_and(|output| output.status.success())
     }
 

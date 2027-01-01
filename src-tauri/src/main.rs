@@ -17,6 +17,11 @@ fn main() {
         #[cfg(windows)]
         Some("--breath-audio") => aster_lib::watch_breath_audio(),
         #[cfg(windows)]
+        Some("--voice-audio") => aster_lib::watch_voice_audio(),
+        // The voice assistant's own process (assistant/mod.rs).
+        #[cfg(windows)]
+        Some("--assistant") => aster_lib::run_assistant(),
+        #[cfg(windows)]
         Some("--lossless-host") => aster_lib::run_lossless_host(),
         #[cfg(windows)]
         Some("--setup-pad") => aster_lib::run_setup_pad(),
@@ -47,6 +52,8 @@ fn main() {
         Some("--core-remove-driver") => aster_lib::remove_core_driver(),
         // Started by the setup at every installation and update.
         Some("--install-controller-drivers") => aster_lib::install_controller_drivers(),
+        // Started elevated from Settings to download and install what games need (game_tools.rs).
+        Some("--install-game-tools") => aster_lib::install_game_tools(),
         // Started elevated from Settings for one change to a network (network.rs).
         Some("--change-network") => aster_lib::change_network(),
         // Started elevated from Settings for Windows' automatic sign-in (console_logon.rs).

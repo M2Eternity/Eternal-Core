@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Who the pad belongs to while Aster's window is not the one in front.
 //!
 //! Andrea, 23 Dec: a program opened from a game's folder was in front, with the pad's mouse on, and the pad

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Finds lyrics for the playing track: a sidecar .lrc next to a local file first,
 // then LRCLIB. Answers are cached in memory and in a small localStorage LRU so a
 // track asks the service once, and a failing service only leaves the calm

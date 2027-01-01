@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { t } from "./i18n";
 
 /** A store's «Steam Achievements» (in any language, also in details cached before) is just «Achievements». */

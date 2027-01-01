@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 21 Dec: «Quando si chiude un gioco, capita che la finestra del gioco, prima di chiudersi, si
 //! ridimensioni. Questo passaggio non deve essere visibile.» A game in exclusive fullscreen that quits first
 //! gives the desktop its display mode back and shrinks its window, then closes it, and for a moment the

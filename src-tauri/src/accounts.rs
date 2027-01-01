@@ -42,6 +42,9 @@ pub struct OwnedSteam {
     pub achievements: Option<Achievements>,
 }
 
+#[path = "xbox_friends.rs"]
+mod xbox_friends;
+pub use xbox_friends::{xbox_friend_page, xbox_friends, XboxFriend};
 #[path = "steam_account_web.rs"]
 mod steam_account_web;
 #[path = "steam_account_flow.rs"]

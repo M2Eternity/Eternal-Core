@@ -24,6 +24,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("Aster Setup")]
 [assembly: AssemblyCompany("LoZazaMastro")]
 [assembly: AssemblyProduct("Aster")]
+// Windows' own libraries only: one left beside the setup, in Downloads, would run as administrator.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace Aster.Setup {
   internal static class Program {
@@ -255,6 +257,8 @@ namespace Aster.Setup {
           string file = item.FullName;
           string extension = Path.GetExtension(file);
           if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+          // This setup, when Aster's data is inside the installation: Aster keeps it open until it ends.
+          if (Path.GetFileName(file).Equals(Path.GetFileName(Program.Assembly.Location), StringComparison.OrdinalIgnoreCase)) continue;
           if (!InUse(file)) continue;
           string aside = file + "." + Guid.NewGuid().ToString("N") + ".aster-old";
           moved.Add(Tuple.Create(file, aside, Digest(file)));
@@ -764,6 +768,7 @@ namespace Aster.Setup {
         starting = true;
         EventWaitHandle shown = null, back = null, taken = null;
         Traces traces = null;
+        FileStream held = null;
         try {
           // The user's own folders travel with the request: an administrator account that elevates has others.
           string where = " " + ((int)Window.Left).ToString(Program.English) + " " + ((int)Window.Top).ToString(Program.English);
@@ -778,6 +783,11 @@ namespace Aster.Setup {
           back = Program.Signal(HandOffPrefix + request + BackSuffix);
           taken = Program.Signal(HandOffPrefix + request + TakenSuffix);
           if (removal != null) { traces = Traces.Prepare(removal.Local, request); if (traces != null) traces.Await(); }
+          // Nobody can put another program in this one's place while Windows asks. An uninstall removes its own file.
+          if (removal == null) {
+            try { held = File.Open(Program.Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.Read); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+          }
           var proc = Process.Start(new ProcessStartInfo(Program.Assembly.Location, arguments) {
               Verb = "runas", UseShellExecute = true
             });
@@ -785,6 +795,7 @@ namespace Aster.Setup {
           // shows the same page meanwhile and steps aside only once the other is on screen: nothing disappears.
           handedOff = true;
           var mine = traces; traces = null;
+          var self = held; held = null;
           Get<UIElement>("Root").IsHitTestVisible = false;
           page = Stage.Result; heading = 1;
           Swap(Installing, null);
@@ -814,6 +825,7 @@ namespace Aster.Setup {
           }, null, -1, true);
           proc.Exited += delegate {
             if (mine != null) mine.Dispose();
+            if (self != null) self.Dispose();
             Window.Dispatcher.BeginInvoke(new Action(delegate {
               int code = proc.ExitCode; proc.Dispose(); released = true;
               // Already back on the last page: the other copy only had to leave.
@@ -843,6 +855,7 @@ namespace Aster.Setup {
           if (back != null) back.Dispose();
           if (taken != null) taken.Dispose();
           if (traces != null) traces.Dispose();
+          if (held != null) held.Dispose();
         }
         return;
       }
@@ -2104,7 +2117,9 @@ namespace Aster.Setup {
         "<AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><ExecutionTimeLimit>PT35M</ExecutionTimeLimit>" +
         "<Priority>4</Priority><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings></Settings>\n" +
         "<Actions Context=\"Author\"><Exec><Command>" + exe + "</Command><Arguments>--setup-pad-task</Arguments></Exec></Actions>\n</Task>\n";
-      string file = Path.Combine(Path.GetTempPath(), "aster-setup-controller-" + Guid.NewGuid().ToString("N") + ".xml");
+      // Not in the player's Temp: a program could change it before schtasks reads it and get its own task.
+      Directory.CreateDirectory(Registration.Folder);
+      string file = Path.Combine(Registration.Folder, "aster-setup-controller-" + Guid.NewGuid().ToString("N") + ".xml");
       File.WriteAllText(file, xml, Encoding.Unicode);
       try { Run("/Create /F /TN \"" + Name + "\" /XML \"" + file + "\""); }
       finally { try { File.Delete(file); } catch (Exception) { } }
@@ -2592,7 +2607,7 @@ namespace Aster.Setup {
     private const int Patience = 240000;
     // What says which changes there are, for each part of --leave.
     private static readonly string[] Notes = { "optiscaler.json", "nvidia-dlss.json", "audio-control.json", "device-sounds-windows.txt", "power-mode-before.txt", "main-display-before.txt",
-      "game-hdr-before.txt", "power-limit.json" };
+      "game-hdr-before.txt", "power-limit.json", "epic-overlay.json" };
     private readonly string folder, root, request;
     private EventWaitHandle go, done;
 

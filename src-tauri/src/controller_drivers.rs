@@ -367,7 +367,7 @@ mod native {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::process::CommandExt;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::ptr::{null, null_mut};
     use windows_sys::core::GUID;
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
@@ -411,6 +411,8 @@ mod native {
     const USB_CLASS: GUID = GUID { data1: 0x36fc9e60, data2: 0xc465, data3: 0x11cf, data4: [0x80, 0x56, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00] };
     const DEVICE_INSTANCE_ID: DEVPROPKEY = DEVPROPKEY {
         fmtid: GUID { data1: 0x78c34fc8, data2: 0x104a, data3: 0x4aca, data4: [0x9e, 0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57] }, pid: 256 };
+    const DEVICE_CONTAINER: DEVPROPKEY = DEVPROPKEY {
+        fmtid: GUID { data1: 0x8c7ed206, data2: 0x3f8a, data3: 0x4827, data4: [0xb3, 0xab, 0xae, 0x9e, 0x1f, 0xae, 0xfc, 0x6c] }, pid: 2 };
     const DEVICE_DRIVER_VERSION: DEVPROPKEY = DEVPROPKEY {
         fmtid: GUID { data1: 0xa8b865dd, data2: 0x2e3d, data3: 0x4094, data4: [0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6] }, pid: 3 };
     const TRUST_VERIFY: GUID = GUID { data1: 0x00aac56b, data2: 0xcd44, data3: 0x11d0, data4: [0x8c, 0xc2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee] };
@@ -468,15 +470,31 @@ mod native {
         Some(String::from_utf16_lossy(&units)).filter(|text| !text.is_empty())
     }
 
-    /// The version of the driver package bound to the device behind this interface, as Windows reports it.
-    pub(super) fn driver_version(path: &[u16]) -> Option<String> {
+    /// The device behind an interface path, NUL-terminated.
+    fn device_node(path: &[u16]) -> Option<u32> {
         let mut buffer = [0u8; 1024];
         let (mut kind, mut size) = (0, buffer.len() as u32);
         if unsafe { CM_Get_Device_Interface_PropertyW(path.as_ptr(), &DEVICE_INSTANCE_ID, &mut kind, buffer.as_mut_ptr(), &mut size, 0) } != 0 { return None; }
         let instance: Vec<u16> = text(&buffer, size)?.encode_utf16().chain([0]).collect();
         let mut node = 0;
-        if unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) } != 0 { return None; }
-        size = buffer.len() as u32;
+        (unsafe { CM_Locate_DevNodeW(&mut node, instance.as_ptr(), 0) } == 0).then_some(node)
+    }
+
+    /// The object in the player's hand that the interface at this path belongs to: Windows gives all its devices one container.
+    pub(crate) fn device_container(path: &str) -> Option<[u8; 16]> {
+        let path: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let node = device_node(&path)?;
+        let mut container = [0u8; 16];
+        let (mut kind, mut size) = (0, container.len() as u32);
+        if unsafe { CM_Get_DevNode_PropertyW(node, &DEVICE_CONTAINER, &mut kind, container.as_mut_ptr(), &mut size, 0) } != 0 { return None; }
+        (size == 16 && container != [0; 16]).then_some(container)
+    }
+
+    /// The version of the driver package bound to the device behind this interface, as Windows reports it.
+    pub(super) fn driver_version(path: &[u16]) -> Option<String> {
+        let node = device_node(path)?;
+        let mut buffer = [0u8; 1024];
+        let (mut kind, mut size) = (0, buffer.len() as u32);
         if unsafe { CM_Get_DevNode_PropertyW(node, &DEVICE_DRIVER_VERSION, &mut kind, buffer.as_mut_ptr(), &mut size, 0) } != 0 { return None; }
         text(&buffer, size)
     }
@@ -591,9 +609,7 @@ mod native {
         }
     }
 
-    fn windows_folder() -> PathBuf {
-        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-    }
+    use crate::install_trust::windows_folder;
 
     /// Windows' own pnputil, without a console window. `install` also puts the driver on devices already there.
     fn pnputil(inf: &Path, install: bool) -> Option<u32> {
@@ -657,7 +673,7 @@ mod native {
         let mut seed = [0u8; 8];
         if getrandom::getrandom(&mut seed).is_err() { return EXIT_INSTALL; }
         let dir = windows_folder().join("Temp").join(format!("AsterControllerDriver-{}", super::hex(&seed)));
-        if std::fs::create_dir(&dir).is_err() { return EXIT_INSTALL; }
+        if !crate::in_game::Rights::folder(&dir, crate::in_game::Rights::CLOSED) { return EXIT_INSTALL; }
         let code = install_from(kind, source, &dir);
         let _ = std::fs::remove_dir_all(&dir);
         code
@@ -696,7 +712,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::interface_path;
+pub(crate) use native::{device_container, interface_path};
 #[cfg(windows)]
 pub(crate) use native::{root_devices, run_elevated}; // Core: eternal/driver_removal.rs
 

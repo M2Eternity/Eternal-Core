@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Pages of the stores' own programs that come and go by themselves during a launch.
 //! Andrea, 28 Dec: during the launch window only what needs the player is shown, a sign-in first of all, and
 //! once it is done the launch window comes back. Battle.net signed in by itself and then showed its whole client on
@@ -6,7 +7,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Page { SignIn, BattleNet, EaLibrary, Store, RockstarSignIn, Rockstar }
+enum Page { SignIn, BattleNet, EaLibrary, Store, Launcher, RockstarSignIn, Rockstar }
 
 /// With the game's program running, its client in front has nothing to ask. Never for longer than this.
 const LONGEST: Duration = Duration::from_secs(90);
@@ -17,19 +18,19 @@ impl Page {
     /// Nothing is looked at before this. Battle.net's automatic sign-in was gone in under four seconds. Rockstar's took eight at
     /// most in six launches of Andrea's, and seven to nine more went by before it started the game.
     fn settles(self) -> Duration {
-        Duration::from_secs(match self { Page::SignIn => 6, Page::BattleNet | Page::EaLibrary => 5, Page::Store => 10,
+        Duration::from_secs(match self { Page::SignIn => 6, Page::BattleNet | Page::EaLibrary | Page::Launcher => 5, Page::Store => 10,
             Page::RockstarSignIn => 9, Page::Rockstar => 12 })
     }
 
     /// After this long the page is taken for a question.
     fn patience(self) -> Duration {
-        Duration::from_secs(match self { Page::SignIn => 6, Page::BattleNet => 20, Page::EaLibrary => 12, Page::Store => 45,
+        Duration::from_secs(match self { Page::SignIn => 6, Page::BattleNet | Page::Launcher => 20, Page::EaLibrary => 12, Page::Store => 45,
             Page::RockstarSignIn => 9, Page::Rockstar => 20 })
     }
 }
 
 pub(super) fn store_client(name: &str) -> bool {
-    matches!(name, "epicgameslauncher.exe" | "galaxyclient.exe" | "amazon games.exe")
+    matches!(name, "epicgameslauncher.exe" | "galaxyclient.exe" | "amazon games.exe") || crate::library::launchers::is_client(name)
 }
 
 /// The window a game's engine opens to say that the game crashed.
@@ -38,7 +39,7 @@ pub(super) fn crash_page(name: &str) -> bool {
 }
 
 /// Programs that draw their pages without any control Windows knows.
-pub(super) fn draws_its_own(name: &str) -> bool { ubisoft_ui(name) || store_client(name) || crash_page(name) }
+pub(super) fn draws_its_own(name: &str) -> bool { ubisoft_ui(name) || store_client(name) || crash_page(name) || name == "recomplauncher.exe" }
 
 /// `shown`: another page of the same program is already in front of the player, who may have opened this one.
 fn page_of(name: &str, title: &str, ea_library: bool, shown: bool) -> Option<Page> {
@@ -50,6 +51,8 @@ fn page_of(name: &str, title: &str, ea_library: bool, shown: bool) -> Option<Pag
         "socialclubhelper.exe" if title == "rockstar games launcher" => Some(Page::Rockstar),
         "battle.net.exe" if title == "battle.net" => Some(Page::BattleNet),
         "eadesktop.exe" if ea_library => Some(Page::EaLibrary),
+        // Hydra and Kryoto start the game themselves, with no store to ask first: still without it, they have a question.
+        _ if crate::library::launchers::is_client(name) => Some(Page::Launcher),
         _ => store_client(name).then_some(Page::Store),
     }
 }
@@ -152,6 +155,7 @@ fn a_clients_own_pages_are_told_from_the_ones_the_player_opened() {
     assert_eq!(page_of("eadesktop.exe", "EA", true, false), Some(Page::EaLibrary));
     assert_eq!(page_of("eadesktop.exe", "EA", false, false), None, "the small windows have their own rule");
     assert_eq!(page_of("epicgameslauncher.exe", "Epic Games Launcher", false, false), Some(Page::Store));
+    assert_eq!(page_of("hydra.exe", "Hydra", false, false), Some(Page::Launcher));
     assert_eq!(page_of("upc.exe", "Ubisoft Connect", false, false), None);
     assert_eq!(page_of("socialclubhelper.exe", "Rockstar Games - Accedi", false, false), Some(Page::RockstarSignIn));
     assert_eq!(page_of("socialclubhelper.exe", "Rockstar Games Launcher", false, false), Some(Page::Rockstar));
@@ -177,6 +181,7 @@ fn a_clients_page_is_held_while_it_works_and_never_for_good() {
     assert!(stays_under(Page::Rockstar, s(11), never, never) && stays_under(Page::Rockstar, s(23), yes, no));
     assert!(!stays_under(Page::Rockstar, s(23), yes, yes), "it asks while the game's program is there");
     assert!(!stays_under(Page::Rockstar, s(12), no, yes) && !stays_under(Page::Rockstar, s(20), no, no), "a question about the saves");
+    assert!(stays_under(Page::Launcher, s(19), no, no) && stays_under(Page::Launcher, s(40), yes, no) && !stays_under(Page::Launcher, s(20), no, no));
     assert!(stays_under(Page::Store, s(44), no, no) && !stays_under(Page::Store, s(45), no, no));
 }
 

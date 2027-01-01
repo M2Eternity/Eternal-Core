@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Compare the external captions against dialogue already timed to this media file.
 // A positive delay means the external text appeared too early. Never infer speech
 // from volume peaks (music and effects are often louder than the dialogue).

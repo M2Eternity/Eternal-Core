@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .first-guide {
   position: fixed;
   inset: 0;
@@ -45,4 +46,3 @@
 .first-guide-steps .is-lit { background: var(--accent); box-shadow: 0 0 .55rem color-mix(in srgb, var(--accent) 60%, transparent); }
 .first-guide-callout h2 { margin: 0; font-size: max(19px, 1.9rem); line-height: 1.12; letter-spacing: -.025em; }
 .first-guide-callout p { margin: .55rem 0 0; color: var(--ink-2); font-size: max(13px, 1.18rem); line-height: 1.45; }
-.first-guide-callout .glyph-inline[data-key-combination] { align-items: center; gap: var(--ui-space-1); }

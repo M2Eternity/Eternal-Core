@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! First Azahar pack with an explicit redistributable license and pinned upstream bytes.
 
 use super::{emulator_ini, plain_path, ppsspp, Index, Pack, CANCELLED, UNREADABLE};

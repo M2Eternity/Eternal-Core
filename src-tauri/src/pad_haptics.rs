@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 14 Dec: «i feedback aptici … non sembrano aptici, sembrano vibrazioni normalissime», and «gli effetti
 //! aptici ci vogliono solo ed esclusivamente sui controller DualSense collegati».
 //!
@@ -90,7 +91,7 @@ mod imp {
             // the edge of a list and every other button: both sides.
             7 => (1.0, 1.0, 150.0, 28.0), 8 => (0.9, 0.9, 110.0, 24.0), 9 => (1.0, 1.0, 80.0, 18.0),
             // What opens, closes, switches, succeeds or launches (11 to 17): both sides, full.
-            11..=17 => (1.0, 1.0, 140.0, 32.0), _ => (0.7, 0.7, 190.0, 14.0),
+            11..=HOLD | CALL.. => (1.0, 1.0, 140.0, 32.0), _ => (0.7, 0.7, 190.0, 14.0),
         }
     }
 
@@ -100,7 +101,63 @@ mod imp {
         (std::f32::consts::TAU * pitch * index as f32 / rate).sin() * fade * fade
     }
 
+    /// A button held until its ring closes, and let go.
+    const HOLD: u8 = 18;
+    const STOP: u8 = 19;
+    /// The voice assistant: it flies in, it comes, it goes, three for each theme of its sounds (velvet, glass, drop).
+    pub(crate) const CALL: u8 = 21;
+    /// Where the ring is, in thousandths, and how long it takes to close.
+    static HELD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    /// A game is in front: the coils go back to it as soon as the wave is over.
+    static GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    pub(crate) fn held(from: f32, length: u16) -> u8 {
+        if length == 0 { return STOP; }
+        HELD.store(((from.clamp(0.0, 1.0) * 1000.0) as u32) << 16 | u32::from(length), std::sync::atomic::Ordering::Release);
+        HOLD
+    }
+    pub(crate) fn is_hold(cue: u8) -> bool { matches!(cue, HOLD | STOP) }
+    pub(crate) fn is_stop(cue: u8) -> bool { cue == STOP }
+    pub(crate) fn leaves(cue: u8) -> bool { cue >= CALL && (cue - CALL) % 3 == 2 }
+    pub(crate) fn over_game(on: bool) { GAME.store(on, std::sync::atomic::Ordering::Release); }
+
     impl Stream {
+        /// A wave longer than what the output holds, written as it makes room. The cue that takes its place, if one does.
+        fn long(&self, wave: &[i8], running: &mut bool, cues: &Receiver<u8>) -> Result<Option<u8>, ()> {
+            let (step, all) = (3000.0 / self.rate, (wave.len() / 2) as f32);
+            let total = (all / step) as u32;
+            let mut at = 0u32;
+            while at < total {
+                if let Ok(newer) = cues.try_recv() { return Ok(Some(newer)); }
+                unsafe {
+                    let queued = self.client.GetCurrentPadding().map_err(|_| ())?;
+                    let frames = self.size.saturating_sub(queued).min(total - at);
+                    if frames > 0 {
+                        let buffer = self.render.GetBuffer(frames).map_err(|_| ())?;
+                        for index in 0..frames as usize {
+                            let place = (at as usize + index) as f32 * step;
+                            let (first, part) = (place as usize, place.fract());
+                            let read = |side: usize| {
+                                let value = |slot: usize| wave.get(slot * 2 + side).map_or(0.0, |value| f32::from(*value) / 127.0);
+                                value(first) * (1.0 - part) + value(first + 1) * part
+                            };
+                            for channel in 0..self.channels {
+                                let value = match channel { 2 => read(0), 3 => read(1), _ => 0.0 };
+                                let slot = index * self.channels + channel;
+                                if self.float { buffer.cast::<f32>().add(slot).write_unaligned(value); }
+                                else { buffer.cast::<i16>().add(slot).write_unaligned((value * 32767.0) as i16); }
+                            }
+                        }
+                        self.render.ReleaseBuffer(frames, 0).map_err(|_| ())?;
+                        at += frames;
+                        if !*running { self.client.Start().map_err(|_| ())?; *running = true; }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(None)
+        }
+
         fn play(&self, cue: u8, running: &mut bool) -> bool {
             let (left, right, pitch, length) = shape(cue);
             unsafe {
@@ -140,7 +197,13 @@ mod imp {
                         bluetooth::tap(cue);
                         continue;
                     };
-                    if !open_stream.play(cue, &mut running) {
+                    let mut now = Some(cue);
+                    let mut fine = true;
+                    while let Some(cue) = now.take().filter(|cue| *cue != STOP) {
+                        if cue < HOLD { fine = open_stream.play(cue, &mut running); break; }
+                        match open_stream.long(&bluetooth::wave(cue), &mut running, &cues) { Ok(newer) => now = newer, Err(()) => fine = false }
+                    }
+                    if !fine {
                         // The pad was unplugged, or its output changed.
                         crate::log::info("pad haptics: DualSense audio output lost");
                         (stream, running) = (None, false);
@@ -179,14 +242,7 @@ mod imp {
         pub(super) static MISSING: Mutex<Option<Instant>> = Mutex::new(None);
         pub(crate) static MODE_GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-        pub(crate) fn crc(bytes: &[u8]) -> u32 {
-            let mut crc = !0u32;
-            for byte in std::iter::once(&0xa2u8).chain(bytes) {
-                crc ^= u32::from(*byte);
-                for _ in 0..8 { crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 }; }
-            }
-            !crc
-        }
+        pub(crate) fn crc(bytes: &[u8]) -> u32 { crate::pad_sound::crc(0xa2, bytes) }
 
         /// The Bluetooth HID path of a connected DualSense or DualSense Edge.
         fn path() -> Option<Vec<u16>> {
@@ -200,9 +256,13 @@ mod imp {
             }).map(|path| path.iter().copied().collect())
         }
 
-        fn open() -> Option<std::fs::File> {
+        pub(crate) fn device() -> Option<std::fs::File> {
             let path = String::from_utf16_lossy(&path()?);
-            let mut pad = std::fs::OpenOptions::new().read(true).write(true).share_mode(3).open(path).ok()?;
+            std::fs::OpenOptions::new().read(true).write(true).share_mode(3).open(path).ok()
+        }
+
+        fn open() -> Option<std::fs::File> {
+            let mut pad = device()?;
             wave_mode(&mut pad).ok()?;
             crate::log::info("pad haptics: DualSense open over Bluetooth, taps go to its coils as a wave");
             Some(pad)
@@ -257,9 +317,58 @@ mod imp {
             tone(wave, at, pitch * 2.0, length.min(0.035), gain * 0.16);
         }
 
+        /// From where the ring is to where it closes: from a light hum to all the pad can do.
+        pub(super) fn hold(from: f32, length: u32) -> Vec<i8> {
+            let all = length as f32 * RATE / 1000.0;
+            let mut turn = 0.0f32;
+            ((all * from) as usize..all as usize).flat_map(|index| {
+                let far = index as f32 / all;
+                turn = (turn + (85.0 + 60.0 * far) / RATE).fract();
+                let value = ((std::f32::consts::TAU * turn).sin() * 1.4).clamp(-1.0, 1.0) * (0.05 + 0.95 * far * far);
+                [(value * 127.0).round() as i8; 2]
+            }).collect()
+        }
+
+        /// The assistant's own sound, note by note, with the body a hand feels under each one. Lighter while the pad's
+        /// microphone is open, which hears it too.
+        pub(super) fn call(cue: u8) -> Vec<i8> {
+            const D: f32 = 587.33;
+            const A: f32 = 880.0;
+            const HIGH: f32 = 1174.66;
+            let (theme, kind) = ((cue - CALL) / 3, (cue - CALL) % 3);
+            let from = if kind == 0 { 0.3 } else { 0.0 };
+            let notes = if kind == 2 { [(HIGH, 0.0, 0.55), (A, 0.09, 0.6), (D, 0.18, 0.45)] } else { [(D, from, 0.8), (A, from + 0.09, 1.0), (HIGH, from + 0.18, 0.55)] };
+            let mut mono = vec![0f32; (0.9 * RATE) as usize];
+            if kind == 0 {
+                let rush = (0.32 * RATE) as usize;
+                for (index, slot) in mono[..rush].iter_mut().enumerate() {
+                    let (far, time) = (index as f32 / rush as f32, index as f32 / RATE);
+                    *slot += (std::f32::consts::TAU * (60.0 + 50.0 * far) * time).sin() * far * far * 0.16;
+                }
+            }
+            for (pitch, at, gain) in notes {
+                match theme {
+                    1 => tone(&mut mono, at, pitch, 0.5, gain * 0.2),
+                    2 => { tone(&mut mono, at, pitch * 0.58, 0.13, gain * 0.24); tone(&mut mono, at + 0.07, pitch, 0.3, gain * 0.13); }
+                    _ => { tone(&mut mono, at, pitch / 2.0, 0.5, gain * 0.26); tone(&mut mono, at, pitch, 0.35, gain * 0.09); }
+                }
+                tone(&mut mono, at, pitch / 4.0, 0.22, gain * 0.24);
+            }
+            let peak = mono.iter().fold(f32::EPSILON, |peak, value| peak.max(value.abs()));
+            let used = mono.iter().rposition(|value| value.abs() > peak * 0.01).map_or(0, |last| last + 1).div_ceil(FRAMES) * FRAMES;
+            let most = if crate::pad_audio::listening() { 70.0 } else { 127.0 };
+            mono[..used.min(mono.len())].iter().flat_map(|value| [((value / peak * 2.4).clamp(-1.0, 1.0) * most).round() as i8; 2]).collect()
+        }
+
         /// The tap as the pad takes it: left and right samples in turn, whole reports, cut at the pad's limit.
         /// A move sounds like the interface's «move», a tab change like its «tab» (sound.ts).
         pub(crate) fn wave(cue: u8) -> Vec<i8> {
+            match cue {
+                HOLD => { let held = HELD.load(std::sync::atomic::Ordering::Acquire); return hold((held >> 16) as f32 / 1000.0, held & 0xffff); }
+                STOP => return vec![0; FRAMES * 2],
+                CALL.. => return call(cue),
+                _ => {}
+            }
             let (left, right, ..) = super::shape(cue);
             let mut mono = vec![0f32; (0.5 * RATE) as usize];
             const D: f32 = 293.665;
@@ -299,6 +408,8 @@ mod imp {
                 // Idle: nothing is sent until a tap is asked for.
                 let Ok(mut cue) = cues.recv() else { return };
                 while let Ok(newer) = cues.try_recv() { cue = newer; }
+                // Let go when nothing is playing any more.
+                if cue == STOP { crate::pad_audio::tap(&wave(STOP)); continue; }
                 if pad.is_none() {
                     let generation = MODE_GENERATION.load(std::sync::atomic::Ordering::Acquire);
                     pad = probe(&MISSING, open);
@@ -310,13 +421,16 @@ mod imp {
                     pad = None;
                     continue;
                 }
+                // The pad's speaker is playing a call: the tap goes inside its reports.
+                if crate::pad_audio::tap(&wave(cue)) { continue; }
                 let (mut samples, mut at) = (wave(cue), 0);
                 let (started, mut sent, mut last) = (Instant::now(), 0u64, Instant::now());
                 let lost = loop {
+                    if crate::pad_audio::speaking() { break false; }
                     let mut report = [0u8; WRITE];
                     sequence = sequence.wrapping_add(1);
                     count = count.wrapping_add(1);
-                    report[..13].copy_from_slice(&[0x32, (sequence & 15) << 4, 0x91, 0x07, 0xfe, 0, 0, 0, 0, 0xff, count, 0x92, 0x40]);
+                    report[..13].copy_from_slice(&[0x32, (sequence & 15) << 4, 0x91, 0x07, 0xfe | u8::from(crate::pad_audio::listening()), 0, 0, 0, 0, 0xff, count, 0x92, 0x40]);
                     let block = &samples[at.min(samples.len())..(at + FRAMES * 2).min(samples.len())];
                     for (slot, value) in report[13..77].iter_mut().zip(block) { *slot = *value as u8; }
                     at += block.len();
@@ -347,7 +461,7 @@ mod imp {
                         if refresh_mode(device, &mut mode_set_at).is_err() { break true; }
                         (samples, at, last) = (wave(cue), 0, Instant::now());
                     }
-                    if at >= samples.len() && last.elapsed() >= KEEP { break false; }
+                    if at >= samples.len() && (last.elapsed() >= KEEP || GAME.load(std::sync::atomic::Ordering::Acquire)) { break false; }
                 };
                 if lost {
                     crate::log::info("pad haptics: DualSense over Bluetooth lost");
@@ -392,6 +506,28 @@ mod imp {
         }
 
         #[test]
+        fn a_held_button_is_felt_more_and_more_until_its_ring_closes() {
+            let loud = |piece: &[i8]| piece.iter().map(|value| value.unsigned_abs()).max().unwrap();
+            let all = bluetooth::hold(0.0, 2000);
+            assert_eq!(all.len(), 2 * 6000);
+            let tenths: Vec<u8> = all.chunks(1200).map(loud).collect();
+            assert!(tenths.windows(2).all(|pair| pair[1] >= pair[0]) && tenths[0] < 12 && tenths[9] > 120, "{tenths:?}");
+            // Taken up again halfway, it goes on from there.
+            assert_eq!(bluetooth::hold(0.4, 750).len(), 2 * 1350);
+            assert!(is_hold(held(0.4, 750)) && is_hold(held(0.0, 0)) && !is_hold(CALL));
+        }
+
+        #[test]
+        fn the_assistant_comes_and_goes_with_a_wave_of_its_own_for_every_theme() {
+            for theme in 0..3 {
+                let [fly, come, go] = [0, 1, 2].map(|kind| bluetooth::wave(CALL + theme * 3 + kind));
+                assert!(fly.len() > come.len() && come != go);
+                assert!([&fly, &come, &go].iter().all(|wave| wave.iter().any(|value| value.unsigned_abs() > 120) && wave.len() < 2 * 2700));
+                assert!(leaves(CALL + theme * 3 + 2) && !leaves(CALL + theme * 3));
+            }
+        }
+
+        #[test]
         fn a_bluetooth_tap_is_whole_reports_on_the_side_it_names_at_the_pad_s_limit() {
             let left = bluetooth::wave(1);
             assert!(!left.is_empty() && left.len() % 64 == 0);
@@ -407,7 +543,13 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub(crate) use imp::tap;
+pub(crate) use imp::{held, is_hold, is_stop, leaves, over_game, tap, CALL};
+/// The wave of a cue, left and right in turn: the Steam Controller plays the same one (steam_haptics.rs).
+#[cfg(windows)]
+pub(crate) use imp::bluetooth::wave;
+/// The DualSense connected over Bluetooth, open for reading and writing.
+#[cfg(windows)]
+pub(crate) use imp::bluetooth::device as wireless_pad;
 
 /// A game or SDL output report may have changed the Bluetooth actuator mode.
 #[cfg(windows)]

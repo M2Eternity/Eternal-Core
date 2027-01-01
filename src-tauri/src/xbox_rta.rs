@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Xbox Live's Real-Time Activity service. While an Xbox game runs, Aster follows the feed of
 //! its achievements, and an event on it makes the achievement check run at once instead of at
 //! the next 30-second turn. The feed only wakes that check: names, icons and the list of what's

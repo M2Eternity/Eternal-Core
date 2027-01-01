@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! GOG's content system (generation 2), read natively: the build list of a game, the build
 //! manifest (depots, their languages and sizes), each depot's file list and the chunks files are
 //! made of. Everything here works on bytes and JSON only, so it is tested on its own; the
@@ -312,6 +313,9 @@ pub fn parse_depot(v: &Value) -> R<DepotManifest> {
             _ => continue,
         };
         let raw = item.get("path").and_then(Value::as_str).ok_or(Error::Unreadable)?;
+        // Some old packages (nGlide, DOSBox) write their own folder as «/».
+        let raw = raw.trim_start_matches(['/', '\\']);
+        if raw.is_empty() && kind == Kind::Directory { continue; }
         let path = safe_relative(raw).ok_or(Error::UnsafePath)?;
         let flags: Vec<&str> = item.get("flags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
         let sfc = item.get("sfcRef").and_then(|r| Some((r.get("offset")?.as_u64()?, r.get("size")?.as_u64()?)));

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { PinFilled } from "./ShortcutGlyph";
 import { sliderSound } from "../sound";
 import { useScreenEntry } from "../motion";
@@ -42,7 +43,7 @@ type Level = Base & { kind: "level"; value: number; scale?: RadeonScale; set: (v
 type Toggle = Base & { kind: "toggle"; checked: boolean; run: () => void };
 type Action = Base & { kind: "action"; run: () => void };
 type Choice = Base & { kind: "choice"; onOpen?: () => void; value: string; options: readonly PreferenceOption[]; select: (id: string) => void };
-type Control = Level | Toggle | Action | Choice;
+export type Control = Level | Toggle | Action | Choice;
 type Group = "display" | "sound" | "performance" | "amd" | "nvidia";
 export type QuickPage = "speakers" | "system";
 export type QuickDevice = {
@@ -180,6 +181,20 @@ function useLosslessTiles(active: boolean): Control[] {
       : { ...control, icon: "video", detail: control.options.find(({ id }) => id === control.value)?.label });
 }
 
+/** Over a game the page is hidden and would not be read again: whoever asks aloud is there all the same. */
+const LISTENING = { hidden: false, defaultView: null, addEventListener() {}, removeEventListener() {} } as unknown as Document;
+
+/** Everything that can be changed from here on this PC, for whoever asks aloud (Andrea, 30 Dec 2026: «tutto quello che c'è
+ *  all'interno delle impostazioni rapide, anche per le future integrazioni, deve automaticamente entrare nel vocabolario
+ *  dell'assistente»). A control added above is asked for by its name without writing it anywhere else. */
+export function useEveryControl() {
+  const display = useDisplayControls(isTauri);
+  const device = useDeviceControls(isTauri, true, LISTENING);
+  const options = useOptions(device, () => {}, () => {}, display, true);
+  const lossless = useLosslessTiles(true);
+  return { controls: [...Object.values(options).flat(), ...lossless], keep: display.finish };
+}
+
 /** Says it in a word: a pin alone in a corner had to be guessed. */
 function PinMark({ label }: { label: string }) {
   return <span className="cc-quick-pin-mark">
@@ -230,7 +245,7 @@ function SystemGlance() {
   </span>;
 }
 
-function useQuickChoice(controls: Control[], root: RefObject<HTMLDivElement | null>, priority: number, active: boolean) {
+export function useQuickChoice(controls: Control[], root: RefObject<HTMLDivElement | null>, priority: number, active: boolean) {
   const [id, setId] = useState<string>();
   const [optionFocus, setOptionFocus] = useState("");
   const selection = controls.find((control): control is Choice => control.kind === "choice" && control.id === id);
@@ -272,12 +287,12 @@ function useQuickChoice(controls: Control[], root: RefObject<HTMLDivElement | nu
 function QuickLabel({ id, label, icon }: Pick<Control, "id" | "label" | "icon">) {
   const fallback = <AsterIcon name={icon} />;
   return <>
-    {isPowerControl(id) || isHandheldControl(id) || id.startsWith("lossless:") ? <SettingsShortcutIcon id={id} fallback={fallback} /> : fallback}
+    {isPowerControl(id) || isHandheldControl(id) || id.startsWith("lossless:") || id.startsWith("opensense:") ? <SettingsShortcutIcon id={id} fallback={fallback} /> : fallback}
     <strong><ScrollingText text={label} /></strong>
   </>;
 }
 
-function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate, onSliderFocus, choices, device }: {
+export function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate, onSliderFocus, choices, device }: {
   device?: QuickDevice; // Core
   control: Control;
   focused?: boolean;

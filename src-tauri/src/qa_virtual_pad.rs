@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::ffi::{c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::HMODULE;

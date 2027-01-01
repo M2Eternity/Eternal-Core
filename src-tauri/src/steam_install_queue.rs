@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam can promote a new wizard submission ahead of an active install.
 //! Only submit the oldest request. Steam's own updates stay in its queue.
 use super::*;

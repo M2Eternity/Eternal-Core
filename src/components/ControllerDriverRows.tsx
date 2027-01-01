@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, type ReactNode } from "react";
 import { isTauri } from "../api";
 import { installControllerDriver, refreshControllerDrivers, useControllerDrivers, type ControllerDriverId, type ControllerDriverProgress } from "../controllerDrivers";
@@ -23,7 +24,7 @@ const COPY: Record<ControllerDriverId, { name: string; installed: string; help: 
 };
 
 // Tabler «check».
-const CHECK = <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+export const INSTALLED_CHECK = <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5l10 -10" /></svg>;
 
 const PHASES: Record<ControllerDriverProgress["phase"], string> = {
@@ -64,7 +65,7 @@ export function useControllerDriverRows(): DriverRow[] {
       description: working ? t(PHASES[working.phase]) : failed || (installed && driver.version ? `${t(copy.help)} ${t("Version {version}", { version: driver.version })}` : t(copy.help)),
       leading: icon,
       value: working ? <Progress className="controller-driver-progress" value={percent(working)} label={t(PHASES[working.phase])} />
-        : installed ? <span className="controller-driver-state">{t("Installed")}{CHECK}</span>
+        : installed ? <span className="controller-driver-state">{t("Installed")}{INSTALLED_CHECK}</span>
         : driver.state === "restart" ? t("Restart the PC to finish")
         : <span className="ui-button is-tonal controller-driver-install">{t("Install")}</span>,
       run: () => { if (!installed && driver.state !== "restart" && !progress) void install(driver.id); },

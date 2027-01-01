@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Data model of the local music library: artists, albums, compilations and discs.
 // The native scanner already resolves albums the way Kodi does (MusicBrainz release id,
 // album artist + title, folder + title; "Various Artists" for compilations; disc folders

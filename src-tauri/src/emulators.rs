@@ -3258,6 +3258,22 @@ pub(crate) struct EmulatorLaunch {
     _native_launch: std::sync::MutexGuard<'static, ()>,
 }
 
+/// The emulator of this game, and whether the copy installed now reads the Steam Controller of 2026 by itself.
+#[cfg(windows)]
+pub(crate) fn steam_controller_in(app: &AppHandle, game: &Game) -> Option<(String, bool)> {
+    let state = app.state::<AppState>();
+    let profile = {
+        let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+        let profiles = saved_profiles(&user.settings);
+        let custom = user.custom.iter().find(|entry| entry.id == game.source_id)?;
+        game_profile(custom, &profiles)?.clone()
+    };
+    let executable = crate::library::real_path(&profile.executable);
+    let binary = Path::new(&executable);
+    let reads = emulator_motion::reads_steam_controller(binary.parent()?, binary.file_name()?.to_str()?);
+    Some((profile.preset, reads))
+}
+
 pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<EmulatorLaunch>, String> {
     if !game.source_id.starts_with("emu-") || game.source != "custom" { return Ok(None); }
     saturn_chd::before_launch(app, &game.source_id)?;

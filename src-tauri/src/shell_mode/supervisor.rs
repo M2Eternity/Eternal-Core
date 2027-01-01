@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Windows side of the sign-in launcher's guard (`shell_guard.rs`): the child it owns, the
 //! pipe that child reports on, one launcher a session, the recovery chord, and what it can see of
 //! the session. It never names a process it did not start, writes no registry value and starts no

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useSurfaceSuspended } from "../surface";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { language, t } from "../i18n";
@@ -108,6 +109,8 @@ export function useKeyboard({
   value: string;
   onChange: (value: string) => void;
   onDone: () => void;
+  /** The field searches the library: only Aster's dictation uses it, which Core leaves out (asterGuards.ts ASTER_ASSISTANT: Core's Speak key). */
+  search?: boolean;
   onTyping?: () => void;
   onExitUp?: () => boolean;
   maxLength?: number;

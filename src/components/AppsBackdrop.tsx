@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useRef, useState, type CSSProperties } from "react";
 import { siDiscord, siFirefox, siGooglechrome, siNetflix, siNvidia, siPlex, siSpotify, siTwitch, siVlcmediaplayer, siWhatsapp } from "simple-icons";
 import type { Game } from "../types";

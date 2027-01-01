@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -729,6 +730,29 @@ mod native {
         Some(GameHdr)
     }
 
+    fn edges(rect: windows_sys::Win32::Foundation::RECT) -> [i32; 4] { [rect.left, rect.top, rect.right, rect.bottom] }
+
+    /// The place and the size of the screen this window is on.
+    pub(crate) fn screen_of(window: isize) -> Option<[i32; 4]> {
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL};
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let monitor = unsafe { MonitorFromWindow(window as _, MONITOR_DEFAULTTONULL) };
+        (!monitor.is_null() && unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then(|| edges(info.rcMonitor))
+    }
+
+    /// Whether there is a screen in that place with that size.
+    pub(crate) fn has_screen(wanted: [i32; 4]) -> bool {
+        use windows_sys::Win32::{Foundation::{LPARAM, RECT}, Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR}};
+        unsafe extern "system" fn look(_: HMONITOR, _: HDC, rect: *mut RECT, found: LPARAM) -> i32 {
+            let (rect, found) = unsafe { (*rect, &mut *(found as *mut ([i32; 4], bool))) };
+            found.1 |= edges(rect) == found.0;
+            1
+        }
+        let mut found = (wanted, false);
+        unsafe { EnumDisplayMonitors(null_mut(), null(), Some(look), &mut found as *mut _ as LPARAM) };
+        found.1
+    }
+
     /// Whether the screen this window is on shows HDR now.
     pub(crate) fn hdr_on(window: isize) -> bool {
         use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
@@ -777,7 +801,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::{apply_destination, core_screens, destination, game_hdr, hdr_on, leave, on_hdmi, position_window, same_screen, start, sync_main}; // Core: core_screens, same_screen
+pub(crate) use native::{apply_destination, core_screens, destination, game_hdr, has_screen, hdr_on, screen_of, leave, on_hdmi, position_window, same_screen, start, sync_main}; // Core: core_screens, same_screen
 
 /// Physical output pixels, independent of the emulator's internal rendering scale.
 pub(crate) fn launch_resolution(app: &tauri::AppHandle) -> Option<(u32, u32)> {

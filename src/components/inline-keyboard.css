@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Andrea, 18 Dec: keyboards gone on «Choose a game», the launch window's search and other pages. The open keyboard is
    the layer taking the controller, so it sits over any page panel (Control Center 58, previews 59, pickers 60) and only
    the command bar (62, below) stays over it. Per-panel exceptions broke when the keyboard moved into .aster-scene. */
@@ -23,6 +24,8 @@
 .aster-light .aster-inline-keyboard::before {
   background: linear-gradient(transparent, color-mix(in oklab, var(--ui-canvas) 96%, transparent) 9vh, var(--ui-canvas) 70%);
 }
+/* The search keeps the names of its results right above the keys: the shade starts below them. */
+.app[data-shows~="aster-search-keyboard"] .aster-inline-keyboard::before { top: 0; }
 .aster-inline-keyboard .osk.aster-osk {
   --osk-key-height: min(clamp(24px, 3.3rem, 61px), 6.2vh);
   --osk-gap: clamp(3px, .55rem, 9px);

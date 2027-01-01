@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! How much memory a WebView is asked to keep. WebView2's «low» target makes the browser give back
 //! what it can (caches, garbage, its working set) while the page keeps running: scripts, timers,
 //! sockets and sound go on, so nothing the page does is lost; touching it again pages back in.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! YouTube's extractor supplies a short-lived media URL. Only decoded stereo PCM
 //! reaches the same rodio output backend used by Aster's Spotify receiver.
 use crate::spotify_pcm::{PlaybackLevels, PlaybackMeter, StereoBands};

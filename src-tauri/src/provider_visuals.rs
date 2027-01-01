@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Process-filtered render audio for providers whose PCM Aster does not decode itself.
 //! The WASAPI virtual endpoint follows the process across output devices. No physical capture
 //! or desktop mix endpoint is opened and PCM packets are discarded after metering.

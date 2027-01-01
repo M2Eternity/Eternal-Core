@@ -237,12 +237,15 @@ mod controls {
 #[cfg(windows)]
 fn sleep() -> Result<(), String> {
     crate::log::info("power: sleep asked from Aster");
+    if let Some(app) = WAKING.get() { crate::sleep_rest::look_ahead(app); }
+    let already = going_to_sleep();
     if unsafe { windows_sys::Win32::System::Power::SetSuspendState(false, false, false) } {
         return Ok(());
     }
     crate::log::warn(&format!("power: Windows refused to sleep ({})", std::io::Error::last_os_error()));
-    // Announced and then given up: a sleep that did not come must not go on being counted.
-    nap_over();
+    // The power button came first: that sleep goes on.
+    if already { return Ok(()); }
+    never_slept();
     Err("Windows could not put the PC to sleep".into())
 }
 
@@ -250,6 +253,42 @@ fn sleep() -> Result<(), String> {
 fn sleep() -> Result<(), String> {
     Err("Windows could not put the PC to sleep".into())
 }
+
+/// Whether this PC can hibernate as it is set now. The smaller file Windows keeps for its fast startup alone is not enough.
+/// A PC that says it can and then refuses is offered sleep, until Aster starts again.
+#[cfg(windows)]
+pub(crate) fn hibernates() -> bool {
+    use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+    const REDUCED: u8 = 1;
+    let mut power: SYSTEM_POWER_CAPABILITIES = unsafe { std::mem::zeroed() };
+    !HIBERNATION_REFUSED.load(std::sync::atomic::Ordering::Acquire)
+        && (unsafe { GetPwrCapabilities(&mut power) }) && power.SystemS4 && power.HiberFilePresent && power.HiberFileType != REDUCED
+}
+
+#[cfg(not(windows))]
+pub(crate) fn hibernates() -> bool { false }
+
+#[cfg(windows)]
+static HIBERNATION_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Everything open is kept on the drive and the PC turns off. Nothing but a person turns it back on: no timer, no
+/// network, no update. A refusal is told: a PC put to sleep instead would lose everything once unplugged.
+#[cfg(windows)]
+fn hibernate() -> Result<(), String> {
+    crate::log::info("power: hibernation asked from Aster");
+    if let Some(app) = WAKING.get() { crate::sleep_rest::look_ahead(app); }
+    let already = going_to_sleep();
+    if unsafe { windows_sys::Win32::System::Power::SetSuspendState(true, false, true) } { return Ok(()); }
+    crate::log::warn(&format!("power: Windows refused to hibernate ({})", std::io::Error::last_os_error()));
+    // The power button came first: that sleep goes on, and says nothing about this PC.
+    if already { return Ok(()); }
+    HIBERNATION_REFUSED.store(true, std::sync::atomic::Ordering::Release);
+    never_slept();
+    Err("Windows could not hibernate the PC".into())
+}
+
+#[cfg(not(windows))]
+fn hibernate() -> Result<(), String> { Err("Windows could not hibernate the PC".into()) }
 
 /// Whether one of Aster's own windows is the one in front. Empty while no window is, as on the lock screen.
 #[cfg(windows)]
@@ -272,9 +311,18 @@ fn asleep_within(naps: &[(std::time::Instant, Option<std::time::Instant>)], from
     naps.iter().map(|&(slept, woke)| woke.unwrap_or(to).min(to).saturating_duration_since(slept.max(from))).sum()
 }
 
-/// How long the PC slept between these two moments.
+/// How long the PC slept between these two moments, the games' rest after a wake included.
 pub(crate) fn asleep(from: std::time::Instant, to: std::time::Instant) -> std::time::Duration {
-    asleep_within(&NAPS.lock().unwrap_or_else(|e| e.into_inner()), from, to)
+    // Asked before the naps are held: a game being put to rest takes the two the other way round.
+    #[cfg(windows)]
+    let resting = crate::sleep_rest::active();
+    #[cfg(not(windows))]
+    let resting = false;
+    let naps = NAPS.lock().unwrap_or_else(|e| e.into_inner());
+    // A rest still going on is written down only at its end.
+    let rest = naps.last().and_then(|(_, woke)| *woke).filter(|_| resting)
+        .map_or(std::time::Duration::ZERO, |woke| to.saturating_duration_since(woke.max(from)));
+    asleep_within(&naps, from, to) + rest
 }
 
 /// Some games do not survive a sleep, with the graphics card taken from under them. What ends in the first minutes after
@@ -283,6 +331,57 @@ pub(crate) fn woke_lately() -> bool {
     let lately = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_secs(180);
     let Some(woke) = NAPS.lock().unwrap_or_else(|e| e.into_inner()).last().map(|(_, woke)| *woke) else { return false };
     woke.is_none_or(lately) || LIT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(lately)
+}
+
+/// Windows said the PC is about to sleep, and has not said that it is awake again.
+#[cfg(windows)]
+pub(crate) fn going_to_sleep() -> bool {
+    NAPS.lock().unwrap_or_else(|e| e.into_inner()).last().is_some_and(|(_, woke)| woke.is_none())
+}
+
+/// Someone can see the screen after a wake: it is lit and the session is not locked. A driver that never reports its
+/// screen must not keep things waiting: with a person at the PC, it is lit.
+#[cfg(windows)]
+pub(crate) fn attended() -> bool {
+    use std::sync::atomic::Ordering;
+    let Some(woke) = NAPS.lock().unwrap_or_else(|e| e.into_inner()).last().and_then(|(_, woke)| *woke) else { return false };
+    let person = || woke.elapsed() > std::time::Duration::from_secs(5) && (WOKEN_BY_SOMEONE.load(Ordering::Acquire) || touched_since(woke));
+    (SCREEN_ON.load(Ordering::Acquire) || person()) && crate::shell_mode::someone_could_look()
+}
+
+/// When the PC woke by itself, for a timer or the network, with nobody come since: the screen is still off and nothing
+/// was touched.
+#[cfg(windows)]
+pub(crate) fn nobody_came() -> Option<std::time::Instant> {
+    if !WAKE_TOLD.load(std::sync::atomic::Ordering::Acquire) { return None; }
+    let woke = NAPS.lock().unwrap_or_else(|e| e.into_inner()).last().and_then(|(_, woke)| *woke)?;
+    (!WOKEN_BY_SOMEONE.load(std::sync::atomic::Ordering::Acquire) && !screen_lit() && !touched_since(woke)).then_some(woke)
+}
+
+/// Hibernated, the PC is not woken by anything but a person.
+#[cfg(windows)]
+pub(crate) fn rest_again() {
+    if !crate::eternal::aster_guards::SLEEPS_AGAIN_BY_ITSELF { return; } // Core 4.1.0
+    crate::log::info("power: awake by itself with a game open and nobody there, back to rest");
+    let _ = std::thread::Builder::new().name("Aster rest again".into()).spawn(|| {
+        // Somebody may have come meanwhile.
+        if nobody_came().is_none() { return; }
+        if hibernates() {
+            if hibernate().is_ok() { return; }
+            // Refused now, with nobody there: the player is still offered it.
+            HIBERNATION_REFUSED.store(false, std::sync::atomic::Ordering::Release);
+            // Windows has just answered that it did not sleep: the PC is awake, as before the request.
+            WAKE_TOLD.store(true, std::sync::atomic::Ordering::Release);
+        }
+        if nobody_came().is_some() { let _ = sleep(); }
+    });
+}
+
+/// Whether the keyboard, the mouse or the pad was used since then.
+#[cfg(windows)]
+fn touched_since(then: std::time::Instant) -> bool {
+    let now = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() };
+    crate::launcher::player_input_tick().is_some_and(|tick| u128::from(now.wrapping_sub(tick)) < then.elapsed().as_millis())
 }
 
 /// When the screen last came on. The PC can wake by itself, or wait at the lock screen: the game has its screen back only then.
@@ -314,8 +413,16 @@ static POWER_EVENTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 /// The screen as Windows reports it since the last sleep, and whether a person woke the PC (not a timer).
 #[cfg(windows)]
 static SCREEN_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The same, whatever sleep was announced meanwhile.
+#[cfg(windows)]
+static SCREEN_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+#[cfg(windows)]
+pub(crate) fn screen_lit() -> bool { SCREEN_NOW.load(std::sync::atomic::Ordering::Acquire) }
 #[cfg(windows)]
 static WOKEN_BY_SOMEONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Windows itself said that the PC is awake: a sleep given up by Aster's own count is not a wake.
+#[cfg(windows)]
+static WAKE_TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[cfg(windows)]
 const CONSOLE_DISPLAY_STATE: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 
@@ -362,6 +469,26 @@ fn nap_over() {
     let _ = std::thread::Builder::new().name("Aster slept".into()).spawn(move || if let Some(app) = WAKING.get() { crate::launcher::slept(app, nap); });
 }
 
+/// Announced and then given up: a sleep that did not come must not go on being counted, and the screen is as it was.
+#[cfg(windows)]
+fn never_slept() {
+    nap_over();
+    SCREEN_ON.store(screen_lit(), std::sync::atomic::Ordering::Release);
+}
+
+/// The PC has been awake since the last sleep with the games at rest: that is not time played either.
+#[cfg(windows)]
+pub(crate) fn rested_since_wake() {
+    let rested = {
+        let mut naps = NAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(woke) = naps.last().and_then(|(_, woke)| *woke) else { return };
+        let now = std::time::Instant::now();
+        naps.push((woke, Some(now)));
+        now.saturating_duration_since(woke)
+    };
+    let _ = std::thread::Builder::new().name("Aster rested".into()).spawn(move || if let Some(app) = WAKING.get() { crate::launcher::slept(app, rested); });
+}
+
 /// Some PCs, handhelds above all, may sleep without telling their programs. The game tracker waits a few seconds at a
 /// time: a wait that took over a minute was a sleep.
 #[cfg(windows)]
@@ -371,15 +498,18 @@ pub(crate) fn waited(app: &AppHandle, from: std::time::Instant, to: std::time::I
         // Announced, never made and never said to be over: this thread still going round is the proof that the PC is awake.
         let open = NAPS.lock().unwrap_or_else(|e| e.into_inner()).last()
             .is_some_and(|(slept, woke)| woke.is_none() && from.saturating_duration_since(*slept) > std::time::Duration::from_secs(60));
-        if open { nap_over(); }
+        if open { never_slept(); }
         return;
     }
+    // The games were at rest before it too: told as one stretch, up to now.
+    if crate::sleep_rest::active() { rested_since_wake(); }
     {
         let mut naps = NAPS.lock().unwrap_or_else(|e| e.into_inner());
         // Windows did tell about this one.
         if !asleep_within(&naps, from, to).is_zero() { return; }
         naps.push((from, Some(to)));
     }
+    WAKE_TOLD.store(false, std::sync::atomic::Ordering::Release);
     crate::log::info(&format!("power: a sleep Windows did not tell about, {} s", gap.as_secs()));
     crate::launcher::slept(app, gap);
 }
@@ -393,6 +523,7 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
         // Only the screen's state is asked for: 0 off, 1 on, 2 dimmed.
         let Some(setting) = (unsafe { setting.cast::<POWERBROADCAST_SETTING>().as_ref() }) else { return 0 };
         let on = setting.Data[0] != 0;
+        SCREEN_NOW.store(on, Ordering::Release);
         let changed = SCREEN_ON.swap(on, Ordering::AcqRel) != on;
         if changed && on { *LIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now()); }
         if changed && TO_SHOW_AGAIN.load(Ordering::Acquire) {
@@ -400,6 +531,7 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
         }
     } else if kind == PBT_APMRESUMESUSPEND {
         WOKEN_BY_SOMEONE.store(true, Ordering::Release);
+        WAKE_TOLD.store(true, Ordering::Release);
         nap_over();
     } else if kind == PBT_APMSUSPEND {
         let front = aster_in_front() == Some(true) || TO_SHOW_AGAIN.load(Ordering::Acquire);
@@ -407,15 +539,20 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
         POWER_EVENTS.fetch_add(1, Ordering::AcqRel);
         SCREEN_ON.store(false, Ordering::Release);
         WOKEN_BY_SOMEONE.store(false, Ordering::Release);
+        WAKE_TOLD.store(false, Ordering::Release);
+        if crate::sleep_rest::active() { rested_since_wake(); }
         {
             let mut naps = NAPS.lock().unwrap_or_else(|e| e.into_inner());
             if naps.last().is_none_or(|(_, woke)| woke.is_some()) { naps.push((std::time::Instant::now(), None)); }
         }
         crate::log::info(&format!("power: the PC is going to sleep, Aster in front={front}"));
+        // The game first: it is what must not be caught halfway.
+        if let Some(app) = WAKING.get() { crate::sleep_rest::before_sleep(app); }
         crate::handheld::sleeping();
         // Windows gives a program up to two seconds here: enough for the page to draw the cover.
         if front { wake_intro("cover"); std::thread::sleep(std::time::Duration::from_millis(150)); }
     } else if kind == PBT_APMRESUMEAUTOMATIC {
+        WAKE_TOLD.store(true, Ordering::Release);
         nap_over();
         let front = TO_SHOW_AGAIN.load(Ordering::Acquire);
         let event = POWER_EVENTS.fetch_add(1, Ordering::AcqRel) + 1;
@@ -447,9 +584,7 @@ fn return_after_wake(event: u32) {
         let waited = woke.elapsed();
         // Nobody signed in again: Windows puts the window back itself at the next sign-in.
         if waited > Duration::from_secs(600) { break None; }
-        // A driver that never reports its screen must not cost the opening: a person woke the PC, so it is lit.
-        let screen = SCREEN_ON.load(Ordering::Acquire) || (waited > Duration::from_secs(5) && WOKEN_BY_SOMEONE.load(Ordering::Acquire));
-        if !screen || !crate::shell_mode::someone_could_look() { lit = None; continue; }
+        if !attended() { lit = None; continue; }
         lit.get_or_insert_with(Instant::now);
         // Windows needs a moment to settle which window is in front.
         if waited < Duration::from_millis(1500) { continue; }
@@ -501,6 +636,7 @@ pub fn action(app: &AppHandle, action: &str) -> Result<(), String> {
     };
     match action {
         "sleep" => sleep(),
+        "hibernate" => hibernate(),
         "shutdown" => shutdown(&["/s", "/t", "0"]),
         "restart" => shutdown(&["/r", "/t", "0"]),
         "desktop" => gaming_mode::switch(app, ModeRequest::Desktop),

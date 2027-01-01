@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Aster brand geometry ("il punto di luce"). Generated from the brand SVG sources; do not edit by hand.
 // The monogram is drawn in a 104 × 107.6 box; the wordmark in 446.08 × 127.6, its «a» shifted 20 units down.
 

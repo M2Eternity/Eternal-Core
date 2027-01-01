@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, Magnet, ManagedTorrent, Session, SessionOptions, ValidatedTorrentMetaV1Info, torrent_from_bytes};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};

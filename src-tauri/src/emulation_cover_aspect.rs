@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The shape of each console's boxes, as LaunchBox scanned them (Andrea, 9 Dec): a PS3 box is shorter
 //! than a DVD case, a Switch case taller, an American N64 box lies on its side. The emulation library
 //! lays its "original cover" grid out to it, one console at a time.

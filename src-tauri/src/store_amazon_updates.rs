@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Updates for Amazon games Aster installed. They are written in place, as nile writes them
 //! (an Amazon install has one folder, named by its registry row): the new build's manifest is
 //! read, every file of the game is checked against it, and the ones that differ are downloaded

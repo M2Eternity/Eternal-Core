@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Read Vita3K's already installed trophy files for the selected game and user.
 use crate::model::{Achievement, Game, Launch};
 use std::collections::BTreeMap;

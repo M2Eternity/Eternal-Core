@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Diagnostics: one file a stranger attaches to an issue, enough to say what happened on a PC
 //! nobody else will ever see, and why.
 //!
@@ -113,7 +114,7 @@ pub(crate) fn launch_summary(id: &str, launch: &crate::model::Launch) -> String 
 
 fn store_game(id: &str) -> Option<(&'static str, Option<u64>)> {
     let (source, key) = id.split_once(':')?;
-    let source = ["steam", "gog", "epic", "ea", "amazon", "xbox", "ubisoft", "battlenet", "itch", "msstore"]
+    let source = ["steam", "gog", "epic", "ea", "amazon", "xbox", "ubisoft", "battlenet", "itch", "recomp", "hydra", "kryoto", "ascendara", "msstore"]
         .into_iter().find(|&item| item == source)?;
     // Steam app IDs are u32, not SteamID64. All exported catalog IDs must
     // also survive conversion to a JavaScript number without losing digits.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Action } from "../input";
 
 /** Vertical fields, up to two columns of helper actions, an optional removal row and Continue. */

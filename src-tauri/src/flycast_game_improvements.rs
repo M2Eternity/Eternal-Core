@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use super::{emulator_ini, read_optional, Compatibility, Improvement, READ, UNAVAILABLE, WRITE};
 use crate::emulator_bios::store_firmware_config;
 use crate::emulators::emulation_textures::{emulated_title, game_profile, ppsspp, saved_profiles};

@@ -31,11 +31,22 @@ mod dualsense_support;
 #[cfg(windows)]
 mod xbox360_pad;
 mod controller_drivers;
+mod game_tools;
 mod devices;
 mod network;
 mod device_sounds;
 mod pad_battery;
 mod pad_haptics;
+#[cfg(windows)]
+mod steam_haptics;
+#[cfg(windows)]
+mod steam_motion;
+#[cfg(windows)]
+mod steam_keys;
+#[cfg(windows)]
+mod pad_audio;
+#[cfg(windows)]
+mod pad_sound;
 #[cfg(windows)]
 mod person_input;
 mod music_exclusive;
@@ -45,6 +56,8 @@ mod game_dialog;
 mod pad_front;
 #[cfg(windows)]
 mod panel_hold;
+#[cfg(windows)]
+mod sleep_rest;
 #[cfg(windows)]
 mod gog_dialog;
 #[cfg(windows)]
@@ -197,6 +210,8 @@ mod epic_dlc;
 mod epic_download;
 mod epic_install;
 mod epic_manifest;
+#[cfg(windows)]
+mod epic_overlay;
 mod epic_signin;
 mod gog_download;
 mod gog_install;
@@ -234,6 +249,7 @@ mod bios_folder;
 mod widescreen_patches;
 mod retrobios;
 mod emulator_achievements;
+mod local_achievements;
 mod emulator_maintenance;
 mod emulator_portable;
 mod xenia_game_improvements;
@@ -260,7 +276,17 @@ mod xenia_profile;
 #[cfg(windows)]
 mod launch_audio;
 #[cfg(windows)]
-pub use launch_audio::{watch_breath_audio, watch_launch_audio};
+mod sound_notes;
+#[cfg(windows)]
+pub use launch_audio::{watch_breath_audio, watch_launch_audio, watch_voice_audio};
+#[cfg(windows)]
+mod assistant;
+#[cfg(windows)]
+pub use assistant::run as run_assistant;
+#[cfg(windows)]
+mod voice_duck;
+#[cfg(windows)]
+mod voices;
 #[cfg(windows)]
 mod launch_curtain;
 #[cfg(windows)]
@@ -291,7 +317,12 @@ mod handheld_lenovo;
 #[cfg(windows)]
 mod wmi;
 mod lossless_scaling;
+mod opensense;
 mod optiscaler;
+#[cfg(windows)]
+mod wof;
+#[cfg(windows)]
+mod game_compression;
 #[cfg(windows)]
 mod in_game;
 #[cfg(windows)]
@@ -363,6 +394,11 @@ pub fn install_controller_drivers() {
     controller_drivers::install_all_from_command_line();
 }
 
+/// Started elevated by Aster itself: downloads and installs what games need and this PC is missing.
+pub fn install_game_tools() {
+    game_tools::install_from_command_line();
+}
+
 /// Started elevated by Aster itself: one change to a network, then it ends.
 pub fn change_network() {
     network::change_from_command_line();
@@ -385,6 +421,7 @@ pub fn leave() {
     let left = optiscaler::leave_all(folders.data(), folders.cache());
     #[cfg(windows)]
     {
+        epic_overlay::restore(folders.data());
         audio_devices::leave(folders.data());
         device_sounds::restore(&folders.data().join(device_sounds::SAVED), None); // Core: uninstalling, any record
         game_power::leave(folders.data());
@@ -447,6 +484,7 @@ fn snapshot_inner(state: &AppState, include_covers: bool) -> Vec<Game> {
     emulators::remove_stale_emulation_rows(&mut games, &user);
     external_stores::merge(&mut games, &cache.owned_external, &user.accounts, &user.settings.sources);
     library::apply_meta(&mut games, &user, &cache.art);
+    library::steam_hidden::apply(&mut games, &user, &cache);
     if games.iter().any(|game| user.meta.get(&game.id).is_some_and(|meta| meta.display_name.is_some() || meta.sort_as.is_some())) {
         games.sort_by_cached_key(|game| library::title_sort_key(game.sort_as.as_deref().unwrap_or(&game.name)));
     }
@@ -637,6 +675,7 @@ fn rescan(app: &AppHandle, local_only: bool) {
     });
     let mut scan = library::scan_all(&settings, &custom, steam_profile);
     let epic_launcher = scan.games.iter().filter(|game| game.source == "epic").count();
+    let steam_hidden = settings.sources.steam.then(|| library::steam_hidden::read(steam_profile)).flatten();
     store_game_operations::scan_installed(app, &mut scan.games, &settings.sources);
     library::keep_last_playtime(&state.cache.lock().unwrap().library, &mut scan.games, &scan.unread_playtime);
     if settings.sources.epic { // Core 3.1.0 (A7): what the Epic scan found, logged when it changes
@@ -777,7 +816,10 @@ fn rescan(app: &AppHandle, local_only: bool) {
         }
         // A game moving to another folder keeps the entry it had until its move is over.
         library::moving::hold(&cache.library, &mut scan.games, None);
+        let known = library::launchers::Known::of(scan.games.iter());
+        scan.games.retain(|game| !known.has(game));
         scan.games.sort_by_key(|game| library::sort_key(&game.name));
+        library::steam_hidden::remember(&mut cache, &mut user, steam_hidden);
         let t = now();
         for g in scan.games.iter().filter(|g| g.installed) {
             // A game the scan hides by default stays hidden until the player says otherwise.
@@ -875,7 +917,7 @@ async fn resolve_art(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
         let cache = state.cache.lock().unwrap();
         let user = state.user.lock().unwrap();
         let t = now();
-        let todo: Vec<(art::Lookup, Option<local_metadata::Identity>)> = cache
+        let todo: Vec<(art::Lookup, Option<local_metadata::Identity>, Option<String>)> = cache
             .library
             .iter()
             .filter(|g| g.source != "steam" && !g.is_app())
@@ -885,12 +927,17 @@ async fn resolve_art(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
                 Some(r) => (r.art.is_empty() && t - r.at > ART_RETRY_SECS)
                     // Not an emulated game whose art came with its import: all 614 of Andrea's were looked up again
                     // at every start (205 s), and their pages stayed empty meanwhile.
-                    || (local_metadata::is_local(&g.id) && !r.aliases && r.steam_app_id.is_none() && !(r.emulation_checked && !r.art.is_empty())),
+                    || (local_metadata::is_local(&g.id) && !r.aliases && r.steam_app_id.is_none() && !(r.emulation_checked && !r.art.is_empty()))
+                    // Andrea, 30 Dec: «il nome che deve dare Aster al gioco è quello ufficiale del gioco». Each linked
+                    // game is asked about once; again, an hour later at the earliest, only when nobody answered.
+                    || (linked_folders::managed_game(&g.source_id) && r.official_title.is_none() && t - r.at > 3600),
                 None => true,
             })
             .map(|g| {
                 let identity = local_metadata::is_local(&g.id).then(|| local_identity(&user, g));
-                (art::Lookup { id: g.id.clone(), source: g.source.clone(), source_id: g.source_id.clone(), name: g.name.clone(), aliases: Vec::new() }, identity)
+                let linked = linked_folders::managed_game(&g.source_id).then(|| linked_folders::folder_of(&user, &g.source_id)).flatten();
+                (art::Lookup { id: g.id.clone(), source: g.source.clone(), source_id: g.source_id.clone(), name: g.name.clone(), aliases: Vec::new(),
+                    official: linked.is_some() }, identity, linked)
             })
             .collect();
         (todo, user.settings.steamgriddb_key.trim().to_string())
@@ -899,21 +946,64 @@ async fn resolve_art(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
         return Ok(false);
     }
     // Reading the exes' product names touches the disk: off the async workers.
-    let todo = tauri::async_runtime::spawn_blocking(move || todo.into_iter().map(|(mut lookup, identity)| {
-        if let Some(mut identity) = identity {
-            identity.product_name = identity.exe.as_deref().and_then(pick::product_name);
-            lookup.aliases = local_metadata::title_candidates(&identity).into_iter().filter(|name| *name != lookup.name).collect();
-            // Marks the entry as looked up by every name, even when there was no other.
-            if lookup.aliases.is_empty() { lookup.aliases.push(lookup.name.clone()); }
-        }
-        lookup
-    }).collect::<Vec<_>>()).await.map_err(|e| e.to_string())?;
+    let (todo, given) = tauri::async_runtime::spawn_blocking(move || {
+        // The linked games still called as Aster called them, with the name their folder gives them.
+        let mut given: std::collections::HashMap<String, (String, Option<String>)> = Default::default();
+        let todo = todo.into_iter().map(|(mut lookup, identity, linked)| {
+            if let Some(mut identity) = identity {
+                identity.product_name = identity.exe.as_deref().and_then(pick::product_name);
+                if let (Some(root), Some(exe)) = (linked, identity.exe.clone()) {
+                    let product = std::mem::replace(&mut identity.product_name, pick::game_name(&exe));
+                    identity.folder = folder_import::game_folder(std::path::Path::new(&root), std::path::Path::new(&exe));
+                    if local_metadata::automatic_name(&lookup.name, &identity, product.as_deref()) {
+                        given.insert(lookup.id.clone(), (lookup.name.clone(), identity.folder.as_deref().and_then(local_metadata::folder_title)));
+                        let mut names = local_metadata::official_names(&identity).into_iter();
+                        if let Some(first) = names.next() { lookup.name = first; }
+                        lookup.aliases = names.collect();
+                    }
+                }
+                if !given.contains_key(&lookup.id) {
+                    lookup.aliases = local_metadata::title_candidates(&identity).into_iter().filter(|name| *name != lookup.name).collect();
+                }
+                // Marks the entry as looked up by every name, even when there was no other.
+                if lookup.aliases.is_empty() { lookup.aliases.push(lookup.name.clone()); }
+            }
+            lookup
+        }).collect::<Vec<_>>();
+        (todo, given)
+    }).await.map_err(|e| e.to_string())?;
     let mut found = art::resolve(todo, key).await;
+    let mut renamed: Vec<(String, String, String)> = Vec::new();
     {
         let mut cache = state.cache.lock().unwrap();
-        let user = state.user.lock().unwrap();
+        let mut user = state.user.lock().unwrap();
         found.retain(|id, _| !local_metadata::is_local(id) || user.meta.get(id).and_then(|meta| meta.association.as_ref()).is_none());
         if found.is_empty() { return Ok(false); }
+        // Only the name changes: the game keeps its id, its program and its hours. A name of the player's stays.
+        for (id, resolved) in &found {
+            let Some((seen, folder)) = given.get(id) else { continue };
+            if user.meta.get(id).is_some_and(|meta| meta.display_name.is_some()) { continue; }
+            let Some(title) = resolved.official_title.clone().filter(|title| !title.is_empty()).or_else(|| folder.clone()) else { continue };
+            let Some(entry) = user.custom.iter_mut().find(|entry| id.strip_prefix("custom:") == Some(entry.id.as_str())) else { continue };
+            if entry.name != *seen || entry.name == title { continue; }
+            entry.name = title.clone();
+            renamed.push((id.clone(), seen.clone(), title));
+        }
+        if !renamed.is_empty() {
+            if let Err(error) = state.save_user_checked(&user) {
+                log::warn(&format!("Game titles not saved: {error}"));
+                for (id, seen, _) in renamed.drain(..) {
+                    if let Some(entry) = user.custom.iter_mut().find(|entry| id.strip_prefix("custom:") == Some(entry.id.as_str())) { entry.name = seen; }
+                    // Not done, so not marked as done.
+                    if let Some(resolved) = found.get_mut(&id) { resolved.official_title = None; }
+                }
+            }
+        }
+        for (id, _, title) in &renamed {
+            if let Some(game) = cache.library.iter_mut().find(|game| game.id == *id) { game.name = title.clone(); }
+            if let Some(covers) = cache.covers.get_mut(id) { covers.look_again(); }
+        }
+        if !renamed.is_empty() { cache.library.sort_by_key(|game| library::sort_key(&game.name)); }
         let prepared_directory = emulation_review_artwork::prepared_directory();
         for (id, mut resolved) in found {
             if let Some(previous) = cache.art.get(&id).filter(|_| id.starts_with("custom:emu-")) {
@@ -927,11 +1017,19 @@ async fn resolve_art(app: AppHandle, state: State<'_, AppState>) -> Result<bool,
                     resolved.emulation_checked = true;
                 }
             }
+            // A linked game that already had its right name keeps the pictures it had.
+            if let Some(previous) = cache.art.get(&id).filter(|previous| id.strip_prefix("custom:").is_some_and(linked_folders::managed_game)
+                && !previous.art.is_empty() && (resolved.art.is_empty() || !renamed.iter().any(|(other, ..)| *other == id))) {
+                resolved.art = previous.art.clone();
+                resolved.steam_app_id = previous.steam_app_id.or(resolved.steam_app_id);
+            }
             cache.art.insert(id, resolved);
         }
         state.save_cache(&cache);
     }
-    cover_cache::schedule(app);
+    cover_cache::schedule(app.clone());
+    // The logo and backgrounds of a game are kept under its title: those are looked for again too.
+    cover_cache::schedule_import_art(app, renamed.into_iter().map(|(id, ..)| id).collect());
     Ok(true)
 }
 
@@ -1324,12 +1422,17 @@ async fn uninstall_game(app: AppHandle, state: State<'_, AppState>, id: String) 
     if library::moving::is_moving(&id) { return Err(MOVING.into()); }
     let game = find_game(&state, &id).filter(|g| g.installed).ok_or("Game not found — refresh the library")?;
     if game.source == "steam" { steam_access::verify(&state)?; }
+    #[cfg(windows)]
+    let away = game_compression::make_way(&app, &id).await;
     {
         let (app, id) = (app.clone(), id.clone());
         tauri::async_runtime::spawn_blocking(move || optiscaler::leave(&app, &id)).await.map_err(|e| e.to_string())?;
     }
     if store_game_operations::managed(&app, &game) { return store_game_operations::uninstall(&app, &game).await.map(|()| false); }
-    tauri::async_runtime::spawn_blocking(move || uninstall::start(&app, &game)).await.map_err(|e| e.to_string())?
+    let started = tauri::async_runtime::spawn_blocking(move || uninstall::start(&app, &game)).await.map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if started.is_ok() { away.uninstalling(); }
+    started
 }
 
 const MOVING: &str = "This game is moving. Wait for the move to finish, or cancel it";
@@ -1348,8 +1451,12 @@ async fn move_installed_game(app: AppHandle, state: State<'_, AppState>, id: Str
     // While the files move, library scans keep the game as it was: one entry, installed, with
     // the same id and everything the player set for it.
     let moving = library::moving::Moving::start(&id).ok_or(MOVING)?;
+    #[cfg(windows)]
+    let away = game_compression::make_way(&app, &id).await;
     let result = move_by_store(&app, &state, &game, &destination).await;
     drop(moving);
+    #[cfg(windows)]
+    drop(away);
     // One refresh once it's over: the new folder after a move, the same game after a cancel.
     let source: &'static str = match game.source.as_str() { "steam" => "steam", "epic" => "epic", "gog" => "gog", "amazon" => "amazon", "ubisoft" => "ubisoft", _ => "" };
     if !source.is_empty() {
@@ -1618,7 +1725,7 @@ fn get_game_association(state: State<'_, AppState>, id: String) -> Option<store:
 #[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn set_game_association(app: AppHandle, state: State<'_, AppState>, id: String, association: Option<store::GameAssociation>, defer_artwork: Option<bool>) -> Result<Vec<Game>, String> {
     let game = find_game(&state, &id).filter(|game| !game.is_app()).ok_or("Game not found")?;
-    if game.emulated_title_path.is_some() || id.starts_with("custom:emu-") {
+    if game.source == "custom" && (game.emulated_title_path.is_some() || id.starts_with("custom:emu-")) {
         return Err("Choose an association for this console".into());
     }
     let association = association.map(store::GameAssociation::checked).transpose()?;
@@ -2093,11 +2200,11 @@ async fn native_details(state: &AppState, id: String, language: &str, use_matche
 async fn load_steam_details(state: &AppState, appid: u32, language: &str, progress: Option<&local_metadata::Progress>) -> Option<Value> {
     let cached = state.cache.lock().unwrap().details.get(&appid).cloned();
     // Details cached before trailers existed lack the key and are fetched again. Steam now and
-    // then answers without the trailers, so a missing one is checked again once per run.
+    // then answers without the trailers or the score, so a missing one is checked again once per run.
     static RECHECKED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
     let fresh = |d: &&Value| d.get("descriptionVersion").and_then(Value::as_u64) == Some(2) && d.get("steamVideoVersion").and_then(Value::as_u64) == Some(2) && d.get("language").and_then(Value::as_str).unwrap_or("english") == language && d.get("videos").is_some() && d.get("userScore").is_some() && d.get("familySafe").is_some() && d.get("online").is_some() && d.get("antiCheat").is_some() && match d.get("trailer") {
         None => false,
-        Some(Value::Null) => {
+        Some(trailer) if trailer.is_null() || d.get("userScore").is_none_or(Value::is_null) => {
             let mut rechecked = RECHECKED.lock().unwrap();
             let seen = rechecked.contains(&appid);
             if !seen {
@@ -2129,6 +2236,9 @@ async fn get_epic_achievement_catalog(state: State<'_, AppState>, id: String) ->
 /// Xbox titles that report no count get it from the list.
 #[tauri::command]
 async fn get_achievements(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Vec<model::Achievement>, String> {
+    if library::launchers::has_lists(&id) {
+        return tauri::async_runtime::spawn_blocking(move || library::launchers::achievements(&id)).await.map_err(|error| error.to_string());
+    }
     let game = snapshot(&state).into_iter().find(|game| game.id == id).or_else(|| {
         state.cache.lock().unwrap().gamepass.games.iter().find(|game| game.id == id).cloned()
     });
@@ -2214,12 +2324,18 @@ fn ea_achievement_offer(state: &AppState, game: &Game) -> String {
 
 #[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn set_flag(state: State<'_, AppState>, id: String, flag: String, value: bool) -> Result<(), String> {
+    let hidden_in_steam = id.strip_prefix("steam:").and_then(|id| id.parse().ok())
+        .is_some_and(|id: u32| state.cache.lock().unwrap().steam_hidden.contains(&id));
     let mut user = state.user.lock().unwrap();
     let original = user.meta.get(&id).cloned();
     let mut changed = original.clone().unwrap_or_default();
     match flag.as_str() {
         "favorite" => changed.favorite = value,
-        "hidden" => changed.hidden = value,
+        "hidden" => {
+            changed.hidden = value;
+            // Shown again here, it stays shown whatever Steam says.
+            changed.steam_hidden_shown = !value && hidden_in_steam;
+        }
         other => return Err(format!("unknown flag {other}")),
     }
     user.meta.insert(id.clone(), changed);
@@ -3508,6 +3624,21 @@ async fn steam_friends(app: AppHandle) -> Result<Vec<accounts::SteamFriend>, Str
 }
 
 #[tauri::command]
+async fn xbox_friends(app: AppHandle) -> Result<Vec<accounts::XboxFriend>, String> {
+    accounts::xbox_friends(&app).await
+}
+
+/// A friend's page in the Xbox app; without the app, the Microsoft Store's page to get it.
+#[tauri::command]
+async fn open_xbox_friend(app: AppHandle, key: String) -> Result<(), String> {
+    let page = if external_installs::protocol_available("msxbox") {
+        accounts::xbox_friend_page(&app, &key).await?.ok_or("Xbox friends unavailable")?
+    } else { "ms-windows-store://pdp/?ProductId=9MV0B5HZVK9Z".to_owned() };
+    // The address names an account: a refusal never carries it to the page or the log.
+    launcher::open_external_window(app, page).await.map_err(|_| "Could not open the service".to_owned())
+}
+
+#[tauri::command]
 async fn steam_family_activity(app: AppHandle) -> Result<std::collections::HashMap<u32, Vec<String>>, String> {
     accounts::steam_family_activity(&app).await
 }
@@ -3584,6 +3715,8 @@ async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 async fn launch_game(app: AppHandle, id: String, curtain_hold_ms: Option<u64>, curtain_min_ms: Option<u64>,
     hold: tauri::ipc::Channel<(String, u64)>) -> Result<Option<launcher::SkippedLaunch>, String> {
     if library::moving::is_moving(&id) { return Err(MOVING.into()); }
+    #[cfg(windows)]
+    game_compression::game_asked_for(&app, &id);
     // The animation is already running. A long sync spends its time, not the game's.
     let partner = partner_listing(&app.state::<AppState>(), &id);
     if let Some(listing) = partner {
@@ -3819,7 +3952,7 @@ async fn set_brightness(level: u8) -> Result<u8, String> {
 
 #[tauri::command]
 fn full_screen_mode() -> Value {
-    serde_json::json!({ "active": gaming_mode::active(), "canSwitch": true })
+    serde_json::json!({ "active": gaming_mode::active(), "canSwitch": true, "hibernates": system::hibernates() })
 }
 
 #[tauri::command]
@@ -4123,10 +4256,17 @@ pub fn run() {
             if !isolated_qa { game_power::start(app.handle()); }
             #[cfg(windows)]
             if !isolated_qa { display_modes::start(); }
+            // Left aside by an Aster that ended before the game did.
+            #[cfg(windows)]
+            if !isolated_qa { epic_overlay::restore(app.state::<store::AppState>().dir()); }
             if !isolated_qa { handheld::start(app.handle()); }
             if !isolated_qa { optiscaler::start(app.handle()); }
             #[cfg(windows)]
+            if !isolated_qa { game_compression::start(app.handle()); }
+            #[cfg(windows)]
             if !isolated_qa { in_game::start(app.handle()); }
+            #[cfg(windows)]
+            if !isolated_qa { voices::follow(app.handle()); }
             // A tracing session outlives an Aster that crashed.
             #[cfg(windows)]
             std::thread::spawn(frame_meter::clean_up);
@@ -4194,6 +4334,7 @@ pub fn run() {
             guide::pad_light,
             native_cursor::hide_pointer_for_pad,
             guide::pad_haptic,
+            guide::pad_hold,
             guide::pad_power_off,
             guide::pad_can_power_off,
             network::network_status,
@@ -4221,6 +4362,7 @@ pub fn run() {
             motion::set_interface_motion,
             window_dashboard::dashboard_windows,
             window_dashboard::dashboard_window_icon,
+            window_dashboard::dashboard_window_volume,
             window_dashboard::dashboard_action,
             window_dashboard::dashboard_release,
             window_previews::dashboard_previews,
@@ -4301,6 +4443,19 @@ pub fn run() {
             notice_overlay::notice_overlay_call,
             notice_overlay::notice_overlay_rendered,
             notice_overlay::notice_overlay_choose,
+            notice_overlay::notice_overlay_assistant,
+            assistant::assistant_order,
+            assistant::assistant_alert,
+            assistant::assistant_free_game,
+            guide::assistant_pulse,
+            assistant::files::assistant_files,
+            assistant::files::assistant_download,
+            assistant::files::assistant_download_stop,
+            assistant::files::assistant_remove,
+            assistant::front::assistant_screenshot,
+            assistant::front::assistant_fps,
+            assistant::mind::assistant_think,
+            assistant::mind::assistant_think_stop,
             app_hints::app_hints_state,
             cinema_torrent::cinema_torrent_action,
             aster_services::music_library,
@@ -4329,6 +4484,7 @@ pub fn run() {
             youtube_audio::search_youtube_audio,
             youtube_audio::resolve_youtube_audio,
             youtube_audio::warm_youtube_audio,
+            youtube_audio::forget_youtube_addresses,
             youtube_audio::download_youtube_audio,
             youtube_audio::cancel_youtube_audio,
             replaced_media::remove_game_theme_downloads,
@@ -4406,6 +4562,9 @@ pub fn run() {
             windows_update::windows_update_progress,
             controller_drivers::controller_drivers_status,
             controller_drivers::controller_driver_install,
+            game_tools::game_tools_status,
+            game_tools::game_tools_install,
+            game_tools::game_tools_cancel,
             windows_update::amd_driver_available,
             windows_update::amd_driver_inventory,
             site_viewer::open_youtube_site,
@@ -4563,6 +4722,7 @@ pub fn run() {
             cancel_steam_install,
             cancel_install,
             external_installs::open_install_client,
+            external_installs::recomp_update,
             external_installs::resume_external_install,
             external_installs::battlenet_update,
             external_installs::ea_update,
@@ -4614,6 +4774,8 @@ pub fn run() {
         launch_arguments::game_shortcut_arguments,
             launch_arguments::game_dualsense_default,
             dualsense_support::open_pcgamingwiki,
+            #[cfg(windows)]
+            pad_audio::pad_audio_state,
             launch_arguments::game_dualsense_live,
             power_status,
             power_action,
@@ -4637,11 +4799,27 @@ pub fn run() {
             amd_controls::amd_controls_status,
             amd_controls::amd_controls_set,
             nvidia_controls::nvidia_controls_status,
+            opensense::opensense_status,
+            opensense::opensense_set,
             lossless_scaling::lossless_scaling_status,
             lossless_scaling::lossless_scaling_scale,
             lossless_scaling::lossless_scaling_set,
             optiscaler::optiscaler_status,
             optiscaler::optiscaler_set,
+            #[cfg(windows)]
+            game_compression::game_compression_status,
+            #[cfg(windows)]
+            game_compression::game_compression_estimate,
+            #[cfg(windows)]
+            game_compression::game_compression_start,
+            #[cfg(windows)]
+            game_compression::game_compression_undo,
+            #[cfg(windows)]
+            game_compression::game_compression_stop,
+            #[cfg(windows)]
+            game_compression::game_compression_again,
+            #[cfg(windows)]
+            game_compression::game_compression_jobs,
             optiscaler::optiscaler_overview,
             optiscaler::optiscaler_auto,
             optiscaler::optiscaler_allow,
@@ -4681,6 +4859,8 @@ pub fn run() {
             steam_family_activity,
             steam_friend_activity,
             steam_friends,
+            xbox_friends,
+            open_xbox_friend,
             steam_sign_in,
             steam_qr_sign_in,
             aurelia_steam::steam_downloads_status,
@@ -4754,6 +4934,8 @@ pub fn run() {
                 // Windows 10 does not wake a game by itself when Aster ends.
                 #[cfg(windows)]
                 panel_hold::release("Aster is closing");
+                #[cfg(windows)]
+                steam_haptics::leave();
                 #[cfg(windows)]
                 in_game::leave(app);
                 // The overlay's thread is not waited for: its tracing session would stay in Windows.

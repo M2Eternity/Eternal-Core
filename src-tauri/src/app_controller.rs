@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Controller pointer and navigation for the interactive Windows foreground.
 
 use std::{ffi::c_void, time::{Duration, Instant}};
@@ -230,7 +231,7 @@ impl Control {
 fn key(code: u16, up: bool, extended: bool) -> INPUT {
     let flags = if up { KEYEVENTF_KEYUP } else { 0 } | if extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: code, dwFlags: flags, ..KEYBDINPUT::default()
+        wVk: code, dwFlags: flags, dwExtraInfo: crate::steam_keys::OURS, ..KEYBDINPUT::default()
     }}}
 }
 
@@ -239,7 +240,7 @@ fn scanned_key(code: u16, up: bool, extended: bool) -> INPUT {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::MapVirtualKeyW;
     let flags = if up { KEYEVENTF_KEYUP } else { 0 } | if extended { KEYEVENTF_EXTENDEDKEY } else { 0 };
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: code, wScan: unsafe { MapVirtualKeyW(u32::from(code), 0) } as u16, dwFlags: flags, ..KEYBDINPUT::default()
+        wVk: code, wScan: unsafe { MapVirtualKeyW(u32::from(code), 0) } as u16, dwFlags: flags, dwExtraInfo: crate::steam_keys::OURS, ..KEYBDINPUT::default()
     }}}
 }
 
@@ -265,7 +266,7 @@ pub(crate) fn open_game_bar(foreground: HWND) -> bool {
 
 fn mouse(flags: u32, data: u32, dx: i32, dy: i32) -> INPUT {
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT {
-        dx, dy, mouseData: data, dwFlags: flags, ..MOUSEINPUT::default()
+        dx, dy, mouseData: data, dwFlags: flags, dwExtraInfo: crate::steam_keys::OURS, ..MOUSEINPUT::default()
     }}}
 }
 

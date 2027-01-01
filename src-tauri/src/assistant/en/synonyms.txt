@@ -1,0 +1,17 @@
+# Words that mean the same to Aster, one line per group.
+game, videogame, title
+prepare, cook, make
+screen, television, monitor
+computer, pc
+controller, pad, joypad, gamepad
+beautiful, gorgeous, lovely
+ugly, horrible
+happy, glad
+fast, quick
+scary, terrifying, spooky
+suggest, recommend
+song, track, tune
+friend, buddy, mate
+far, distant
+expensive, pricey
+movie, movies, film

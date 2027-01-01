@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Article pages for the news reader that only a browser gets: Google News article links (the publisher's
 //! address is resolved by a script on news.google.com) and publishers that answer plain HTTP clients with a
 //! bot check (Cloudflare «Just a moment…», Akamai «Access Denied», DataDome). The page opens in a hidden,
@@ -30,8 +31,17 @@ const READ: &str = r##"(() => {
     html: ready ? document.documentElement.outerHTML.slice(0, 2097152) : "" };
 })()"##;
 
+/// Asked again at every redirect.
 fn web_page(url: &Url) -> bool {
-    matches!(url.scheme(), "https" | "http") && url.username().is_empty() && url.password().is_none()
+    matches!(url.scheme(), "https" | "http") && url.username().is_empty() && url.password().is_none() && !this_pc(url)
+}
+
+/// An address of this PC itself: a feed must never open what other programs serve here.
+fn this_pc(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") { return true; }
+    host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>()
+        .is_ok_and(|address| { let address = address.to_canonical(); address.is_loopback() || address.is_unspecified() })
 }
 
 /// The window is never shown, never focused and never listed: Aster keeps the foreground and the pad.
@@ -288,6 +298,17 @@ async fn article_picture(app: &AppHandle, target: Url) -> Result<NewsArticlePage
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_pc_is_not_a_web_page() {
+        for address in ["http://localhost:8080/", "https://LOCALHOST./", "http://a.localhost/", "http://127.0.0.1/", "http://127.1/",
+            "http://2130706433/", "http://0.0.0.0/", "http://[::1]:9222/", "http://[::ffff:127.0.0.1]/"] {
+            assert!(!web_page(&Url::parse(address).unwrap()), "{address}");
+        }
+        for address in ["https://www.ilpost.it/", "https://localhost.example.org/", "https://1.1.1.1/"] {
+            assert!(web_page(&Url::parse(address).unwrap()), "{address}");
+        }
+    }
 
     #[test]
     fn recognises_blocked_pages() {

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! RPCS3 game patches, kept current and switched on automatically. Aster downloads RPCS3's official
 //! patch list (the same one «Download latest patches» fetches) and, before each launch, enables in
 //! patch_config.yml the patches that let the global resolution scale work on every game: those that

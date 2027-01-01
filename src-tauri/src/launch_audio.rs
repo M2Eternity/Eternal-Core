@@ -1,8 +1,10 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Temporary attenuation belongs to an independent helper, never to the curtain thread.
 //! Session channel gains can persist in Windows. The helper owns every write, holds the
 //! original COM session and restores on EOF (including parent death) or a lapsed heartbeat.
 //! Neither endpoint volume nor the user's session volume/mute is ever written.
 use std::{
+    collections::HashSet,
     io::{BufRead, BufReader, Write},
     os::windows::{io::{FromRawHandle, OwnedHandle}, process::CommandExt},
     process::{ChildStdin, Command, Stdio},
@@ -11,8 +13,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use crate::sound_notes;
 use windows::{
-    core::{HRESULT, Interface},
+    core::Interface,
     Win32::{
         Media::Audio::{eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2,
             IChannelAudioVolume, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE},
@@ -107,6 +110,7 @@ fn supervise(rx: Receiver<Target>) {
         }
     }
     let _ = child.wait();
+    sound_notes::look_again();
 }
 
 fn parse(line: &str) -> Option<Target> {
@@ -128,6 +132,27 @@ fn claim(target: Target) -> Option<OwnedHandle> {
     }
 }
 
+/// The other helper lets go of a game within a second of knowing it is under the launch window (`lower`).
+fn claim_soon(target: Target) -> Option<OwnedHandle> {
+    let start = Instant::now();
+    loop {
+        let lock = claim(target);
+        if lock.is_some() || start.elapsed() >= Duration::from_secs(2) { return lock; }
+        thread::sleep(Duration::from_millis(60));
+    }
+}
+
+/// What Windows remembers a level by: the output and the program, the same at its next start.
+fn lasting(control: &IAudioSessionControl2) -> Option<String> {
+    unsafe {
+        let id = control.GetSessionIdentifier().ok()?;
+        if id.is_null() { return None; }
+        let text = id.to_string().ok();
+        CoTaskMemFree(Some(id.0.cast()));
+        text.filter(|s| !s.is_empty() && !s.contains(['\n', '\r', '\t']))
+    }
+}
+
 fn instance(control: &IAudioSessionControl2) -> Option<String> {
     unsafe {
         let id = control.GetSessionInstanceIdentifier().ok()?;
@@ -138,14 +163,7 @@ fn instance(control: &IAudioSessionControl2) -> Option<String> {
     }
 }
 
-fn owns(control: &IAudioSessionControl2, pid: u32) -> bool {
-    let mut actual = 0;
-    unsafe {
-        // AUDCLNT_S_NO_SINGLE_PROCESS is success too. Only S_OK proves an exclusive owner.
-        (control.vtable().GetProcessId)(control.as_raw(), &mut actual) == HRESULT(0)
-            && actual == pid && control.IsSystemSoundsSession() == HRESULT(1)
-    }
-}
+fn owns(control: &IAudioSessionControl2, pid: u32) -> bool { crate::voices::owner(control) == Some(pid) }
 
 fn valid_levels(values: &[f32]) -> bool {
     (1..=32).contains(&values.len()) && values.iter().all(|v| (0.0..=1.0).contains(v))
@@ -173,6 +191,7 @@ struct Session {
     volume: ISimpleAudioVolume,
     channels: IChannelAudioVolume,
     id: String,
+    lasting: String,
     target: Target,
     original: Vec<f32>,
     expected: Vec<f32>,
@@ -194,26 +213,60 @@ impl Session {
                     let control = item.cast::<IAudioSessionControl2>().ok()?;
                     if !owns(&control, target.pid) { continue; }
                     if found.is_some() { return None; }
-                    let volume = item.cast::<ISimpleAudioVolume>().ok()?;
-                    if volume.GetMute().ok()?.as_bool() || volume.GetMasterVolume().ok()? <= 0. { return None; }
-                    let channels = item.cast::<IChannelAudioVolume>().ok()?;
-                    let count = channels.GetChannelCount().ok()?;
-                    if !(1..=32).contains(&count) { return None; }
-                    let mut original = vec![0.; count as usize];
-                    channels.GetAllVolumes(&mut original).ok()?;
-                    if !valid_levels(&original) || original.iter().all(|&v| v == 0.) { return None; }
-                    // Core 3.4.0: levels no louder than the held -60 dB are what an earlier launch left when its
-                    // restore failed (the device went away, the helper was ended). Windows can keep them, so they
-                    // are read as held, not as the game's own: the fade brings the game back to full instead.
-                    let loudest = original.iter().copied().fold(0f32, f32::max);
-                    let (original, expected, dirty) = if loudest <= HELD * 1.5 {
-                        crate::log::warn("[core:launch-audio] the game's sound was still held from an earlier launch; bringing it back");
-                        let held = original.clone();
-                        (held.iter().map(|&level| (level / HELD).min(1.)).collect::<Vec<f32>>(), held, true)
-                    } else {
-                        (original.clone(), original, false)
-                    };
-                    found = Some(Self { id: instance(&control)?, control, volume, channels, target, expected, original, dirty });
+                    found = Some(Self::of(control, target)?);
+                }
+            }
+        }
+        found
+    }
+
+    fn of(control: IAudioSessionControl2, target: Target) -> Option<Self> {
+        unsafe {
+            let volume = control.cast::<ISimpleAudioVolume>().ok()?;
+            if volume.GetMute().ok()?.as_bool() || volume.GetMasterVolume().ok()? <= 0. { return None; }
+            let channels = control.cast::<IChannelAudioVolume>().ok()?;
+            let count = channels.GetChannelCount().ok()?;
+            if !(1..=32).contains(&count) { return None; }
+            let mut levels = vec![0.; count as usize];
+            channels.GetAllVolumes(&mut levels).ok()?;
+            if !valid_levels(&levels) || levels.iter().all(|&v| v == 0.) { return None; }
+            let lasting = lasting(&control)?;
+            let mut session = Self { id: instance(&control)?, lasting, control, volume, channels, target,
+                expected: levels.clone(), original: levels, dirty: false };
+            // Left low by a helper that could not put it back: the level it had then is its own.
+            if let Some(was) = sound_notes::mine(&session.lasting).or_else(|| sound_notes::left().0.remove(&session.lasting)).filter(|was| sound_notes::lowered_from(was, &session.original)) {
+                sound_notes::take(&session.lasting, &was);
+                session.original = was;
+                session.dirty = true;
+            } else if session.original.iter().copied().fold(0f32, f32::max) <= HELD * 1.5 {
+                // Core 3.4.0: no note, but no louder than the held -60 dB: what an earlier launch left when its restore
+                // failed. Read as held, not as the game's own: the fade brings the game back to full instead.
+                crate::log::warn("[core:launch-audio] the game's sound was still held from an earlier launch; bringing it back");
+                session.original = session.original.iter().map(|&level| (level / HELD).min(1.)).collect();
+                sound_notes::take(&session.lasting, &session.original);
+                session.dirty = true;
+            }
+            Some(session)
+        }
+    }
+
+    /// Every sound the PC is making now on any output, but for the programs in `left` and what is already `held`.
+    fn every(devices: &IMMDeviceEnumerator, left: &HashSet<u32>, held: &[Self]) -> Vec<Self> {
+        let mut found = Vec::new();
+        unsafe {
+            let Ok(outputs) = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else { return found };
+            for d in 0..outputs.GetCount().unwrap_or(0) {
+                let Ok(sessions) = outputs.Item(d).and_then(|device| device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None))
+                    .and_then(|manager| manager.GetSessionEnumerator()) else { continue };
+                for n in 0..sessions.GetCount().unwrap_or(0) {
+                    let Ok(control) = sessions.GetSession(n).and_then(|item| item.cast::<IAudioSessionControl2>()) else { continue };
+                    if control.GetState().ok() != Some(AudioSessionStateActive) { continue; }
+                    let Some(pid) = crate::voices::owner(&control).filter(|pid| !left.contains(pid)) else { continue };
+                    let Some(birth) = crate::launch_curtain::live_process_creation(pid) else { continue };
+                    let target = Target { pid, birth };
+                    if !target.valid() { continue; }
+                    if instance(&control).is_none_or(|id| held.iter().any(|own| own.id == id)) { continue; }
+                    found.extend(Self::of(control, target));
                 }
             }
         }
@@ -241,9 +294,10 @@ impl Session {
         let Some(now) = self.read() else { return false };
         if now != self.expected { return false; }
         let Some(next) = adjusted(&self.original, &self.expected, &now, gain) else { return false };
+        if !self.dirty && gain != 1. { sound_notes::take(&self.lasting, &self.original); self.dirty = true; }
         if unsafe { self.channels.SetAllVolumes(&next, null()) }.is_err() { return false; }
         self.expected = next;
-        self.dirty = gain != 1.;
+        if self.dirty && gain == 1. { self.dirty = false; sound_notes::back(&self.lasting); }
         true
     }
 
@@ -268,8 +322,29 @@ impl Session {
             }
         }
         self.dirty = false;
+        sound_notes::back(&self.lasting);
         true
     }
+}
+
+/// Gives back their level to the sounds a helper had to leave low. True while some are still to come: their program is
+/// closed, or their output is not there.
+pub(crate) fn put_back(devices: &IMMDeviceEnumerator) -> bool {
+    let (notes, busy) = sound_notes::left();
+    if notes.is_empty() { return busy; }
+    let (mut done, mut missed) = (Vec::new(), Vec::new());
+    for control in crate::voices::every_sound(devices) {
+        let Some(key) = lasting(&control).filter(|key| notes.contains_key(key)) else { continue };
+        // The sounds of a program that was closed stay listed for a while: its level is given back once it is open again.
+        let Some(target) = crate::voices::owner(&control).and_then(|pid|
+            Some(Target { pid, birth: crate::launch_curtain::live_process_creation(pid)? })) else { continue };
+        let restored = claim(target).and_then(|_lock| Session::of(control, target)?.restore().then_some(()));
+        if restored.is_some() { done.push(key); } else { missed.push(key); }
+    }
+    done.retain(|key| !missed.contains(key));
+    sound_notes::settled(&done);
+    sound_notes::forget();
+    busy || notes.keys().any(|key| !done.contains(key))
 }
 
 /// How long Aster waits for the helper: its first answer includes its own start.
@@ -293,6 +368,7 @@ impl Hush {
                 if tx.send(line == "down").is_err() { break; }
             }
             let _ = child.wait();
+            sound_notes::look_again();
         }).ok()?;
         writeln!(pipe, "{pid} {birth}").ok()?;
         Some(Self { pipe: Some(pipe), answers })
@@ -354,6 +430,124 @@ pub fn watch_breath_audio() {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() { return; }
         if let Ok(devices) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
             breathe(&devices, rx);
+            sound_notes::finish();
+        }
+        CoUninitialize();
+    }
+}
+
+/// How long the other sounds take to go down when a friend starts to speak, and to come back.
+const LOWER: Duration = Duration::from_millis(160);
+const RAISE: Duration = Duration::from_millis(520);
+const STEP: Duration = Duration::from_millis(15);
+/// Another sound can start while the others are held down.
+const LOOK: Duration = Duration::from_secs(1);
+
+/// From one level to another at an even pace: `over` is the time from full to silence.
+fn step_to(now: f32, goal: f32, elapsed: Duration, over: Duration) -> f32 {
+    let most = elapsed.as_secs_f32() / over.as_secs_f32();
+    if (goal - now).abs() <= most { goal } else { now + most.copysign(goal - now) }
+}
+
+/// The time of a change towards `goal`: down at once, back without a jump.
+fn pace(now: f32, goal: f32) -> Duration { if goal < now { LOWER } else { RAISE } }
+
+/// Every sound of the PC while a friend speaks in a call (voice_duck.rs), held lower by a helper of its own for the
+/// reason `Hush` has one: Windows keeps these levels, and they come back however Aster ends.
+pub(crate) struct Lowered { pipe: ChildStdin }
+
+impl Drop for Lowered { fn drop(&mut self) { sound_notes::look_again(); } }
+
+impl Lowered {
+    pub(crate) fn open() -> Option<Self> {
+        let mut child = Command::new(std::env::current_exe().ok()?).arg("--voice-audio").creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+        Some(Self { pipe: child.stdin.take()? })
+    }
+
+    /// `gain` times the level every sound has, but for the voices and the programs in `left`. Repeated while it is
+    /// below 1. False when the helper is gone.
+    pub(crate) fn set(&mut self, gain: f32, left: &[u32]) -> bool {
+        let left: String = left.iter().take(MOST).map(|pid| format!(" {pid}")).collect();
+        writeln!(self.pipe, "{gain}{left}").is_ok()
+    }
+}
+
+const MOST: usize = 32;
+
+fn parse_lowered(line: &str) -> Option<(f32, Vec<u32>)> {
+    let mut words = line.split(' ');
+    let gain: f32 = words.next()?.parse().ok()?;
+    let left: Vec<u32> = words.map(|word| word.parse().ok()).collect::<Option<_>>()?;
+    ((HELD..=1.).contains(&gain) && left.len() <= MOST).then_some((gain, left))
+}
+
+fn lower(devices: &IMMDeviceEnumerator, rx: Receiver<String>) {
+    // Dropped after `held`: a program stays claimed until its level is back.
+    let mut locks: Vec<(Target, OwnedHandle)> = Vec::new();
+    let mut held: Vec<Session> = Vec::new();
+    let mut own: Vec<u32> = Vec::new();
+    let (mut gain, mut goal) = (1_f32, 1_f32);
+    let (mut told, mut moved) = (Instant::now(), Instant::now());
+    let mut looked: Option<Instant> = None;
+    loop {
+        let wait = if gain != goal { STEP } else if goal < 1. { PULSE } else { Duration::from_secs(3600) };
+        let mut line = match rx.recv_timeout(wait) {
+            Ok(line) => Some(line),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        while let Ok(next) = rx.try_recv() { line = Some(next); }
+        if let Some(line) = line {
+            let Some((level, left)) = parse_lowered(&line) else { break };
+            told = Instant::now();
+            goal = level;
+            // A game that Aster has put to rest gets its level back at once.
+            if goal < 1. && left != own { own = left; looked = None; }
+        } else if told.elapsed() >= EXPIRE { goal = 1.; }
+        if goal < 1. && looked.is_none_or(|at| at.elapsed() >= LOOK) {
+            looked = Some(Instant::now());
+            let left = crate::voices::left_alone(&crate::voices::programs(), &own);
+            // A level somebody else wrote meanwhile is that sound's level now: it is taken again from there.
+            held.retain(|session| !left.contains(&session.target.pid) && session.target.live() && session.read().as_ref() == Some(&session.expected));
+            locks.retain(|(target, _)| held.iter().any(|session| session.target == *target));
+            for mut session in Session::every(devices, &left, &held) {
+                let target = session.target;
+                if !locks.iter().any(|(known, _)| *known == target) {
+                    // Another helper of Aster's is at work on this program: its level is not the person's now.
+                    let Some(lock) = claim(target) else { continue };
+                    locks.push((target, lock));
+                }
+                if session.write(gain) { held.push(session); }
+            }
+        }
+        if gain != goal {
+            gain = step_to(gain, goal, moved.elapsed().min(STEP * 3), pace(gain, goal));
+            held.retain_mut(|session| session.write(gain));
+        }
+        moved = Instant::now();
+        if gain == 1. && goal == 1. {
+            held.clear();
+            locks.clear();
+            looked = None;
+        }
+    }
+}
+
+pub fn watch_voice_audio() {
+    if !crate::shell_ready::same_executable_parent() { return; }
+    let (tx, rx) = mpsc::channel();
+    if thread::Builder::new().name("voice-watch".into()).spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() { break; }
+        }
+    }).is_err() { return; }
+    unsafe {
+        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() { return; }
+        if let Ok(devices) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
+            lower(&devices, rx);
+            sound_notes::finish();
         }
         CoUninitialize();
     }
@@ -370,7 +564,7 @@ impl Drop for Session {
 
 fn guard(devices: &IMMDeviceEnumerator, rx: Receiver<Target>) {
     let Ok(mut target) = rx.recv_timeout(EXPIRE) else { return };
-    let Some(mut _lock) = claim(target) else { return };
+    let Some(mut _lock) = claim_soon(target) else { return };
     let mut last = Instant::now();
     let mut seeking = last;
     let mut held: Option<Session> = None;
@@ -393,7 +587,7 @@ fn guard(devices: &IMMDeviceEnumerator, rx: Receiver<Target>) {
                     Ok(next) => {
                         last = Instant::now();
                         if next != target {
-                            let Some(lock) = claim(next) else { break; };
+                            let Some(lock) = claim_soon(next) else { break; };
                             _lock = lock;
                             target = next;
                             seeking = last;
@@ -413,7 +607,7 @@ fn guard(devices: &IMMDeviceEnumerator, rx: Receiver<Target>) {
                 last = Instant::now();
                 if next != target {
                     held.take();
-                    let Some(lock) = claim(next) else { break; };
+                    let Some(lock) = claim_soon(next) else { break; };
                     _lock = lock;
                     target = next;
                     seeking = last;
@@ -441,6 +635,7 @@ pub fn watch_launch_audio() {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() { return; }
         if let Ok(devices) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
             guard(&devices, rx);
+            sound_notes::finish();
         }
         CoUninitialize();
     }
@@ -467,6 +662,25 @@ mod tests {
         assert_eq!(parse(&format!("{} 202", std::process::id())), None);
         let pid = if std::process::id() == 4211 { 4212 } else { 4211 };
         assert_eq!(parse(&format!("{pid} 6789")), Some(Target { pid, birth: 6789 }));
+    }
+
+    #[test]
+    fn a_lowered_line_names_a_level_and_what_keeps_its_own() {
+        assert_eq!(parse_lowered("1"), Some((1., vec![])));
+        assert_eq!(parse_lowered("0.35 4211 6789"), Some((0.35, vec![4211, 6789])));
+        for line in ["", "0", "1.2", "NaN", "0.35 -4", "0.35 4211 x", "0.35  "] {
+            assert_eq!(parse_lowered(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_level_moves_evenly_and_never_passes_its_goal() {
+        let ms = Duration::from_millis;
+        assert_eq!(step_to(1., 0.35, ms(0), LOWER), 1.);
+        assert_eq!(step_to(1., 0.35, ms(80), LOWER), 0.5);
+        assert_eq!(step_to(1., 0.35, ms(400), LOWER), 0.35);
+        assert_eq!(step_to(0.35, 1., ms(5000), RAISE), 1.);
+        assert!(pace(1., 0.35) < pace(0.35, 1.));
     }
 
     #[test]

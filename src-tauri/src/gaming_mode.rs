@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use std::{path::Path, sync::{Mutex, MutexGuard, TryLockError, atomic::{AtomicBool, Ordering}}};
 #[cfg(windows)]
 use std::{sync::Condvar, time::{Duration, Instant}};
@@ -1232,7 +1233,7 @@ mod session {
             || info.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE) != 0
             || [VK_LWIN, VK_RWIN, VK_RETURN, VK_SHIFT, VK_MENU, VK_CONTROL].iter().any(|key| unsafe { GetAsyncKeyState(*key as i32) < 0 })
             || unsafe { GetForegroundWindow() } != window { return false; }
-        let key = |code, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+        let key = |code, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: crate::steam_keys::OURS } } };
         let keys = [key(VK_LWIN, KEYEVENTF_EXTENDEDKEY), key(VK_SHIFT, 0), key(VK_RETURN, 0), key(VK_RETURN, KEYEVENTF_KEYUP),
             key(VK_SHIFT, KEYEVENTF_KEYUP), key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
         let sent = unsafe { SendInput(keys.len() as u32, keys.as_ptr(), std::mem::size_of::<INPUT>() as i32) };

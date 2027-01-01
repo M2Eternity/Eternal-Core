@@ -410,6 +410,7 @@ async fn ask(session: &Session, folder: &Path, engine: &Path, id: &str) -> Resul
         duration: answer.pointer("/videoDetails/lengthSeconds").and_then(Value::as_str).and_then(|length| length.parse().ok()),
         http_headers: std::collections::HashMap::from([("User-Agent".to_owned(), AGENT.to_owned())]),
         vcodec: (!kind.starts_with("audio/")).then(|| "avc1".to_owned()),
+        loudness: super::loudness(&answer),
     };
     // Its first and last bytes are asked for: a refused address shows here, not as a track that does not
     // start or that stops half way.

@@ -7,6 +7,8 @@ import { HOME_BUTTONS, homeShortcutIndex } from "../homeShortcut";
 import { useHomeShortcut, useInputDevice, usePadFamily, usePadProfile, type Device } from "../input";
 import { padButtonLabel, padSystemLabel, type PadProfile } from "../padProfiles";
 import type { Source } from "../types";
+import ascendaraMark from "../assets/ascendara.webp";
+import kryotoMark from "../assets/kryoto.webp";
 import xboxGuide from "../assets/kenney-input-prompts/xbox_guide.svg";
 import playstation_button_color_cross from "../assets/kenney-input-prompts/playstation_button_color_cross.svg";
 import playstation_button_color_circle from "../assets/kenney-input-prompts/playstation_button_color_circle.svg";
@@ -127,7 +129,7 @@ export function GlyphMark({ b, size, device, profile, keyLabel, compactFace }: {
   if (coreSteam) return coreSteam;
   if (b === "r3" || b === "l3") {
     return <span className="glyph round" {...appearance} aria-label={family === "nintendo" ? (b === "r3" ? "Right stick" : "Left stick") : undefined}>
-      <span style={{ fontSize: "90%" }}>{padButtonLabel(family, b)}</span>
+      <span style={{ fontSize: "90%" }}>{padButtonLabel(family, b, model)}</span>
     </span>;
   }
   if (b === "home" && model === "8bitdo-ultimate-2c-wireless") {
@@ -143,10 +145,16 @@ export function GlyphMark({ b, size, device, profile, keyLabel, compactFace }: {
     </span>;
   }
 
+  if (b === "home" && home === "steam") {
+    return <span className="glyph pad-glyph" {...appearance}>
+      <svg role="img" aria-label="Steam" viewBox="0 0 24 24" fill="currentColor"><path d={siSteam.path} /></svg>
+    </span>;
+  }
+
   if (family === "playstation" && b === "home") {
     return (
       <span className="glyph pad-glyph" {...appearance}>
-        <svg role="img" aria-label="PlayStation" viewBox="0 0 24 24" fill="white">
+        <svg role="img" aria-label="PlayStation" viewBox="0 0 24 24" fill="currentColor">
           <path d={siPlaystation.path} />
         </svg>
       </span>
@@ -183,10 +191,10 @@ export function GlyphMark({ b, size, device, profile, keyLabel, compactFace }: {
     );
   }
   if (b === "lb" || b === "rb") {
-    return <span className="glyph bumper" {...appearance}>{padButtonLabel(family, b)}</span>;
+    return <span className="glyph bumper" {...appearance}>{padButtonLabel(family, b, model)}</span>;
   }
   if (b === "lt" || b === "rt") {
-    return <span className={`glyph trigger ${b}`} {...appearance}>{padButtonLabel(family, b)}</span>;
+    return <span className={`glyph trigger ${b}`} {...appearance}>{padButtonLabel(family, b, model)}</span>;
   }
   if (b === "menu" || b === "view") {
     const label = padSystemLabel(profile, b);
@@ -224,6 +232,10 @@ const BRAND: Partial<Record<Source, { path: string }>> = {
 
 export function SourceIcon({ source }: { source: Source }) {
   if (source === "amazon") return <AmazonGamesIcon />;
+  // Their makers publish only a picture: a mask, so they take the colour of the text like the others.
+  const picture = source === "kryoto" ? kryotoMark : source === "ascendara" ? ascendaraMark : undefined;
+  if (picture) return <span className="source-icon" aria-hidden style={{ display: "inline-block", background: "currentColor",
+    maskImage: `url(${JSON.stringify(picture)})`, maskRepeat: "no-repeat", maskSize: "contain", maskPosition: "center" }} />;
   const brand = BRAND[source];
   return (
     <svg className="source-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -232,6 +244,11 @@ export function SourceIcon({ source }: { source: Source }) {
       ) : source === "xbox" ? (
         // Not in the icon set, which dropped Microsoft's marks.
         <path d={xboxMark} />
+      ) : source === "hydra" ? (
+        <path transform="translate(0 1.3) scale(.4364)" d="M17.9 29.1L19.9 28.3L20.7 25.7L20.4 24.9L18.1 25.9L14.5 24.4L10.1 23L5.7 23.6L3.1 25.7L2.6 29.1L4.1 33.6L5.7 36.8L8.5 38.9L10.9 38.4L14 34.9V31.5L12.9 29.1V32.3L10.9 34.9H7.5L4.9 32.3L5.7 28.3L9.6 26.5L14 27.5L17.9 29.1ZM37 29.1L34.9 28.3L34.1 25.7L34.4 24.9L36.7 25.9L40.3 24.4L44.7 23L49.1 23.6L51.7 25.7L52.2 29.1L50.7 33.6L49.1 36.8L46.3 38.9L43.9 38.4L40.8 34.9V31.5L41.9 29.1V32.3L43.9 34.9H47.3L49.9 32.3L49.1 28.3L45.2 26.5L40.8 27.5L37 29.1ZM40.4 19.4L38.9 19.9L38.8 19.1L38.6 17.7L39.8 14.8L41.7 11.6L44.5 9.4L47.1 9.2L49.2 10.9L50.7 14.4L51.5 17.1L51 19.9L49.3 20.9L45.7 20.6L43.9 18.6L43.2 16.7L44.9 18.5L47.5 18.9L49.5 17L49.6 14.1L47 12.2L43.8 13.3L41.8 16.3L40.4 19.4ZM14 19.4L15.5 19.9L15.6 19.1L15.9 17.7L14.6 14.8L12.8 11.6L9.9 9.4L7.3 9.2L5.2 10.9L3.7 14.4L2.9 17.1L3.4 19.9L5.1 20.9L8.7 20.6L10.5 18.6L11.2 16.7L9.5 18.5L6.9 18.9L4.9 17L4.9 14.1L7.4 12.2L10.6 13.3L12.6 16.3L14 19.4ZM19.9 36.4L22.6 34.3L22 34.1L21 32L19.9 32.5L17.6 34.1L15.4 37.4L14.7 40.4L15.3 43.1L17.1 45.5L21 47.3L23.7 46.5L25.4 44.8L26 42.9L25.6 39.1L25.1 37.8L23.7 37L24.3 39.1L24.3 42L22.4 43.9L19.9 43.9L18 42L17.5 39.1L19.9 36.4ZM35.1 36.4L32.5 34.3L33.1 34.1L34.1 32L35.1 32.5L37.5 34.1L39.7 37.4L40.3 40.4L39.8 43.1L38 45.5L34.1 47.3L31.4 46.5L29.6 44.8L29 42.9L29.4 39.1L30 37.8L31.4 37L30.7 39.1L30.7 42L32.7 43.9L35.1 43.9L37 42L37.5 39.1L35.1 36.4ZM18.8 8.7V5.8L20.1 5H23L27.4 5.8L31.8 5H34.6L35.9 5.8V8.7L38.8 11.4L37.2 15.1L38 20.9L35.9 23L33.3 23.8L32.8 26.2L33.3 28.8L32.8 30.9L31.8 33.1L30.2 33.9H27.4H24.5L23 33.1L21.9 30.9L21.4 28.8L21.9 26.2L21.4 23.8L18.8 23L16.8 20.9L17.6 15.1L16 11.4L18.8 8.7ZM15.5 6.9L16.3 8.7L17.6 7.7V4.8L15.5 6.9ZM39.3 6.9L38.5 8.7L37.2 7.7V4.8L39.3 6.9ZM18.4 2.1L18.6 4.2L19.4 3.7H21L20.4 2.1L17.1 0L18.4 2.1ZM35.7 2.1L35.4 4.2L34.7 3.7H33.1L33.6 2.1L37 0L35.7 2.1Z" />
+      ) : source === "recomp" ? (
+        // Not in the icon set either: a chip, for a console game rebuilt for the PC.
+        <path fillRule="evenodd" d="M8 1.5h2V5h4V1.5h2V5h1.5A1.5 1.5 0 0 1 19 6.5V8h3.5v2H19v4h3.5v2H19v1.5a1.5 1.5 0 0 1-1.5 1.5H16v3.5h-2V19h-4v3.5H8V19H6.5A1.5 1.5 0 0 1 5 17.500V16H1.5v-2H5v-4H1.5V8H5V6.5A1.5 1.5 0 0 1 6.500 5H8zM9.500 8.200v7.600l6.300-3.800z" />
       ) : (
         <path d="M12 2.5l2.6 6.1 6.6.6-5 4.4 1.5 6.5L12 16.7l-5.7 3.4 1.5-6.5-5-4.4 6.6-.6z" />
       )}
@@ -259,13 +276,20 @@ export function WindowsKeyGlyph() {
   </svg>} />;
 }
 
+/** Opens the Control Center over a game. Inside Aster it is Tab, and in Gaming Mode the Windows key too. */
+export const GAME_PANEL_KEYS = ["Shift", "Tab"] as const;
+
+export function KeyCombination({ keys }: { keys: readonly string[] }) {
+  return <>{keys.map((label, index) => <Fragment key={label}>
+    {index > 0 && <span>+</span>}<KeyGlyph label={label} />
+  </Fragment>)}</>;
+}
+
 /** Replaces the translated {button} placeholder with a live button glyph or a keyboard shortcut. */
 export function GlyphText({ text, button, windowsKey }: { text: string; button: Button | readonly string[]; windowsKey?: boolean }) {
   const [before, after = ""] = text.split("{button}");
   const combination = typeof button !== "string";
   return <>{before}<span className="glyph-inline" data-key-combination={combination || undefined}>
-    {combination ? button.map((label, index) => <Fragment key={label}>
-      {index > 0 && <span>+</span>}<KeyGlyph label={label} />
-    </Fragment>) : windowsKey ? <WindowsKeyGlyph /> : <Glyph b={button} />}
+    {combination ? <KeyCombination keys={button} /> : windowsKey ? <WindowsKeyGlyph /> : <Glyph b={button} />}
   </span>{after}</>;
 }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useControllerBatteries } from "../controllerBatteryState";
 import { t } from "../i18n";

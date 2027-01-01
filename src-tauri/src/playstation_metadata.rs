@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The PlayStation Store as a source for a game's association and metadata. The search is the
 //! artwork source's (`artwork_providers::playstation_search`); the details come from the store
 //! page, whose embedded JSON (Apollo cache) holds the concept or product. The store publishes no
@@ -12,11 +13,22 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
 }
 
+/// The languages PlayStation Store names in its own way: under the interface's names it answers with an error page, or with
+/// the page of the country the request comes from.
+fn store_language(language: &str) -> String {
+    match language.to_ascii_lowercase().as_str() {
+        "es-419" => "es-mx".into(),
+        "zh-cn" => "zh-hans-hk".into(),
+        "nb-no" => "no-no".into(),
+        other => other.into(),
+    }
+}
+
 /// The page's fields for `id` (a concept id, all digits, or a product id), in `language` like "en-US".
 pub async fn details(id: &str, language: &str) -> Result<Value, String> {
     if !valid_id(id) { return Err(UNAVAILABLE.into()); }
     let route = if id.bytes().all(|b| b.is_ascii_digit()) { "concept" } else { "product" };
-    let locale = language.to_ascii_lowercase();
+    let locale = store_language(language);
     let http = reqwest::Client::builder().user_agent(AGENT).timeout(std::time::Duration::from_secs(12))
         .build().map_err(|_| UNAVAILABLE.to_string())?;
     let response = http.get(format!("https://store.playstation.com/{locale}/{route}/{id}"))
@@ -135,6 +147,13 @@ fn plain(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_store_gets_the_languages_it_knows() {
+        for (language, store) in [("es-419", "es-mx"), ("zh-CN", "zh-hans-hk"), ("nb-NO", "no-no"), ("it-IT", "it-it")] {
+            assert_eq!(super::store_language(language), store);
+        }
+    }
+
     use super::*;
 
     #[test]

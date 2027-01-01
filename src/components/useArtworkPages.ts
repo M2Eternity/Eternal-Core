@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { ArtworkOption, ArtworkPage } from "../artworkFilters";
 import { errorText } from "../i18n";

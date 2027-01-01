@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows Update inside Settings: what is waiting, split into Windows' own updates and drivers,
 //! and one install that runs in an elevated copy of Aster (Windows asks for consent once).
 
@@ -307,8 +308,13 @@ mod native {
     }
 
     fn report(progress: &InstallProgress) {
+        use std::io::Write;
         let (path, draft) = (progress_path(), progress_path().with_extension("tmp"));
-        if serde_json::to_vec(progress).ok().and_then(|json| std::fs::write(&draft, json).ok()).is_some() {
+        // Always a new file: a link left there would take these rights to another one.
+        let _ = std::fs::remove_file(&draft);
+        let written = serde_json::to_vec(progress).ok().and_then(|json|
+            std::fs::OpenOptions::new().write(true).create_new(true).open(&draft).and_then(|mut file| file.write_all(&json)).ok());
+        if written.is_some() {
             let _ = std::fs::rename(draft, path);
         }
     }

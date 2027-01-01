@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Dolphin's HD texture packs. Unlike PCSX2's and PPSSPP's, they are not kept together in one archive.org
 //! item: each sits in an item of its own, under a name that seldom says the game. So Aster keeps a short
 //! catalogue of packs whose contents were read: each archive holds a folder named by the game's ID (the

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { ShortcutIcon } from "./ShortcutGlyph";
 
 /** Request 104: device-type icons, copied as they are from the Tabler outlines in the Shortcuts

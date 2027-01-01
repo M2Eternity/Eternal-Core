@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from "react";
 
 // React preserves this boundary through portals, including ones in another document.

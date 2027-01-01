@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Whether the folder Aster is installed in can be changed only by administrators.
 //!
 //! The setup's task «\Aster\Setup controller» starts aster.exe with administrator rights and no
@@ -203,6 +204,18 @@ pub(crate) fn sealed_install(exe: &Path) -> bool {
     const DRIVE_FIXED: u32 = 3;
     if unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(wide.as_ptr()) } != DRIVE_FIXED { return false; }
     chain_of(exe).is_some_and(|chain| may_hold_task(&chain))
+}
+
+/// The Windows folder as Windows itself gives it. An elevated Aster starts with the player's environment, which any
+/// program can change: its `SystemRoot` is not to be trusted there.
+pub(crate) fn windows_folder() -> std::path::PathBuf {
+    use std::os::windows::ffi::OsStringExt;
+    let mut buffer = [0u16; 260];
+    let length = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32)
+    } as usize;
+    if length == 0 || length >= buffer.len() { return r"C:\Windows".into(); }
+    std::ffi::OsString::from_wide(&buffer[..length]).into()
 }
 
 /// Whether this process runs with administrator rights.

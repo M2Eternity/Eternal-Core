@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Steam friends notifications: what changed between two reads of Steam's friends list.
 // Pure logic, no store and no React, so it runs in tests.
 

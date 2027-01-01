@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { api } from "./api";
 import { searchGameAssociations, type AssociationSource, type GameAssociation } from "./asterApi";
 import { locale } from "./i18n";

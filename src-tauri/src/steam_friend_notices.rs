@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What Aster's Steam friends notifications are made of: friends coming online, unread messages,
 //! game invites, and invites to a group chat or a call. Read from the friends list of the running
 //! Steam client, never from the web and never by opening a chat, which would mark it as read.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The PlayStation 2 Widescreen Patches (Andrea, 9 Dec, 137), kept up to date by Aster itself: since 21 Dec
 //! there is no button for it any more, the newest patches reach every PCSX2 at each start and after PS2 games
 //! are added or PCSX2 is installed.

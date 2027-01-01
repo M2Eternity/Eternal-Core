@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /** The controller shortcuts, shown once to whoever had Aster before they were listed in setup (PadShortcuts.tsx). */
 const SEEN = "aster.padShortcutsShown";
 

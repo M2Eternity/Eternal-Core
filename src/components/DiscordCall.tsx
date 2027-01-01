@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useIsPresent } from "motion/react";
 import { discordCallSince, type DiscordWidgetState } from "../discord";
@@ -7,6 +8,7 @@ import { useInput } from "../input";
 import { sliderJump } from "../rightStick";
 import { sliderSound } from "../sound";
 import { toast } from "../store";
+import { UNNAMED_CALL } from "./FriendServices";
 import { useHints } from "./Hints";
 import { VolumeSlider } from "./VolumeSlider";
 
@@ -25,6 +27,12 @@ export function currentCall(state: DiscordWidgetState | null, read?: DiscordVoic
     muted: !!(voice?.muted ?? state?.muted) || !!(voice?.deafened ?? state?.deafened),
     deafened: !!(voice?.deafened ?? state?.deafened),
   };
+}
+/** Which call this is, while it connects too: its channel, or only that there is one. `undefined` until Discord answers. */
+export function discordCallMark(state: DiscordWidgetState | null, read?: DiscordVoiceState): string | null | undefined {
+  if (!state) return undefined;
+  if (state.requiresLogin) return null;
+  return read?.available ? read.channelId ?? null : state.inCall ? UNNAMED_CALL : null;
 }
 export type Call = NonNullable<ReturnType<typeof currentCall>>;
 

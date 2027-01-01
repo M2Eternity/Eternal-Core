@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Ubisoft sign-in: Ubisoft's own login page in an Aster window. The player types their
 //! credentials there, on Ubisoft's page; Aster never sees or keeps the password. The page script
 //! watches the session answer the login page receives and hands it back through a navigation

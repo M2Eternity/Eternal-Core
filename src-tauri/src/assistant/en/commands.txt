@@ -1,0 +1,405 @@
+# What can be asked of Aster in English. The names of the commands are the same in every language.
+# (a|b) one of the two · [a] maybe · {undefined} free words · <group> written once · %list a closed list
+
+%service = spotify: spotify | ytmusic: youtube music, you tube music, yt music | local: local music, my files, local files, local
+%site = youtube: youtube, you tube | twitch: twitch | netflix: netflix | prime: prime video, amazon prime, prime | disney: disney plus, disney | stremio: stremio, stream io | tv: live tv, tv
+%platform = pc: pc, computer, steam | ps1: playstation 1, ps1, playstation one, ps one, first playstation | ps2: playstation 2, ps2, playstation two, ps two | ps3: playstation 3, ps3, playstation three, ps three | psp: psp, playstation portable | vita: ps vita, psvita, vita | xbox: xbox, original xbox | xbox360: xbox 360, xbox three sixty | gamecube: gamecube, game cube | wii: wii | wiiu: wii u | switch: switch, nintendo switch | n64: nintendo 64, nintendo sixty four, n64 | snes: super nintendo, snes | ds: nintendo ds, ds | 3ds: nintendo 3ds, 3ds | gba: game boy advance, gameboy advance | dreamcast: dreamcast
+%page = home: home, home screen, main screen, home page, homepage | library: library, games, game library | settings: settings, options, preferences | music: music | friends: friends, friends list, friend list | store: store, stores, shop | achievements: achievements, trophies | news: news | downloads: downloads | cinema: movies, cinema, streaming, films, tv shows | emulation: emulation, emulated games
+%section = audio: audio, sound | video: video, display, screen | devices: devices, controller, controllers, bluetooth | system: system | gaming: gaming mode | emulation: emulation, emulators | general: general, appearance | controlcenter: control center, control centre
+%number = 0: zero, 0 | 1: one, a, an, 1 | 2: two, 2 | 3: three, 3 | 4: four, 4 | 5: five, 5 | 6: six, 6 | 7: seven, 7 | 8: eight, 8 | 9: nine, 9 | 10: ten, 10 | 11: eleven, 11 | 12: twelve, 12 | 13: thirteen, 13 | 14: fourteen, 14 | 15: fifteen, 15 | 16: sixteen, 16 | 17: seventeen, 17 | 18: eighteen, 18 | 19: nineteen, 19 | 20: twenty, 20 | 21: twenty one, 21 | 22: twenty two, 22 | 23: twenty three, 23 | 24: twenty four, 24 | 25: twenty five, 25 | 26: twenty six, 26 | 27: twenty seven, 27 | 28: twenty eight, 28 | 29: twenty nine, 29 | 30: thirty, 30 | 31: thirty one, 31 | 32: thirty two, 32 | 33: thirty three, 33 | 34: thirty four, 34 | 35: thirty five, 35 | 36: thirty six, 36 | 37: thirty seven, 37 | 38: thirty eight, 38 | 39: thirty nine, 39 | 40: forty, 40 | 41: forty one, 41 | 42: forty two, 42 | 43: forty three, 43 | 44: forty four, 44 | 45: forty five, 45 | 46: forty six, 46 | 47: forty seven, 47 | 48: forty eight, 48 | 49: forty nine, 49 | 50: fifty, half, 50 | 51: fifty one, 51 | 52: fifty two, 52 | 53: fifty three, 53 | 54: fifty four, 54 | 55: fifty five, 55 | 56: fifty six, 56 | 57: fifty seven, 57 | 58: fifty eight, 58 | 59: fifty nine, 59 | 60: sixty, 60 | 61: sixty one, 61 | 62: sixty two, 62 | 63: sixty three, 63 | 64: sixty four, 64 | 65: sixty five, 65 | 66: sixty six, 66 | 67: sixty seven, 67 | 68: sixty eight, 68 | 69: sixty nine, 69 | 70: seventy, 70 | 71: seventy one, 71 | 72: seventy two, 72 | 73: seventy three, 73 | 74: seventy four, 74 | 75: seventy five, 75 | 76: seventy six, 76 | 77: seventy seven, 77 | 78: seventy eight, 78 | 79: seventy nine, 79 | 80: eighty, 80 | 81: eighty one, 81 | 82: eighty two, 82 | 83: eighty three, 83 | 84: eighty four, 84 | 85: eighty five, 85 | 86: eighty six, 86 | 87: eighty seven, 87 | 88: eighty eight, 88 | 89: eighty nine, 89 | 90: ninety, 90 | 91: ninety one, 91 | 92: ninety two, 92 | 93: ninety three, 93 | 94: ninety four, 94 | 95: ninety five, 95 | 96: ninety six, 96 | 97: ninety seven, 97 | 98: ninety eight, 98 | 99: ninety nine, 99 | 100: one hundred, a hundred, hundred, max, the max, maximum, the maximum, 100
+%day = today: today, now, tonight, this evening | tomorrow: tomorrow, tomorrow morning | after: the day after tomorrow, day after tomorrow | weekend: weekend, this weekend, the weekend, saturday, sunday
+%network = discord: discord | steam: steam | xbox: xbox
+%mood = calm: relaxing, relaxed, calm, chill, quiet, soft, peaceful, mellow, to relax, to sleep, for sleeping, for relaxing | happy: happy, cheerful, upbeat, fun, joyful | energy: energetic, powerful, strong, hype, workout, gym, for the gym, to work out, for working out | sad: sad, melancholy, melancholic, gloomy | focus: study, focus, to study, for studying, to focus, to concentrate, for working, to work | party: party, dance, club, for a party, to dance, for dancing
+%yes = yes: yes, yeah, yep, yup, sure, ok, okay, alright, all right, of course, go ahead, go for it, do it, confirm, correct, exactly, absolutely, definitely, sounds good, right, thats right, send it, perfect | no: no, thats wrong, dont send it, nope, nah, cancel, never mind, nevermind, forget it, dont, dont do it, leave it, not now, nothing, no way
+%unit = second: second, seconds | minute: minute, minutes | hour: hour, hours
+%half = half: half an hour, half hour, a half hour
+%sound = music: music, song, songs | game: game, games
+%lossless = yes: lossless scaling, lossless, loss less scaling, loss less, loseless scaling, loseless
+%with = frames: frame multiplier, frames multiplier, multiplier, frame generation, frames generation, frame gen, generated frames, extra frames | upscale: upscaling, image upscaling, upscaler, upscale, image enlargement
+%times = 2: 2, two, double, 2x, x2, 2 times, two times, twice | 3: 3, three, 3x, x3, 3 times, three times, triple | 4: 4, four, 4x, x4, 4 times, four times | 5: 5, five, 5x, x5 | 6: 6, six, 6x, x6 | 7: 7, seven, 7x | 8: 8, eight, 8x, x8 | 9: 9, nine, 9x | 10: 10, ten, 10x, x10
+
+@can = (can you|could you|would you|will you|can i|could i|can we|i want to|i wanna|i want you to|i would like to|i would like you to|id like to|id like you to|lets) [please]
+@do = (can you|could you|would you|will you|i want you to|i would like you to|id like you to) [please]
+@put = (play|play me|put on|throw on|start playing|let me hear|let me listen to|listen to|i want to hear|i feel like listening to|i feel like hearing|im in the mood for|<can> (play me|put on|hear|listen to)|<do> play)
+@open = (open|open up|launch|start|start up|run|boot up|load|load up|fire up|go to|go on|go into|go back to|return to|jump to|take me to|take me back to|bring me to|get me to|bring up|pull up|show|show me|let me see|<can> (open|open up|launch|start|start up|run|load|go to|go on|go back to|see|show me|take me to|bring up|pull up))
+@play = (lets play|i want to play|i wanna play|id like to play|i would like to play|i feel like playing|lets have a game of|keep playing|go back to playing|can i play|can we play|could we play)
+@raise = (turn up|raise|increase|boost|bump up|crank up|bring up|<can> (turn up|raise|increase))
+@lower = (turn down|lower|decrease|reduce|bring down|<can> (turn down|lower|decrease|reduce))
+@bit = (a bit|a little|a little bit|some more|more|slightly)
+@timer = (a timer|an alarm|the timer|a countdown|timer|alarm)
+@when = (today|tomorrow|tomorrow morning|tomorrow afternoon|tomorrow evening|tomorrow night|tonight|this evening|this afternoon|this morning)
+@enable = (turn on|switch on|enable|activate|<can> (turn on|switch on|enable|activate))
+@disable = (turn off|switch off|disable|deactivate|shut off|<can> (turn off|switch off|disable|deactivate))
+@set = (set|put|change|switch|bring|raise|lower|turn up|turn down|<can> (set|put|change|switch))
+@unit = (percent|hertz|fps|watts|points)
+@the = (the|my)
+
+== music.play
+<put> [some] {music} [on {service}|with {service}|from {service}]
+<put> (music|songs|something|some music|some songs|a song|a track|some tracks) (by|from) {artist} [on {service}|with {service}|from {service}]
+<put> (the latest album|the new album|the last album|an album|the album) (by|from) {album} [on {service}|with {service}|from {service}]
+<put> (the album|the record|the latest album|the new album|the last album) {album} [on {service}|with {service}|from {service}]
+<put> (the song|the track|the single) {song} [on {service}|with {service}|from {service}]
+<put> (the playlist|my playlist) {playlist} [on {service}|with {service}|from {service}]
+<put> (the|my) {playlist} playlist [on {service}|with {service}|from {service}]
+(on|from|with) {service} <put> {music}
+
+== music.any
+<put> [some|a bit of|a little|the|any|some more|some other|my] (music|songs|tunes|song) [on {service}|with {service}|from {service}]
+<put> (something|something nice|something good|anything|whatever you want|whatever you like|a song|a random song|a random playlist)
+(start|<can> start) [the|some] music
+(you pick|you choose|pick|choose) (the music|some music|a song|the song|something to listen to)
+
+== music.mood
+[<put>] (something|some music|music|some songs|songs|a playlist|a song) {mood}
+[<put>] [some|a] {mood} (music|songs|playlist|tunes|song|stuff)
+
+== music.pause
+(pause|stop) [the|this|my] [music|song|playback|track]
+(turn off|shut off|cut|<can> (pause|stop|turn off)) [the|this|my] (music|song)
+turn (the|this) (music|song) off
+(pause it|stop it|stop playing|put it on pause|put the music on pause|no more music|enough music|enough with the music)
+
+== music.resume
+(resume|continue|unpause|play) [the|this|my] [music|song|playback]
+(keep playing|keep going|start the music again|play the music again|turn the music back on|put the music back on)
+
+== music.next
+(next|skip) [this|the] [song|track|one]
+(skip it|skip forward|go to the next one|go to the next song|play the next one|play the next song|another song|play another song|put on another song|change song|change the song|change this song|move on)
+i (dont|do not) like this [song|one|track]
+
+== music.previous
+[the] previous [song|track|one]
+(go back|go back one|back|last song|the one before|play the one before|play the previous one|play the previous song|go to the previous song|go back to the previous song|play the last song again|restart the song|start the song over|start it over|play it from the beginning|from the beginning|from the top)
+
+== music.what
+(what|which) (song|music|track) (is this|is that|is playing|is playing now|are we listening to|am i listening to)
+(whats|what is) (this song|this track|playing|playing now|the name of this song|the title of this song|this song called)
+(what are we listening to|what am i listening to|who sings this|who sings this song|who is singing|whos singing|who is this by|name this song|tell me the name of this song|tell me what song this is)
+
+== music.shuffle
+(shuffle|shuffle the songs|shuffle the music|shuffle my music|turn on shuffle|turn shuffle on|play in random order|random order|mix the songs|mix up the songs)
+
+== music.repeat
+(repeat|loop) (this|the) (song|music|playlist|track|one)
+(loop it|put it on repeat|put this on repeat|put this song on repeat|play it on loop|play this on loop|keep repeating this song)
+
+== volume.up
+<raise> [the] (volume|sound|audio|voice) [<bit>] [by {number}] [percent]
+turn (the volume|the sound|the audio|it) up [<bit>] [by {number}] [percent]
+(turn it up|louder|make it louder|crank it up|pump it up|volume up|raise it) [<bit>]
+[a bit|a little] louder
+(i cant hear|i cant hear anything|i cant hear it|its too quiet|too quiet|its too low)
+<raise> [<the>] {sound} [volume|sound|audio] [<bit>] [by {number}] [percent]
+<raise> [<the>] (volume|sound|audio) (of|on|for|in) [<the>] {sound} [<bit>] [by {number}] [percent]
+turn [<the>] {sound} [volume|sound|audio] up [<bit>] [by {number}] [percent]
+(make [<the>] {sound}|[<the>] {sound}) [<bit>|a bit|a little] louder
+[<the>] {sound} is too (quiet|low)
+
+== volume.down
+<lower> [the] (volume|sound|audio|voice) [<bit>] [by {number}] [percent]
+turn (the volume|the sound|the audio|it) down [<bit>] [by {number}] [percent]
+(turn it down|quieter|softer|make it quieter|volume down|lower it) [<bit>]
+[a bit|a little] (quieter|softer)
+[its|the volume is] too loud
+<lower> [<the>] {sound} [volume|sound|audio] [<bit>] [by {number}] [percent]
+<lower> [<the>] (volume|sound|audio) (of|on|for|in) [<the>] {sound} [<bit>] [by {number}] [percent]
+turn [<the>] {sound} [volume|sound|audio] down [<bit>] [by {number}] [percent]
+(make [<the>] {sound}|[<the>] {sound}) [<bit>|a bit|a little] (quieter|softer)
+[<the>] {sound} is too loud
+
+== volume.set
+(set|put|turn|bring|raise|lower|change|turn up|turn down|<can> (set|put|turn|bring)) [the] (volume|sound|audio) [up|down] (to|at) {number} [percent]
+[the] volume [to|at] {number} [percent]
+(set|turn|put|bring) it [up|down] (to|at) {number} [percent]
+(max volume|full volume|maximum volume|volume all the way up|turn it all the way up|turn the volume all the way up|full blast)
+(set|put|turn|bring|raise|lower|change|turn up|turn down|<can> (set|put|turn|bring)) [<the>] {sound} [volume|sound|audio] [up|down] (to|at) {number} [percent]
+(set|put|turn|bring|raise|lower|change|turn up|turn down|<can> (set|put|turn|bring)) [<the>] (volume|sound|audio) (of|on|for) [<the>] {sound} [up|down] (to|at) {number} [percent]
+[<the>] {sound} volume [to|at] {number} [percent]
+
+== volume.mute
+(mute|silence|mute it|no sound|turn off the sound|turn the sound off|turn off the audio|turn the audio off|cut the sound) [everything|the pc]
+mute (the sound|the audio|the volume|the computer)
+
+== volume.unmute
+(unmute|unmute it|unmute everything|unmute the sound|unmute the audio|unmute the pc|turn the sound back on|turn the audio back on|turn on the sound|turn the sound on|bring back the sound|sound on)
+
+== microphone.off
+(turn off|mute|switch off|disable|shut off) [the|my] (microphone|mic|mike)
+turn (the|my) (microphone|mic|mike) off
+mute me
+
+== microphone.on
+(turn on|unmute|switch on|enable) [the|my] (microphone|mic|mike)
+turn (the|my) (microphone|mic|mike) [back] on
+unmute me
+
+== volume.output
+(switch|move|send|route|change|put|play|<can> (switch|move|send|change)) [the] (audio|sound|audio output|sound output) (to|on|through|over to) [the|my] {output}
+i want (the audio|the sound|to hear the audio|to hear the sound) (on|from|through) [the|my] {output}
+
+== lossless.on
+(<enable>|start|use) [<the>] {lossless} [(with|and|at|using) [<the>|a] {with} [(at|to|by|of|set to)] [{times}]]
+(<enable>|start|use) [<the>] {lossless} [with|at|to] {times} [{with}]
+(<enable>|start|use) [<the>] {with} [(at|to|by)] [{times}] [(with|in|from) {lossless}]
+turn [<the>] ({lossless}|{with}) on
+
+== lossless.set
+<set> [<the>] {with} [(of|in) {lossless}] (to|at) {times}
+
+== lossless.off
+(<disable>|stop) [<the>] {lossless}
+(<disable>|stop) [<the>] {with} [(in|from|of) {lossless}]
+turn [<the>] ({lossless}|{with}) off
+
+== setting.on
+<enable> [<the>] {setting}
+turn [<the>] {setting} on
+
+== setting.off
+<disable> [<the>] {setting}
+turn [<the>] {setting} off
+
+== setting.up
+<raise> [<the>] {setting} [<bit>] [by {number}] [<unit>]
+turn [<the>] {setting} up [<bit>] [by {number}] [<unit>]
+
+== setting.down
+<lower> [<the>] {setting} [<bit>] [by {number}] [<unit>]
+turn [<the>] {setting} down [<bit>] [by {number}] [<unit>]
+
+== setting.set
+(<set>|turn) [<the>] {setting} [up|down] (to|at|on) {number} [<unit>]
+<set> [<the>] {setting} (to|at|on) [<the>] {choice}
+(change|set|choose|pick) [<the>] {setting}
+
+== open.app
+(<open>|start|launch) [<the>] [app|program] {app} [app]
+
+== game.play
+<open> [the] [game] {game} (on|for|from) [the] {platform}
+<open> the {platform} version of {game}
+<open> [the] [game] {game}
+(play|<play>|<can> play) {game} (on|for) [the] {platform}
+(play|<can> play) the {platform} version of {game}
+(play|<can> play) the game {game}
+<play> {game}
+
+== game.resume
+(resume|continue|reopen|open) [the|my] (last game|previous game|game from yesterday|yesterdays game|last session)
+(resume|continue|go back to|take me back to|back to) (the|my) game
+(what was i playing|what did i play last|what was the last game i played)
+(pick up|continue|resume|start again|lets pick up|lets continue) [from] where (i|we) left off
+
+== game.close
+(close|quit|exit|end|stop|kill|shut down|terminate|leave|get out of|<can> (close|quit|exit)) [the|this|my] game
+(close|quit) {game}
+(im done playing|im finished playing|enough playing|enough games|no more games|thats enough for today)
+
+== game.suggest
+(what|which|what game|which game) (should|can|could|do) (i|we) play [today|tonight|next|now]
+(suggest|recommend|<can> (suggest|recommend)) [me] (a game|a game to play|something to play) [tonight|for tonight|for today]
+(give me a game|pick a game|choose a game|you pick|you choose|you decide|i dont know what to play|a random game|random game|start a random game|play a random game|open a random game|surprise me|find me something to play|pick something to play)
+<play> (something|anything|a game|a random game)
+
+== game.time
+how (long|much|much time|many hours) (have i played|did i play|have i been playing|have i spent|did i spend|have i spent playing|did i spend playing|have i put) [on|in|into] [{game}]
+how many hours do i have [in|on] {game}
+
+== game.trophies
+(how many|what|which) (achievements|trophies) (do i have|have i unlocked|did i unlock|have i got|did i get|have i earned|am i missing|are missing|are left|do i still need) [in|on|for] [{game}]
+(how am i doing|how far am i) (with|on) [the|my] (achievements|trophies) [in|on|for|of] [{game}]
+
+== game.length
+how long is {game}
+how long (does it take to|will it take to|to|would it take to) (beat|finish|complete) [{game}]
+how long (is it|is this game|is the game)
+
+== game.install
+(install|download|<can> (install|download)) [the] [game] {game}
+
+== game.installed
+(what|which|how many) games (do i have|do i have installed|have i installed|did i install|are installed|have i got|can i play)
+
+== pc.space
+how much (space|disk space|storage|free space|room) (do i have|do i have left|is left|is there|is free|is available|do i still have) [left|free|on the disk|on my disk|on the drive|on my drive]
+(is the disk full|is my disk full|is the drive full|is my drive full|do i have space|do i have enough space|am i running out of space)
+
+== downloads.status
+(hows|how is|whats up with) (the|my) download [going|doing]
+(how much is left|how long is left|how much time is left) (on|of|for) (the|my) download
+(download status|is the download done|is the download finished|has the download finished|is it still downloading)
+
+== downloads.pause
+(pause|stop|hold|suspend) [the|my|all] (download|downloads)
+
+== downloads.resume
+(resume|continue|restart|unpause) [the|my|all] (download|downloads)
+
+== open.page
+<open> [the|my] {page} [page|tab|section]
+
+== open.settings
+<open> [the|my] {section} (settings|options)
+<open> [the] settings (for|of) [the] {section}
+<open> [the] {section}
+
+== open.site
+<open> {site}
+(watch|put on|<can> watch) {site}
+
+== search.video
+(search|search for|look for|look up|find|find me|<can> (search for|look for|look up|find)) {query} (on|in) {site}
+(search|search on|look on) {site} for {query}
+[search for|look for|look up|find|find me|get me|show me|i need|<can> (search for|look for|find)] (a guide|a walkthrough|a tutorial|a video|the solution|guide|walkthrough|cheats|tips|tricks) (for|about|on|to) {query} [(on|in) {site}]
+
+== search.all
+(search|search for|look for|look up|find|find me|<can> (search for|look for|look up|find|find me)) {query}
+
+== friends.online
+(whos|who is|which friends are|which of my friends are|are my friends|are any of my friends|is anyone|is anybody|are there any friends|any friends) (online|connected|around) [now|tonight]
+(whos playing|who is playing|what are my friends playing|what are my friends up to|show me whos online|show me who is online|tell me whos online)
+
+== friends.call
+(call|phone|ring|video call|voice call|start a call with|<can> call) {friend} [on {network}]
+give {friend} a call [on {network}]
+
+== friends.answer
+(answer|pick up|answer it|answer the call|accept the call|take the call|pick up the call|answer the phone|pick up the phone)
+
+== friends.decline
+(decline|reject|decline it|decline the call|reject the call|dont answer|ignore the call)
+
+== friends.hangup
+(hang up|end the call|leave the call|close the call|exit the call|get me out of the call|finish the call|disconnect the call)
+
+== friends.write
+(write|send a message|send a text|send a dm|write a message) to {friend} (that|saying|and say|and tell them) {message}
+(tell|text|message) {friend} (that|saying|to say) {message}
+send {friend} a (message|text|dm) (that|saying) {message}
+(write|send a message|send a text|send a dm|write a message) to {friend}
+(text|message) {friend}
+send {friend} a (message|text|dm)
+
+== friends.read
+(read|read me|read out|show me|let me hear) [the|my|any] (message|messages|last message|latest message|new messages|unread messages|texts|notifications)
+(who texted me|who messaged me|who wrote to me|did anyone text me|did anyone message me|did anyone write to me|did someone write to me|do i have messages|do i have any messages|do i have new messages|do i have any new messages|any messages|any new messages|do i have notifications|do i have any notifications|any notifications|what did they write|what did they write to me)
+
+== time
+(what time is it|what time is it now|whats the time|what is the time|time|the time|tell me the time|give me the time|do you know what time it is|do you have the time|do you know the time)
+<can> tell me (the time|what time it is)
+
+== date
+(what day is it|what day is it today|what day is today|which day is it|what date is it|whats the date|what is the date|whats the date today|whats todays date|what is todays date|todays date|tell me the date|tell me what day it is)
+
+== weather
+(whats the weather|what is the weather|whats the weather like|what is the weather like|hows the weather|how is the weather|what will the weather be|what will the weather be like|whats the weather going to be like|how will the weather be|whats the forecast|what is the forecast|forecast|the forecast|weather|the weather|weather forecast|the weather forecast|tell me the weather|show me the weather|whats it like outside) [[for|on] {day}] [(in|for|at) {place}] [[for|on] {day}]
+(will it rain|is it raining|is it going to rain|will it snow|is it snowing|is it going to snow|will it be cold|is it cold|will it be hot|is it hot|will it be warm|is it warm|will it be sunny|is it sunny|how cold is it|how hot is it|how warm is it|what temperature is it|whats the temperature|what is the temperature|how many degrees is it|do i need an umbrella|should i take an umbrella|will i need an umbrella|is it nice) [outside|out] [[on] {day}] [(in|at) {place}] [[on] {day}]
+
+== alarm.set
+(wake me up|wake me|get me up|<do> (wake me up|wake me|get me up)) [<when>] at {clock}
+(set|set me|put on|create|make|give me|<can> (set|make|create)) (an alarm|the alarm|alarm|my alarm|a reminder) [<when>] (for|at|to) {clock}
+(set|set me|create|make) (a|an) {clock} alarm
+alarm [<when>] (for|at) {clock}
+(remind me|let me know|warn me|alert me|notify me|<do> (remind me|let me know)) [<when>] at {clock}
+remind me (to|that|about) {what} [<when>] at {clock}
+remind me [<when>] at {clock} (to|that|about) {what}
+[<when>] at {clock} (wake me up|wake me|remind me|let me know|alert me)
+(set|create|make|<can> (set|make|create)) an alarm [<when>]
+
+== timer.set
+(set|set me|start|put on|create|make|give me|<can> (set|start|make)) <timer> (for|of|in) ({number} {unit}|{half})
+(set|set me|start|create|make|give me|<can> (set|start|make)) (a|an) ({number} {unit}|{half}) (timer|alarm|countdown)
+[a] ({number} {unit}|{half}) timer
+(warn me|let me know|wake me up|wake me|remind me|tell me|alert me|notify me) in ({number} {unit}|{half})
+in ({number} {unit}|{half}) (warn me|let me know|wake me up|wake me|remind me|alert me)
+remind me (to|that|about) {what} in ({number} {unit}|{half})
+remind me in ({number} {unit}|{half}) (to|that|about) {what}
+(set|start|create|make|<can> (set|start|make)) a timer
+
+== timer.cancel
+(cancel|stop|remove|delete|turn off) [the|my] (timer|alarm|reminder|countdown)
+(clear|get rid of|switch off|<can> (cancel|stop|remove|delete|turn off)) [the|my|an|a] (timer|alarm|reminder|countdown)
+(cancel|stop|remove|delete|turn off|clear|get rid of|switch off|<can> (cancel|stop|remove|delete|turn off)) [all|all of] [the|my] (timers|alarms|reminders)
+(cancel|stop|remove|delete|turn off) [the|my] {clock} (alarm|timer)
+(cancel|stop|remove|delete|turn off) [the|my] (alarm|timer|reminder) (for|at|of) {clock}
+
+== timer.left
+(how much time is left|how much time do i have left|how long is left|how much is left) [on|until] [the|my] [timer|alarm]
+(hows the timer|how is the timer) [doing|going]
+(when|what time) (is|does) (my|the) alarm [set for|set|go off|ring]
+(what|which|how many) (alarms|timers|reminders) (do i have|are there|are set|have i set|did i set|are on) [set|on]
+(do i have|are there) [any|an|a] (alarms|timers|reminders|alarm|timer) [set|on]
+
+== sum
+(whats|what is|how much is|calculate|work out|do) {a} (plus|minus|times|multiplied by|divided by|x) {b}
+
+== brightness.up
+(turn up|raise|increase|<can> (turn up|raise|increase)) [the] (brightness|screen brightness)
+(turn the brightness up|brightness up|make the screen brighter|make it brighter|the screen is too dark)
+
+== brightness.down
+(turn down|lower|decrease|reduce|<can> (turn down|lower|reduce)) [the] (brightness|screen brightness)
+(turn the brightness down|brightness down|make the screen darker|dim the screen|make it darker|the screen is too bright)
+
+== brightness.set
+(set|put|turn|raise|lower|change) [the] (brightness|screen brightness) [up|down] (to|at) {number} [percent]
+brightness [to|at] {number} [percent]
+
+== screenshot
+(take a screenshot|screenshot|screenshot this|take a picture|take a picture of the screen|take a photo|capture the screen|capture this|grab a screenshot|save this screen|<can> take a screenshot)
+
+== hdr.on
+(turn on|enable|activate|switch on) [the] hdr
+turn [the] hdr on
+
+== hdr.off
+(turn off|disable|deactivate|switch off) [the] hdr
+turn [the] hdr off
+
+== pc.battery
+how much battery (do i have|do i have left|is left|does the controller have|does my controller have|does the pad have|is left in the controller|is left in my controller)
+(hows the battery|how is the battery|whats the battery level|battery|battery level|controller battery|whats my controller battery|is my controller charged|is the controller charged)
+how charged is (the|my) (controller|pad|battery)
+
+== pc.performance
+(how many|how much|what) fps (am i getting|do i have|am i at|is it running at|does it have|is the game running at)
+(whats my fps|whats the fps|show fps|show the fps|show me the fps|show me my fps|whats the frame rate|whats my frame rate)
+how hot is (the|my) (gpu|graphics card|cpu|processor|pc|computer)
+whats the temperature of (the|my) (gpu|graphics card|cpu|processor|pc|computer)
+(hows|how is) (the|my) (pc|computer) [doing|running|going]
+
+== pc.off
+(turn off|shut down|switch off|power off|<can> (turn off|shut down)) [the|my] (pc|computer|everything)
+turn (the|my) (pc|computer) off
+(shut down|power off|im going to bed|im going to sleep|good night turn everything off|turn everything off)
+
+== pc.hibernate
+(hibernate|suspend) [the|my] [pc|computer]
+put (the|my) (pc|computer) (to sleep|in hibernation|into hibernation)
+<can> (hibernate the pc|hibernate the computer|put the pc to sleep|put the computer to sleep)
+
+== pc.restart
+(restart|reboot|<can> (restart|reboot)) [the|my] [pc|computer]
+
+== pc.desktop
+(go to the desktop|go back to the desktop|take me to the desktop|show the desktop|show me the desktop|exit gaming mode|leave gaming mode|go to windows|go back to windows|back to windows)
+
+== pc.home
+(go home|go to home|go back home|take me home|take me back home|home|back to home|get me out of here)
+
+== reply
+{yes} [{yes}] [{yes}]
+
+== goodbye
+[ok] [no] [thanks|thank you] (thats all|thats it|thats everything|thats all i need|thatll be all|im good|were good|im done|were done|im all set|nothing else|i dont need anything else|you can go) [thanks|thank you] [aster]
+
+== hush
+(shut up|be quiet|quiet|hush|shush|stop talking|enough talking|zip it|silence please)
+
+== again
+(repeat|repeat that|what|what did you say|i didnt hear|i didnt hear you|i didnt hear that|i didnt catch that|i didnt understand|i didnt get that|can you repeat|can you repeat that|could you repeat that|say that again|say it again|pardon|come again|sorry what|huh)
+
+== help
+(what can you do|what are you able to do|help|help me|i need help|what can i ask|what can i ask you|what commands do you know|what commands are there|how do you work|how does this work|how can you help me|how can you help)

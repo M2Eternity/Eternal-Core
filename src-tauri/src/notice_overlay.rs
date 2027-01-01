@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Aster's notices above a running game.
 //!
 //! The main window is behind the game while one is played, so a banner drawn there is never seen.
@@ -28,6 +29,8 @@ pub struct Pending {
     #[serde(rename="callRevision")]
     call_revision: u64,
     call: Option<Call>,
+    /// The voice assistant's mascot and what it says, while somebody talks with it over a game.
+    assistant: Option<Value>,
     notices: Vec<Value>,
     language: String,
     theme: &'static str,
@@ -68,6 +71,8 @@ pub fn notice_overlay_pending(app: AppHandle, webview: Webview) -> Result<Pendin
     Ok(Pending {
         call_revision: ring.revision,
         call: ring.visible.clone(),
+        // Only while it is this window that draws it: Aster's own page does it otherwise, and there is one mascot.
+        assistant: { let face = face(); face.shown.clone().filter(|_| face.over.is_some()) },
         notices: std::mem::take(&mut *QUEUE.lock().unwrap()),
         // Any of Aster's languages, not only the ones built in: the page loads the others and ignores what it doesn't know.
         language: Some(user.settings.language.as_str())
@@ -117,6 +122,221 @@ pub fn notice_overlay_extend(webview: Webview, stay: u64) {
 fn current_deadline(shown: u64) -> Option<std::time::Instant> {
     let deadline = VISIBLE_UNTIL.lock().unwrap_or_else(|e| e.into_inner());
     if SHOWN.load(Ordering::Relaxed) == shown { *deadline } else { None }
+}
+
+#[derive(Default)]
+/// `until`: it is going away, and its last answer can still be read for this long. `told`: when the interface last said
+/// what it is doing. `seen`: Aster's own page has nothing over its scene, as far as the page knows. `place`: who draws the
+/// mascot, as the page was last told.
+struct Face { shown: Option<Value>, over: Option<Target>, following: bool, until: Option<std::time::Instant>, told: Option<std::time::Instant>,
+    seen: bool, place: Option<&'static str> }
+static FACE: Mutex<Face> = Mutex::new(Face { shown: None, over: None, following: false, until: None, told: None, seen: true, place: None });
+/// An alarm rings for three minutes without a word from the interface; after longer than this it must be stuck, and the
+/// program in front has its ESC back.
+const STUCK: Duration = Duration::from_secs(240);
+
+fn face() -> std::sync::MutexGuard<'static, Face> { FACE.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// What the page has said last: these commands run at the same time and can arrive in another order.
+struct Order { page: f64, scene: u64, look: f64 }
+static ORDER: Mutex<Order> = Mutex::new(Order { page: 0.0, scene: 0, look: 0.0 });
+
+impl Order {
+    /// Whether this scene is newer than the last one, and whether the page can be seen, when that is newer too.
+    fn take(&mut self, state: &Value) -> (bool, Option<bool>) {
+        // A page that was loaded again counts from the beginning.
+        let page = state["page"].as_f64().unwrap_or(0.0);
+        if page != self.page { *self = Order { page, scene: 0, look: 0.0 }; }
+        let newer = state["n"].as_u64().is_some_and(|n| n > self.scene);
+        if newer { self.scene = state["n"].as_u64().unwrap_or(0); }
+        let look = state["look"].as_f64().filter(|look| *look >= self.look);
+        if let Some(look) = look { self.look = look; }
+        (newer, look.and_then(|_| state["seen"].as_bool()))
+    }
+}
+
+/// The voice assistant's mascot and its two bubbles. Here it is decided who draws them, for as long as somebody talks with
+/// it: Aster's own page while its window is in front and can be seen, this layer over anything else. The layer never takes
+/// the focus or a click. `act`: a scene, «gone» when it is over, «sight» when only what covers the page has changed.
+/// Andrea, 30 Dec: he called it and heard it, «ma senza che io veda la mascotte»: page and layer each looked at what was in
+/// front by themselves, and there were moments when each left it to the other.
+#[tauri::command(async)]
+pub fn notice_overlay_assistant(app: AppHandle, webview: Webview, state: Value) {
+    if !crate::eternal::aster_guards::ASTER_VOICE_ASSISTANT { return; } // Core 4.1.0
+    if webview.label() != "main" || !serde_json::to_vec(&state).is_ok_and(|bytes| bytes.len() <= LARGEST * 8) { return; }
+    // Held to the end, or an older scene could still wake or stop the game after a newer one.
+    let mut order = ORDER.lock().unwrap_or_else(|e| e.into_inner());
+    let (newer, seen) = order.take(&state);
+    if let Some(seen) = seen { face().seen = seen; }
+    let act = state["act"].as_str().unwrap_or_default().to_owned();
+    if act == "sight" {
+        #[cfg(windows)]
+        if face().shown.is_some() { let handle = app.clone(); let _ = app.run_on_main_thread(move || follow_face(&handle)); }
+        return;
+    }
+    if !newer { return crate::log::info(&format!("assistant: a late «{act}» was left out")); }
+    let leaves = matches!(act.as_str(), "leave" | "gone");
+    let read = Duration::from_millis(state["wait"].as_u64().unwrap_or(0).min(3000));
+    #[cfg(windows)]
+    match act.as_str() {
+        "arrive" | "listen" => crate::panel_hold::voice_talks(&app),
+        "leave" | "gone" => crate::panel_hold::voice_leaves(read),
+        _ => {}
+    }
+    let (begin, escape) = {
+        let mut face = face();
+        let before = (face.shown.is_some(), face.until);
+        face.until = leaves.then(|| std::time::Instant::now() + read);
+        face.told = Some(std::time::Instant::now());
+        face.shown = Some(state).filter(|_| act != "gone");
+        let begin = face.shown.is_some() && !std::mem::replace(&mut face.following, true);
+        // The page has forgotten who drew the last conversation.
+        if begin { face.place = None; }
+        (begin, before != (face.shown.is_some(), face.until))
+    };
+    #[cfg(not(windows))] let _ = escape;
+    #[cfg(windows)] {
+        use tauri::Emitter;
+        // It comes, goes or stays after all: the keyboard's ESC follows it.
+        if escape { crate::guide::shortcuts_follow_front(); }
+        if !begin {
+            // Said again with every scene: a word that was lost is made up for by the next one.
+            let place = face().place;
+            if let Some(place) = place { let _ = app.emit_to("main", PLACE, place); }
+            let _ = app.emit_to(LABEL, EVENT, ());
+            return;
+        }
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let handle = app.clone();
+                if app.run_on_main_thread(move || follow_face(&handle)).is_err() { break; }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                let mut face = face();
+                // An interface that has said nothing for so long is not there any more.
+                if face.told.is_none_or(|told| told.elapsed() > STUCK) { face.shown = None; }
+                if face.shown.is_none() { face.following = false; break; }
+            }
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || follow_face(&handle));
+        });
+    }
+    #[cfg(not(windows))] let _ = begin;
+}
+
+/// Tells Aster's page who draws the mascot: "page", "over" another program, or "own" when it is over a window of Aster's,
+/// whose keys and pad are still the page's.
+#[cfg(windows)]
+const PLACE: &str = "aster-assistant-place";
+#[cfg(windows)]
+fn tell_place(app: &AppHandle, over: Option<Target>) {
+    use tauri::Emitter;
+    let place = over.map_or("page", |over| if over.pid == std::process::id() { "own" } else { "over" });
+    if face().place.replace(place) == Some(place) { return; }
+    crate::log::info(&format!("assistant: drawn by {}", match place { "page" => "Aster's page", "own" => "the layer, over a window of Aster", _ => "the layer, over a program" }));
+    let _ = app.emit_to("main", PLACE, place);
+}
+
+/// The window the mascot is drawn over, or none when Aster's own page draws it. `main`: Aster's window. `seen`: nothing
+/// covers its scene.
+#[cfg(any(windows, test))]
+fn face_goes(front: Option<Target>, main: Option<Target>, over: Option<Target>, leaving: bool, seen: bool) -> Option<Target> {
+    // What is going away ends where it is: another window would only get the end of it, with nothing to show.
+    if leaving && over.is_none() { return None; }
+    match front {
+        Some(front) if seen && !leaving && main.is_some_and(|main| main.front == front.front) => None,
+        // Any other window of Aster's too: its Control Center over a game, one of Windows' own questions.
+        Some(front) => Some(front),
+        // For a moment nobody is in front: it stays where it is, unless nobody could see it there.
+        None => over.or(main.filter(|_| !seen)),
+    }
+}
+
+/// Whether another site in Aster's window lies over its page where the mascot is: YouTube on the whole screen, or the
+/// sign-in of an account. Each site is a child window made after the page's, so it is above it. Andrea, 30 Dec: called over
+/// YouTube, it was heard and not seen.
+#[cfg(windows)]
+fn covered(main: HWND) -> bool {
+    use windows_sys::Win32::{Foundation::{POINT, RECT}, Graphics::Gdi::ClientToScreen,
+        UI::WindowsAndMessaging::{GetClassNameW, GetClientRect, GetWindow, GetWindowRect, IsWindowVisible, GW_CHILD, GW_HWNDNEXT}};
+    unsafe {
+        let mut client: RECT = std::mem::zeroed();
+        if GetClientRect(main, &mut client) == 0 { return false; }
+        // The middle of the mark: the logo in the top bar (MARK in stage.ts).
+        let mut mark = POINT { x: client.right * 64 / 1000, y: client.bottom * 52 / 1000 };
+        if ClientToScreen(main, &mut mark) == 0 { return false; }
+        let (mut child, mut pages) = (GetWindow(main, GW_CHILD), 0);
+        for _ in 0..32 {
+            if child.is_null() { break; }
+            let (mut class, mut rect) = ([0u16; 16], std::mem::zeroed::<RECT>());
+            let length = GetClassNameW(child, class.as_mut_ptr(), class.len() as i32);
+            if length == 11 && class[..11].iter().copied().eq("WRY_WEBVIEW".encode_utf16()) && IsWindowVisible(child) != 0
+                && GetWindowRect(child, &mut rect) != 0
+                && (rect.left..rect.right).contains(&mark.x) && (rect.top..rect.bottom).contains(&mark.y) { pages += 1; }
+            child = GetWindow(child, GW_HWNDNEXT);
+        }
+        pages > 1
+    }
+}
+
+#[cfg(windows)]
+fn follow_face(app: &AppHandle) {
+    use tauri::Emitter;
+    let (over, wanted, leaving, seen) = {
+        let mut face = face();
+        if face.shown.is_none() { face.place = None; }
+        (face.over, face.shown.is_some(), face.until.is_some(), face.seen)
+    };
+    let main = app.get_window("main").and_then(|main| main.hwnd().ok()).and_then(|main| target_of(main.0));
+    let seen = seen && !(wanted && main.is_some_and(|main| covered(main.front as HWND)));
+    let target = if wanted { face_goes(foreground_target(), main, over, leaving, seen) } else { None };
+    let Some(target) = target else {
+        if over.is_some() {
+            face().over = None;
+            crate::guide::shortcuts_follow_front();
+            hide_idle(app);
+            // Its page lets the mascot go before Aster's own takes it.
+            let _ = app.emit_to(LABEL, EVENT, ());
+        }
+        if wanted { tell_place(app, None); }
+        return;
+    };
+    if over == Some(target) { check_surface(app, target, false); return; }
+    let Some(window) = overlay(app) else { return; };
+    if !choosing_in_game(target.front as HWND) && !position(&window, target) { return; }
+    face().over = Some(target);
+    crate::guide::shortcuts_follow_front();
+    tell_place(app, Some(target));
+    let _ = window.emit_to(LABEL, EVENT, ());
+}
+
+/// Whether the assistant is over something whose pad and keys are not the page's, listening or with an answer to read:
+/// another program, or YouTube in Aster's own window.
+pub(crate) fn assistant_over() -> bool {
+    let face = face();
+    #[cfg(windows)]
+    let youtube = |front: isize| crate::site_viewer::TvPad::owns_navigation(front as HWND);
+    #[cfg(not(windows))]
+    let youtube = |_: isize| false;
+    face.shown.is_some() && face.over.is_some_and(|over| over.pid != std::process::id() || youtube(over.front)) && face.until.is_none_or(|until| until > std::time::Instant::now())
+}
+
+/// How much longer that lasts, if nothing changes, for the keyboard's ESC.
+#[cfg(windows)]
+pub(crate) fn assistant_escape() -> Option<Duration> {
+    let face = face();
+    if face.shown.is_none() || face.over.is_none() { return None; }
+    let end = face.until.into_iter().chain(face.told.map(|told| told + STUCK)).min()?;
+    end.checked_duration_since(std::time::Instant::now()).filter(|left| !left.is_zero())
+}
+
+/// Sent away with ESC: the next one is the program's again, also if the interface never answers.
+#[cfg(windows)]
+pub(crate) fn assistant_escaped() { face().until = Some(std::time::Instant::now()); }
+
+/// How loud the person or the assistant is, for the mascot over a game.
+pub(crate) fn assistant_level(app: &AppHandle, event: &Value) {
+    use tauri::Emitter;
+    if face().over.is_some() { let _ = app.emit_to(LABEL, "aster-assistant", event); }
 }
 
 /// An isolated test profile can ask for the window without a game, to check how it looks.
@@ -511,7 +731,7 @@ pub fn notice_overlay_call(app: AppHandle, webview: Webview, revision: u64, call
             if UNSEEN.swap(unseen, Ordering::AcqRel) != unseen {
                 crate::log::info(&format!("notice overlay: call route={}", if unseen { "hidden-exclusive" } else { "window" }));
             }
-            let dismissed = choice.is_some_and(|c| !c.focused() || !c.valid());
+            let dismissed = choice.is_some_and(|c| unseen || !c.focused() || !c.valid());
             if previous != Some(target) || dismissed || expired || (missing && target.is_some() && std::time::Instant::now() >= retry_at) {
                 retry_at = std::time::Instant::now() + Duration::from_millis(480);
                 previous = Some(target);
@@ -545,7 +765,7 @@ fn sync_ring(app: &AppHandle, version: u64, mut call: Option<Call>, target: Opti
     let mut choosing = false;
     let destination = target;
     if let Some(old) = choice {
-        if !expired && old.focused() && old.game.follow(target).is_some()
+        if !expired && !UNSEEN.load(Ordering::Acquire) && old.focused() && old.game.follow(target).is_some()
             && call.as_ref().is_some_and(|c| c.id == old.id) && old.valid() {
             choosing = true;
             if target != Some(old.game) {
@@ -558,6 +778,7 @@ fn sync_ring(app: &AppHandle, version: u64, mut call: Option<Call>, target: Opti
             }
         } else {
             { let mut ring = RING.lock().unwrap(); ring.choice = None; ring.awaiting = None; }
+            crate::guide::shortcuts_follow_front();
             if expired { crate::log::warn("notice overlay: releasing unanswered presentation"); }
             release_options(app, old);
         }
@@ -601,14 +822,6 @@ impl Choice {
         unsafe { GetWindowThreadProcessId(self.game.front as HWND, &mut pid); }
         pid != 0 && pid == self.owner && pid == self.game.pid && crate::launch_curtain::live_process_creation(pid) == self.created
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn ring_in_front(foreground: HWND) -> Option<u64> {
-    if ARMED.load(Ordering::Acquire) == 0 || UNSEEN.load(Ordering::Acquire) { return None; }
-    let ring = RING.lock().unwrap();
-    if ring.choice.is_some() { return None; }
-    ring.active(foreground as isize)
 }
 
 #[cfg(windows)]
@@ -673,6 +886,7 @@ pub(crate) fn request_options(app: &AppHandle, foreground: HWND) -> bool {
     let (id, game, revision) = {
         let ring = RING.lock().unwrap();
         if let Some(choice) = ring.choice { return choice.surface == foreground as isize; }
+        if UNSEEN.load(Ordering::Acquire) { return false; }
         let Some(id) = ring.active(foreground as isize) else { return false; };
         (id, ring.target.unwrap(), ring.revision)
     };
@@ -708,6 +922,8 @@ pub(crate) fn request_options(app: &AppHandle, foreground: HWND) -> bool {
     ring.revision += 1;
     ARMED.store(0, Ordering::Release);
     drop(ring);
+    // While a call is being answered ESC declines it.
+    crate::guide::shortcuts_follow_front();
     let _ = window.emit_to(LABEL, EVENT, ());
     true
 }
@@ -758,6 +974,7 @@ fn hide_idle(app: &AppHandle) {
     if ring.visible.is_some() || ring.choice.is_some()
         || VISIBLE_UNTIL.lock().unwrap().is_some_and(|until| until > std::time::Instant::now()) { return; }
     drop(ring);
+    if face().over.is_some() { return; }
     if let Some(window) = app.get_webview_window(LABEL) {
         if let Ok(hwnd) = window.hwnd() { unsafe { ShowWindow(hwnd.0, SW_HIDE) }; }
     }
@@ -775,10 +992,12 @@ fn destination(volume: bool) -> Option<Target> {
 }
 
 #[cfg(windows)]
-fn foreground_target() -> Option<Target> {
+fn foreground_target() -> Option<Target> { target_of(unsafe { GetForegroundWindow() }) }
+
+#[cfg(windows)]
+fn target_of(front: HWND) -> Option<Target> {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
     unsafe {
-        let front = GetForegroundWindow();
         if front.is_null() { return None; }
         let mut pid = 0;
         if GetWindowThreadProcessId(front, &mut pid) == 0 || pid == 0 { return None; }
@@ -819,7 +1038,9 @@ fn place(window: &tauri::WebviewWindow, bounds: Target) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
         SWP_NOZORDER, SWP_SHOWWINDOW};
     window.hwnd().is_ok_and(|hwnd| unsafe {
-        let Some(bounds) = bounds.follow(foreground_target()) else { return false; };
+        // Over Aster's own window the mascot may come while nobody at all is in front.
+        let there = || foreground_target().or_else(|| target_of(bounds.front as HWND).filter(|own| own.pid == std::process::id()));
+        let Some(bounds) = bounds.follow(there()) else { return false; };
         if !configure(hwnd.0, false) { return false; }
         if SetWindowPos(hwnd.0, HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left,
             bounds.bottom - bounds.top, SWP_NOACTIVATE | SWP_SHOWWINDOW) == 0 { return false; }
@@ -827,7 +1048,7 @@ fn place(window: &tauri::WebviewWindow, bounds: Target) -> bool {
         // Correct its bounds without raising it again. The periodic surface check can retry.
         let mut now = windows_sys::Win32::Foundation::RECT::default();
         if GetWindowRect(hwnd.0, &mut now) == 0 { return true; }
-        bounds.check_placement((now.left, now.top, now.right, now.bottom), foreground_target, |screen| {
+        bounds.check_placement((now.left, now.top, now.right, now.bottom), there, |screen| {
             SetWindowPos(hwnd.0, std::ptr::null_mut(), screen.left, screen.top, screen.right - screen.left,
                 screen.bottom - screen.top, SWP_NOACTIVATE | SWP_NOZORDER);
         })
@@ -906,6 +1127,37 @@ mod tests {
         assert!(core_look(Some(&serde_json::json!({"eternal": {"asterMode": false}}))));
         assert!(!core_look(Some(&serde_json::json!({"eternal": {"asterMode": true}}))));
         assert!(!core_look(Some(&serde_json::json!({"eternal": {"noticesFromClock": false}}))));
+    }
+
+    #[test]
+    fn the_mascot_is_always_in_one_place() {
+        let (main, panel) = (Target { front: 1, pid: 7, ..GAME }, Target { front: 2, pid: 7, ..GAME });
+        let goes = |front, over, leaving, seen| face_goes(front, Some(main), over, leaving, seen);
+        assert_eq!(goes(Some(main), None, false, true), None);
+        // The sheet over Aster's scene, its panel over a game, and nobody in front.
+        assert_eq!(goes(Some(main), None, false, false), Some(main));
+        assert_eq!(goes(Some(panel), Some(GAME), false, false), Some(panel));
+        assert_eq!(goes(None, None, false, false), Some(main));
+        assert_eq!(goes(None, None, false, true), None);
+        assert_eq!(goes(None, Some(GAME), false, true), Some(GAME));
+        // A change of window in the middle, there and back.
+        assert_eq!(goes(Some(GAME), None, false, true), Some(GAME));
+        assert_eq!(goes(Some(main), Some(GAME), false, true), None);
+        // It ends where it is.
+        assert_eq!(goes(Some(GAME), None, true, true), None);
+        assert_eq!(goes(Some(main), Some(GAME), true, true), Some(main));
+    }
+
+    #[test]
+    fn a_late_scene_never_replaces_a_newer_one() {
+        let mut order = Order { page: 0.0, scene: 0, look: 0.0 };
+        let mut take = |state: Value| order.take(&state);
+        assert_eq!(take(serde_json::json!({ "page": 10, "n": 4, "look": 5.5, "seen": true })), (true, Some(true)));
+        assert_eq!(take(serde_json::json!({ "page": 10, "n": 3, "look": 5.0, "seen": false })), (false, None));
+        assert_eq!(take(serde_json::json!({ "page": 10, "look": 6.0, "seen": false })), (false, Some(false)));
+        assert_eq!(take(serde_json::json!({ "page": 10, "n": 5 })), (true, None));
+        // The page was loaded again.
+        assert_eq!(take(serde_json::json!({ "page": 20, "n": 1, "look": 1.0, "seen": true })), (true, Some(true)));
     }
 
     #[test]

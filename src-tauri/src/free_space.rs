@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Settings › System › «Free up space»: what can go without losing a game, a save or a setting. Every item is
 //! measured first and cleared only when the person asks for that item. Nothing here runs by itself.
 //!

@@ -15,7 +15,7 @@ import { useWidgetAvailability } from "../widgetAvailability";
 import { previewPadLight } from "../padLight";
 import { PanelRowAction } from "../components/PanelList";
 import { AccountCard, type AccountAction } from "../components/AccountCard";
-import { ShellPowerConfirmation, SYSTEM_POWER_ACTIONS, type SystemPowerAction } from "../components/ShellPowerConfirmation";
+import { ShellPowerConfirmation, useSystemPowerActions, type SYSTEM_POWER_ACTIONS, type SystemPowerAction } from "../components/ShellPowerConfirmation";
 import { defaultSpotifyQuality, spotifyConnectQuality, spotifyConnectStatus, spotifyProfileStatus, type SpotifyQuality } from "../spotifyConnect";
 import { SpotifyProfileAccount } from "../components/SpotifyProfileAccount";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -66,6 +66,10 @@ import { GamingStartupProcesses } from "../components/GamingStartupProcesses";
 import { InstalledGamesDialog } from "../components/InstalledGamesDialog";
 import { WindowsUpdate } from "../components/WindowsUpdate";
 import { useControllerDriverRows } from "../components/ControllerDriverRows";
+import { ControllerDriverNeeded } from "../components/GamePadTypeField";
+import { controllerDriverReady, type ControllerDriverId } from "../controllerDrivers";
+import { GameToolsConfirmation, useGameToolsRow } from "../components/GameToolsRow";
+import { byteSize } from "../util";
 import { AsterUpdates } from "../components/AsterUpdates";
 import { useAsterUpdate } from "../asterUpdate";
 import { BluetoothMark, BluetoothPairing, connectionLabel, ControllerMark, controllerAction, controllerHelp, UnpairConfirmation, useConnectedControllers } from "../components/DevicesPanel";
@@ -136,13 +140,15 @@ import { storeSwitchRows } from "../eternal/storeSwitch"; // Core 3.3.0
 import { storeHidden, WHOLE_STORES } from "../eternal/storeSwitchRules"; // Core 3.3.0
 import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
 import { useCoreScreens } from "../eternal/screens/state"; // Core
-import { ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS } from "../eternal/asterGuards"; // Core 3.5.0
+import { ASTER_LAUNCHERS_OFF, ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS, DUALSENSE_CALL_AUDIO, STEAM_PAD_HAPTICS, VOICE_DUCK_AT_FIRST } from "../eternal/asterGuards"; // Core 3.5.0
 import { signInWords } from "../eternal/system/signIn"; // Core 3.5.0 (drawing 51): Signing in
 import "../components/raised-key.css";
 import "./aster-settings.css";
 
 type SettingIcon = Source | "gamepass" | "amazon" | "stremio" | "spotify" | "youtubeMusic" | "discord";
 type SettingChoices = { onOpen?: () => void; selected: string; options: PreferenceOption[]; choose: (value: string) => void;
+  /** Called while moving over the options, before one is chosen. */ preview?: (value: string) => void;
+  /** Called when the list closes. */ previewEnd?: () => void;
   selectedOptions?: readonly string[]; display?: React.ReactNode; keepOpen?: boolean }; // Core: several choices in one drop-down (Aster's PanelChoice pattern)
 type ActionRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; description?: string; value: boolean; icon?: SettingIcon; leading?: React.ReactNode;
@@ -151,6 +157,17 @@ type ActionRow =
   | { kind: "slider"; id: string; label: string; value: number; set: (value: number) => void; adjust?: (direction: -1 | 1) => void; scale?: RadeonScale }
   | { kind: "button"; id: string; label: string; detail?: string; description?: string; value?: React.ReactNode; icon?: SettingIcon; leading?: React.ReactNode; mode?: "desktop" | "gaming"; destination?: "desktop" | "gaming"; choices?: SettingChoices; run: () => void };
 type Row = ActionRow | { kind: "group"; label: string };
+
+/** «Controller type for games»: what each choice does. */
+const GAME_PAD_HELP: Record<string, string> = {
+  auto: "With Automatic, Aster checks whether a game supports the DualSense. If it does, the controller stays as it is, with its vibration and adaptive triggers. If it doesn’t, the game sees it as an Xbox One controller, so you can play all the same.",
+  xboxone: "PC games will see an Xbox One controller even if you use one from another brand. Games that support the DualSense will keep reading it directly, with its adaptive triggers.",
+  xbox360: "PC games will see an Xbox 360 controller even if you use one from another brand. This helps with older games, which often recognize only that one. Games that support the DualSense will keep reading it directly, with its adaptive triggers.",
+};
+
+const gamePadHelp = (type: string) => [t(GAME_PAD_HELP[type] ?? GAME_PAD_HELP.auto),
+  ...(type === "xboxone" || type === "xbox360" ? [t("In Steam games, if Steam already handles the controller, Aster leaves it to Steam.")] : []),
+  t("You can always change a single game from its Properties.")].join(" ");
 
 /** A row's own mark, when it is not the Tabler icon of its id (SettingsShortcutIcon). The explanation beside the
  *  list shows the same one: a row never has two different icons. */
@@ -163,24 +180,24 @@ function rowMark(item: ActionRow): React.ReactNode {
   return item.icon ? <SourceIcon source={item.icon} /> : undefined;
 }
 const SCREENSAVER_MINUTES = [1, 3, 5, 10, 20, 30, 40, 50, 60];
-const systemActions = Object.entries(SYSTEM_POWER_ACTIONS) as [SystemPowerAction, typeof SYSTEM_POWER_ACTIONS[SystemPowerAction]][];
 
 interface WindowsSignIn {
   available: boolean; enabled: boolean; managed: boolean; otherUser: string | null; account: string; helloOnly: boolean; wakePassword: boolean; wakeChoice: boolean;
 }
-type Flow = "autoSignIn" | "optiscaler" | "freeSpace" | "windowsUpdate" | "asterUpdate" | "gamingStartupProcesses" | "steam" | "xbox" | ExternalStore | "stremio" | "add" | "tabs" | "cinemaSections" | "emulationGraphics" | "emulationLibrarySetup" | "emulationAddPlatform" | "emulationOffer" | "emulationLibraryRemove" | "emulationFolders" | "emulationFolderSearch" | "emulationTexturesDownload" | "emulationTextures" | "disableAudioControl"
+type Flow = "autoSignIn" | "gameTools" | "optiscaler" | "freeSpace" | "windowsUpdate" | "asterUpdate" | "gamingStartupProcesses" | "steam" | "xbox" | ExternalStore | "stremio" | "add" | "tabs" | "cinemaSections" | "emulationGraphics" | "emulationLibrarySetup" | "emulationAddPlatform" | "emulationOffer" | "emulationLibraryRemove" | "emulationFolders" | "emulationFolderSearch" | "emulationTexturesDownload" | "emulationTextures" | "disableAudioControl"
   | "addGameFolder" | "linkedFolders" | "hiddenGames" | "installedGames" | "gameThemesStream" | "gameThemesDownload" | "gameSoundbitesDownload" | "texturesDownload" | "gameThemesDelete" | "gameSoundbitesDelete" | "ytdlpUpdate" | "gameThemesUnlink" | "coverVertical" | "coverSquare" | "missingLogos" | "missingBackgrounds" | "curtainBackgrounds" | "musicFolder" | "musicImport" | "manageMusicFolder" | "manageEmulator" | "removeMusic" | "credits" | "startupMode" | "interfaceTrack" | "cinemaFolder"
   | "weather" | "artworkSources" | "iidbKey" | "newsCountry" | "newsTopics" | "newsFeeds" | "refreshMusic" | "spotify" | "spotifyLibrary" | "spotifyPlayback" | "youtubeMusic" | "emulators" | "retroAchievements" | "rpcs3Trophies" | "discord" | "backup" | "diagnostics" | "speakers" | "speakerLevels" | "musicEqualizer" | "artistSearch" | "bluetooth" | "wifiJoin" | "network" | typeof SYSTEM_POWER_ACTIONS[SystemPowerAction]["id"] | null;
 /** Pop-ups that fade in and out by themselves over Settings, without the page transition (139). */
 // Pop-ups in the top layer (<dialog> opened with showModal) fade on their own. The page transition snapshots the screen
 // without them while they are still transparent, then covers them: the pop-up appeared, vanished and came back.
 // Andrea, 10 Dec: «Manage tabs» and the emulators' pop-ups too: the page fade under them read as a flash when opening and closing.
-const POPUP_FLOWS: ReadonlySet<Flow> = new Set<Flow>(["bluetooth", "wifiJoin", "texturesDownload", "emulationTextures", "installedGames", "emulationLibraryRemove", "tabs", "cinemaSections", "manageEmulator", "disableAudioControl", "autoSignIn", "freeSpace", "optiscaler"]);
+const POPUP_FLOWS: ReadonlySet<Flow> = new Set<Flow>(["bluetooth", "wifiJoin", "texturesDownload", "emulationTextures", "installedGames", "emulationLibraryRemove", "tabs", "cinemaSections", "manageEmulator", "disableAudioControl", "autoSignIn", "freeSpace", "optiscaler", "gameTools"]);
 
 const CATEGORIES = [
   ["appearance", "General", "appearance"],
   ["video", "Video", "video"],
   ["audio", "Audio", "audio"],
+  // Core 4.1.0: Aster 1.4's "assistant" page (Hey Aster) is left out: asterGuards.ts ASTER_ASSISTANT.
   ["devices", "Devices", "system"],
   ["library", "Library", "library"],
   ["accounts", "Accounts", "accounts"],
@@ -224,6 +241,7 @@ type Zone = "categories" | "rows";
 const SOURCES: [Exclude<Source, "custom">, string][] = [
   ["steam", "Steam"], ["epic", "Epic Games"], ["gog", "GOG"], ["xbox", "Xbox"], ["ubisoft", "Ubisoft Connect"],
   ["amazon", "Amazon Games"], ["ea", "EA app"], ["battlenet", "Battle.net"],
+  ["recomp", "RecompLauncher"], ["hydra", "Hydra"], ["kryoto", "Kryoto"], ["ascendara", "Ascendara"],
 ];
 const MODES = [
   ["desktop", "Desktop Mode", "Windows starts at the desktop and Aster opens by itself when Windows starts."],
@@ -256,16 +274,12 @@ function StartupModeIcon({ gaming }: { gaming: boolean }) {
   return <ModeIcon mode={gaming ? "gaming" : "desktop"} />;
 }
 
-/** A size people can read, in the interface language: kB under a megabyte, then MB, then GB. */
-const byteSize = (bytes: number) => new Intl.NumberFormat(locale(), {
-  style: "unit", unit: bytes < 1024 ** 2 ? "kilobyte" : bytes < 1024 ** 3 ? "megabyte" : "gigabyte", unitDisplay: "short", maximumFractionDigits: bytes < 1024 ** 2 ? 0 : 1,
-}).format(bytes < 1024 ** 2 ? Math.max(bytes ? 1 : 0, bytes / 1024) : bytes < 1024 ** 3 ? bytes / 1024 ** 2 : bytes / 1024 ** 3);
 type Freeable = { id: "temporary" | "recycle" | "steam-shaders" | "graphics"; bytes: number };
 const FREEABLE: Record<Freeable["id"], string> = {
   temporary: "Temporary files", recycle: "Recycle Bin", "steam-shaders": "Shaders of uninstalled Steam games", graphics: "Graphics driver cache",
 };
 const WHERE: { category: Category; zone: Zone; rowId: string | null } = { category: "appearance", zone: "categories", rowId: null };
-const WIDGET_NAMES: Record<WidgetId, string> = withCoreTitles({ activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord", steamFriends: "Steam Friends", lossless: "Lossless Scaling",
+const WIDGET_NAMES: Record<WidgetId, string> = withCoreTitles({ activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", friends: "Friends", lossless: "Lossless Scaling", opensense: "OpenSense",
   ...CORE_WIDGET_TITLES }); // Core: Core's own widgets; 2.0.0 Music is the Player
 const isAction = (row: Row): row is ActionRow => row.kind !== "group";
 const isExternal = (flow: Flow): flow is ExternalStore => EXTERNAL_STORES.some((store) => store.id === flow);
@@ -341,6 +355,14 @@ export function Settings({ active }: { active: boolean }) {
   const [rowId, setRowId] = useState(WHERE.rowId);
   // E94 «Controllo dell'audio di Aster»: no game or emulator can take the audio output for itself.
   const [audioControl, setAudioControl] = useState(true);
+  const [wirelessPad, setWirelessPad] = useState(false);
+  useEffect(() => {
+    if (!DUALSENSE_CALL_AUDIO || !isTauri || !active || category !== "audio") return; // Core 4.1.0: off until tried
+    const read = () => void invoke<{ wireless: boolean }>("pad_audio_state").then((pad) => setWirelessPad(pad.wireless), () => {});
+    read();
+    const timer = window.setInterval(read, 4000);
+    return () => window.clearInterval(timer);
+  }, [active, category]);
   const changingAudioControl = useRef(false);
   useEffect(() => { if (isTauri) void invoke<boolean>("audio_control_enabled").then(setAudioControl).catch(() => {}); }, []);
   const changeAudioControl = async (on: boolean) => {
@@ -364,10 +386,12 @@ export function Settings({ active }: { active: boolean }) {
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [choiceFocus, setChoiceFocus] = useState("");
   const [flow, updateFlow] = useState<Flow>(null);
+  const [flowExpired, setFlowExpired] = useState(false);
   // Read again when its list of games closes.
   const opti = useOptiScaler(ASTER_OPTISCALER_ROWS && active && category === "video" && flow !== "optiscaler");
   const inGame = useInGame(active && category === "video");
   const controllerDriverRows = useControllerDriverRows();
+  const gameToolsRow = useGameToolsRow(active && (category === "system" || searchQuery !== null), () => setFlow("gameTools"));
   const asterRelease = useAsterUpdate((state) => state.phase === "available" || state.phase === "installed" ? state.release : null);
   const [iidbConnected, setIidbConnected] = useState(false);
   const [retroConnected, setRetroConnected] = useState(false);
@@ -419,6 +443,8 @@ export function Settings({ active }: { active: boolean }) {
   const [spotifyReceiverLinked, setSpotifyReceiverLinked] = useState(false);
   const youtubeTool = useYouTubeTool(active && category === "gameThemes" && isTauri);
   const mode = useRuntimeMode((state) => state.mode);
+  const powerActions = useSystemPowerActions();
+  const systemActions = Object.entries(powerActions) as [SystemPowerAction, NonNullable<typeof powerActions[SystemPowerAction]>][];
   // Read for the search too: its results show these rows from any category.
   const startupShown = active && (category === "gaming" || category === "system" || searchQuery !== null); // Core: also in System
   const startupMode = useWindowsStartupMode(startupShown, !!settings?.aster?.gamingModeDefault);
@@ -506,6 +532,7 @@ export function Settings({ active }: { active: boolean }) {
   const devices = useConnectedControllers(active && category === "devices");
   const coreDevices = useCoreDevices(active, category); // Core: Controllers, Steam and Radeon rows (src/eternal/devices)
   const [unpairing, setUnpairing] = useState<ConnectedController | null>(null);
+  const [driverNeeded, setDriverNeeded] = useState<ControllerDriverId | null>(null);
   const internet = useNetworks(active && category === "system");
   const [chosenNetwork, setChosenNetwork] = useState<Network>();
   const wifi = internet.status?.wifi;
@@ -548,6 +575,7 @@ export function Settings({ active }: { active: boolean }) {
     setSearchPrompt(false);
     setOpenChoice(null);
     setEditingVolume(null);
+    setDriverNeeded(null);
   }, [activeView]);
 
   useEffect(() => void Object.assign(WHERE, { category, zone, rowId }), [category, zone, rowId]);
@@ -630,8 +658,11 @@ export function Settings({ active }: { active: boolean }) {
     setRowId(`acc-${signInAsk}`);
     setOpenChoice(null);
     setFlow(signInAsk);
-    useStore.setState({ signInAsk: null });
+    setFlowExpired(useStore.getState().signInExpired);
+    useStore.setState({ signInAsk: null, signInExpired: false });
   }, [signInAsk]);
+  // Only when Xbox's page is left: on the first opening both effects run together, and this one would win.
+  useEffect(() => { if (flow === "xbox") return () => setFlowExpired(false); }, [flow]);
   // Reset before useScrollFocus aligns a direct link to a row below the fold.
   useLayoutEffect(() => { list.current?.scrollTo({ top: 0, behavior: "instant" }); }, [category]);
   const scrollSelection = active && !document.documentElement.hasAttribute("data-pointer-navigation");
@@ -701,6 +732,11 @@ export function Settings({ active }: { active: boolean }) {
   if (!settings) return null;
   const patch = (change: Partial<StoredSettings>) => saveSettings(change);
   const set = (change: Partial<NonNullable<StoredSettings["aster"]>>) => changePreference(patchAster(change));
+  const chooseGamePad = async (type: "auto" | "xboxone" | "xbox360") => {
+    const driver: ControllerDriverId = type === "xbox360" ? "xbox-360" : "xbox-one";
+    if (type !== "auto" && !await controllerDriverReady(driver)) return useStore.getState().view === "settings" ? setDriverNeeded(driver) : undefined;
+    set({ gamePadType: type === "auto" ? undefined : type });
+  };
   const setInterfaceMusic = (change: Partial<InterfaceMusicSettings>) => changePreference(persistInterfaceMusic(change));
   const interfaceMusic = prefs?.interfaceMusic;
   const startAt = Math.max(0, Math.min(60, Number(interfaceMusic?.start) || 0));
@@ -831,6 +867,8 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "group", label: t("Library management") },
       { kind: "button", id: "rescan", label: t("Refresh library"), run: refreshInstalledLibrary },
       { kind: "button", id: "hidden-games", label: t("Hidden games"), value: String(hidden.length), run: () => setFlow("hiddenGames") },
+      { kind: "toggle", id: "steam-hidden-games", label: t("Hide games hidden in Steam"), value: prefs?.steamHiddenGames !== false,
+        set: (steamHiddenGames) => changePreference(patchAster({ steamHiddenGames }).then(() => rescan(true))) },
       { kind: "button", id: "installed-games", label: t("Manage installed games"), value: String(installedCount), run: () => setFlow("installedGames") },
       { kind: "group", label: t("Local games") },
       { kind: "button", id: "add", label: t("Add a game manually"), run: () => setFlow("add") },
@@ -842,7 +880,7 @@ export function Settings({ active }: { active: boolean }) {
         run: () => { setGameFolderId(folder.id); setFlow("linkedFolders"); } })),
       ...(gameFolders.failed ? [{ kind: "button", id: "retry-folders", label: t("Could not load synced folders"), run: gameFolders.refresh } as Row] : []),
       { kind: "group", label: t("Automatic library updates at startup") },
-      ...SOURCES.filter(([id]) => !WHOLE_STORES.some(([store]) => store === id)).flatMap(([id, label]): Row[] => [ // Core 3.3.0: Ubisoft and EA have their own switches below
+      ...SOURCES.filter(([id]) => !WHOLE_STORES.some(([store]) => store === id) && !ASTER_LAUNCHERS_OFF.includes(id)).flatMap(([id, label]): Row[] => [ // Core 3.3.0: Ubisoft and EA have their own switches below
         { kind: "toggle", id: `src-${id}`, icon: id, label, value: settings.sources[id],
           set: (value) => changePreference(patch({ sources: { ...settings.sources, [id]: value } }).then(() => rescan(true))) },
         ...(id === "xbox" ? [{
@@ -1036,7 +1074,7 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "group", label: t("Stremio playback") },
       choice("seek", t("Skip with {buttons}", { buttons: seekWithKeys ? "←/→" : "◀/▶" }), cinemaSeekIntervals.includes(seek) ? seek : 15,
         cinemaSeekIntervals.map((value) => [value, secondsText(value)] as const), (cinemaSeekSeconds) => set({ cinemaSeekSeconds })),
-      choice("shoulder-seek", t("Skip with {buttons}", { buttons: seekWithKeys ? "1/2" : `${padButtonLabel(padFamily, "lb")}/${padButtonLabel(padFamily, "rb")}` }), cinemaShoulderSeekIntervals.includes(shoulderSeek) ? shoulderSeek : 30,
+      choice("shoulder-seek", t("Skip with {buttons}", { buttons: seekWithKeys ? "1/2" : `${padButtonLabel(padFamily, "lb", padProfile.model)}/${padButtonLabel(padFamily, "rb", padProfile.model)}` }), cinemaShoulderSeekIntervals.includes(shoulderSeek) ? shoulderSeek : 30,
         cinemaShoulderSeekIntervals.map((value) => [value, secondsText(value)] as const), (cinemaShoulderSeekSeconds) => set({ cinemaShoulderSeekSeconds })),
       { kind: "toggle", id: "stremio-backdrop-trailers", label: t("Film and series trailers on Home"),
         value: prefs?.cinemaBackdropTrailers !== false, set: (cinemaBackdropTrailers) => set({ cinemaBackdropTrailers }) },
@@ -1128,6 +1166,14 @@ export function Settings({ active }: { active: boolean }) {
       ...audioDevice("input"),
       ...deviceLevel("system-microphone-volume", "Microphone level", "microphone", device.audio?.microphone),
       { kind: "button", id: "speakers", label: t("Test speakers"), run: () => setFlow("speakers") },
+      { kind: "toggle", id: "voice-duck", label: t("Lower the volume when a friend speaks"), value: prefs?.voiceDuck ?? VOICE_DUCK_AT_FIRST, // Core 4.1.0: off at first
+       
+        set: (voiceDuck) => set({ voiceDuck }) },
+      // Only for a DualSense without a cable: with it Windows has both among its own devices.
+      ...(DUALSENSE_CALL_AUDIO && (wirelessPad || prefs?.padCallMicrophone) ? [{ kind: "toggle", id: "pad-call-microphone", label: t("Use the DualSense microphone in calls"), value: prefs?.padCallMicrophone === true,
+        set: (padCallMicrophone: boolean) => set({ padCallMicrophone }) } as ActionRow] : []),
+      ...(DUALSENSE_CALL_AUDIO && (wirelessPad || prefs?.padCallSpeaker) ? [{ kind: "toggle", id: "pad-call-speaker", label: t("Listen to friends from the DualSense speaker"), value: prefs?.padCallSpeaker === true,
+        set: (padCallSpeaker: boolean) => set({ padCallSpeaker }) } as ActionRow] : []),
       ...(isTauri ? [{ kind: "toggle", id: "aster-audio-control", label: t("Aster audio control"), value: audioControl,
         set: (on: boolean) => {
           if (changingAudioControl.current) return;
@@ -1215,7 +1261,7 @@ export function Settings({ active }: { active: boolean }) {
             if (enabled) { setFlow("autoSignIn"); return; }
             void changeSignIn("windows_autologon_set", false).then(() => patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: false } }));
           } } satisfies Row,
-        { kind: "toggle", id: "gaming-wake-password", label: t("Skip the password after sleep"), value: coreSignIn && autoSignIn.enabled && !autoSignIn.wakePassword,
+        { kind: "toggle", id: "gaming-wake-password", label: t("Skip the password when the PC wakes"), value: coreSignIn && autoSignIn.enabled && !autoSignIn.wakePassword,
           detail: !(coreSignIn && autoSignIn.enabled) ? signInWords.wakeNeeds() : autoSignIn.wakeChoice ? undefined : signInWords.wakeWindows(),
           set: (skip) => { if (coreSignIn && autoSignIn.enabled && autoSignIn.wakeChoice) void changeSignIn("windows_wake_password_set", !skip); } } satisfies Row,
       ] : []),
@@ -1248,9 +1294,11 @@ export function Settings({ active }: { active: boolean }) {
         run: () => controllerAction(controller, setUnpairing) })),
       ...(devices.controllers?.length === 0 ? [{ kind: "button", id: "devices-none", label: t("No controller connected"), leading: <span className="devices-mark"><ShortcutGlyph icon={DEVICE_ICONS.gamepad} /></span>, run: () => setFlow("bluetooth") } satisfies Row] : []),
       { kind: "button", id: "devices-connect", label: t("Connect new controller"), leading: <BluetoothMark />, run: () => setFlow("bluetooth") },
-      // Andrea, 14 Dec: only while one or more DualSense are connected; on unless turned off.
-      ...((devices.controllers ?? []).some((controller) => controller.vendorId === 0x054c && [0x0ce6, 0x0df2, 0x0e5f].includes(controller.productId))
-        ? [{ kind: "toggle", id: "pad-haptics", label: t("Haptic feedback when navigating with DualSense"), value: prefs?.padHaptics !== false,
+      // Andrea, 14 Dec: only while one or more DualSense are connected; on unless turned off. 30 Dec: the 2026 Steam
+      // Controller too.
+      ...(STEAM_PAD_HAPTICS && padProfile.model === "steam-controller-2" || (devices.controllers ?? []).some((controller) => controller.vendorId === 0x054c && [0x0ce6, 0x0df2, 0x0e5f].includes(controller.productId)
+        || STEAM_PAD_HAPTICS && controller.vendorId === 0x28de && controller.productId >= 0x1302 && controller.productId <= 0x1305)
+        ? [{ kind: "toggle", id: "pad-haptics", label: t("Haptic feedback when navigating"), value: prefs?.padHaptics !== false,
           set: (padHaptics: boolean) => set({ padHaptics }) } satisfies Row] : []),
       // Andrea, 21 Dec: a switch for the combination, and the list of combinations only while it is on.
       { kind: "toggle", id: "home-combo", label: t("Open Home with a button combination"), value: homeShortcutIndex(prefs?.homeShortcut) > 0,
@@ -1259,6 +1307,10 @@ export function Settings({ active }: { active: boolean }) {
         HOME_BUTTONS.slice(1).map((_, index) => [index + 1, <HomeShortcutGlyph profile={padProfile} index={index + 1} />] as const)
           .filter(([index]) => index === homeShortcutIndex(prefs?.homeShortcut) || !(HOME_BUTTONS[index] as readonly string[]).includes("r3")), // Core: R3 beside it is the mouse and keyboard mode
         homeShortcut => set({ homeShortcut }))] : []),
+      // Issue 73: one choice for every PC game. Beside the list, what the choice in evidence does.
+      ...(controllerDriverRows.length || !isTauri ? [{ ...(choice("game-pad-type", t("Controller type for games"), prefs?.gamePadType ?? "auto",
+        [["auto", t("Automatic")], ["xboxone", t("Xbox One")], ["xbox360", t("Xbox 360")]] as const, (type) => void chooseGamePad(type)) as Extract<ActionRow, { kind: "button" }>),
+        description: gamePadHelp(openChoice === "game-pad-type" ? choiceFocus : prefs?.gamePadType ?? "auto") }] : []),
       ...(controllerDriverRows.length ? [{ kind: "group" as const, label: t("Controller drivers") }, ...controllerDriverRows] : []),
     ],
     system: [
@@ -1267,6 +1319,7 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "button", id: "aster-update", label: t("Aster updates"), value: asterRelease ? t("Version {version}", { version: asterRelease.version }) : undefined,
         run: () => setFlow("asterUpdate") },
       ...(isTauri ? [{ kind: "button", id: "windows-update", label: t("Windows Update"), run: () => setFlow("windowsUpdate") } as Row] : []),
+      ...(gameToolsRow ? [gameToolsRow] : []),
       { kind: "button", id: "setup", label: t("Run setup again"), run: openSetup },
       { kind: "button", id: "reset-guides", label: t("Show the guides again"),
         run: () => void patchAster({ completedGuides: [] }).then(() => toast(t("The guides will show again"), "good"))
@@ -1308,7 +1361,7 @@ export function Settings({ active }: { active: boolean }) {
       ...(isTauri ? [
         { kind: "group", label: t("Power") },
         ...systemActions.filter(([action]) => action !== "quit" || canQuit)
-          .map(([, { id, label }]): Row => ({ kind: "button", id, label: t(label), run: () => updateFlow(id) })),
+          .map(([, { id, label, description }]): Row => ({ kind: "button", id, label: t(label), description: t(description), run: () => updateFlow(id) })),
         { kind: "group", label: t("Need help?") },
         { kind: "button", id: "diagnostics", label: t("Export diagnostics"),
           run: () => { if (!exportingDiagnostics.current) setFlow("diagnostics"); } },
@@ -1330,7 +1383,7 @@ export function Settings({ active }: { active: boolean }) {
       const matches = shown.filter(isAction).filter((item) => {
         if (item.id.startsWith("theme:") || item.id.startsWith("accent:")) return false;
         const text = fold([item.label, "detail" in item ? item.detail : "", "value" in item && typeof item.value === "string" ? item.value : "",
-          ("description" in item && item.description) || settingHelpText(item.id), t(label)].filter(Boolean).join(" "));
+          "description" in item ? item.description : "", settingHelpText(item.id), t(label)].filter(Boolean).join(" "));
         return words.every((word) => text.includes(word));
       });
       if (matches.length) found.push({ kind: "group", label: t(label) }, ...matches);
@@ -1402,6 +1455,15 @@ export function Settings({ active }: { active: boolean }) {
   // counted as open, neither the page nor the list answered any button, B included.
   const lostChoice = !!openChoice && !activeChoices;
   useEffect(() => { if (lostChoice) setOpenChoice(null); }, [lostChoice]);
+  const lastChoice = useRef<[string | null, string]>([null, ""]), previewChoice = activeChoices?.preview;
+  useEffect(() => {
+    const [list, option] = lastChoice.current;
+    lastChoice.current = [openChoice, choiceFocus];
+    if (openChoice && list === openChoice && option !== choiceFocus) previewChoice?.(choiceFocus);
+  }, [openChoice, choiceFocus]);
+  const endPreview = activeChoices?.previewEnd;
+  // The page stays where it is under the Control Center or a game: the list is still open, but nobody is choosing.
+  useEffect(() => active && endPreview ? () => endPreview() : undefined, [openChoice, active]);
   const bindAppearance = (id: string) => ({
     className: zone === "rows" && selected?.id === id ? "is-focused" : "",
     onFocus: () => { setRowId(id); setZone("rows"); },
@@ -1619,6 +1681,7 @@ export function Settings({ active }: { active: boolean }) {
       <AnimatePresence>{keepPopup && flow === "bluetooth" && <BluetoothPairing key="bluetooth" onClose={closeFlow} onPaired={devices.refresh} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "wifiJoin" && <WifiJoin key="wifi-join" onClose={closeFlow} onJoined={internet.refresh} />}</AnimatePresence>
       {activeView === "settings" && flow === "network" && openNetwork && <NetworkSettings key={openNetwork.id} network={openNetwork} wifiOff={wifi?.on === false} refresh={internet.refresh} onClose={closeFlow} />}
+      {activeView === "settings" && driverNeeded && <ControllerDriverNeeded id={driverNeeded} close={() => setDriverNeeded(null)} />}
       <AnimatePresence>{keepPopup && unpairing && <UnpairConfirmation key={unpairing.id} controller={unpairing}
         close={() => setUnpairing(null)} done={() => { setUnpairing(null); devices.refresh(); }} />}</AnimatePresence>
       {flow === "hiddenGames" && <PanelList title={t("Hidden games")} onClose={closeFlow} themedScroll
@@ -1644,7 +1707,7 @@ export function Settings({ active }: { active: boolean }) {
       {flow === "gameThemesDelete" && <GameThemeDownloadConfirmation onClose={closeFlow} />}
       {flow === "gameSoundbitesDelete" && <GameSoundbiteDeleteConfirmation onClose={closeFlow} />}
       {flow === "ytdlpUpdate" && <AccountCard key={flow} role="alertdialog" title={t("Update yt-dlp?")}
-        intro={t("Update only if streaming or downloading game themes keeps failing. Aster installs the yt-dlp version verified for this release.")}
+        intro={t("Update only if streaming or downloading game themes keeps failing. Aster will install the latest version of yt-dlp.")}
         onClose={closeFlow} backLabel="No" actions={[
           { id: "no", icon: "back", label: t("No"), run: closeFlow },
           { id: "yes", icon: "sync", label: t("Update yt-dlp"), run: () => { closeFlow(); void youtubeTool.update(); } },
@@ -1790,6 +1853,7 @@ export function Settings({ active }: { active: boolean }) {
               if (!now.enabled) void patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: false } });
             }, () => {});
         }} />}</AnimatePresence>
+      <AnimatePresence>{keepPopup && flow === "gameTools" && <GameToolsConfirmation key="gameTools" close={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "freeSpace" && freeChoice && <ActionConfirmation key="freeSpace"
         title={t("Free up {size}?", { size: byteSize(freeChoice.bytes) })}
         description={[settingHelpText(`free-${freeChoice.id}`), freeChoice.id === "recycle" && t("You won’t be able to recover these files.")].filter(Boolean).join(" ")}
@@ -1807,8 +1871,9 @@ export function Settings({ active }: { active: boolean }) {
       <AnimatePresence>{keepPopup && flow === "emulationGraphics" && (graphicsProfile
         ? <EmulatorNativeSettings key={graphicsProfile} id={graphicsProfile} onClose={() => { if (graphicsFromCard) { setGraphicsFromCard(false); updateFlow("manageEmulator"); } else updateFlow("emulators"); }} />
         : <EmulationGraphicsSettings withoutAudio configure={() => openEmulator("presets")} onClose={closeFlow} />)}</AnimatePresence>
-      <AnimatePresence>{(flow === "steam" || flow === "xbox") && <AccountFlow key={flow} copy={(flow === "steam" ? steamCopy : xboxCopy)(accounts)}
-        onChange={(next) => { useStore.setState({ accounts: next }); if (next.xboxGamertag) void checkGamePass(true); }} onClose={closeFlow} />}</AnimatePresence>
+      <AnimatePresence>{(flow === "steam" || flow === "xbox") && <AccountFlow key={flow}
+        copy={{ ...(flow === "steam" ? steamCopy : xboxCopy)(accounts), ...(flowExpired ? { connectedAs: null, status: t("Your Xbox session expired. Reconnect your account.") } : {}) }}
+        onChange={(next) => { setFlowExpired(false); useStore.setState({ accounts: next }); if (next.xboxGamertag) void checkGamePass(true); }} onClose={closeFlow} />}</AnimatePresence>
       {isExternal(flow) && <ExternalStoreLink key={flow} provider={flow} initialStatus={external[flow]}
         onStatus={(status) => setExternal((current) => ({ ...current, [flow]: status }))} onClose={closeFlow} />}
       {flow === "stremio" && <StremioLink onClose={closeFlow} initialLinked={linked} onLinked={() => setLinked(true)}

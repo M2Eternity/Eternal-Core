@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Launch Curtain's local, per-game soundbite files.
 use crate::soundbite_mix::SoundbiteMix;
 use crate::store::AppState;

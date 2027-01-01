@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { xboxMark } from "../xboxMark";
 
 /** «Use controller as Xbox One controller»: an arrow into the Xbox mark, for a 24×24 menu icon. Before it was

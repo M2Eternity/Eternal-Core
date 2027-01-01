@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Aster's pointer as the native fallback cursor of Aster's own windows.
 //!
 //! The WebView draws the pointer from CSS (`html, html *` in styles.css). Wherever Aster's own

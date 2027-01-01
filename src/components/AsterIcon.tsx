@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { xboxMark } from "../xboxMark";
 import { siDiscord, siNetflix, siSpotify, siSteam, siStremio, siTwitch, siYoutube, siYoutubemusic } from "simple-icons";
 
@@ -122,6 +123,9 @@ paths.arrowRight = "M5 12l14 0 M13 18l6 -6 M13 6l6 6";
 paths.folderMusic ="M3 7h7l2 2h9v11H3ZM9 17c0 1-2 1-2 0s2-1 2 0Zm0 0v-5l6-1v4m0 0c0 1-2 1-2 0s2-1 2 0Z";
 // Core 3.2.0 (board M32Anywhere): the phone on the notice that says home asked for something ("Asked from your phone").
 paths.phone = "M9 2.5h6a2.8 2.8 0 0 1 2.8 2.8v13.4a2.8 2.8 0 0 1-2.8 2.8H9a2.8 2.8 0 0 1-2.8-2.8V5.3A2.8 2.8 0 0 1 9 2.5zM10.5 18.5h3";
+
+/** One drawing alone, for an icon that has a frame of its own. */
+export const asterPath = (name: string) => paths[name];
 
 export function AsterIcon({ name, viewBox = "0 0 24 24" }: { name: string; viewBox?: string }) {
   const brand = brands[name];

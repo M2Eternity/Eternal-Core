@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam can ask a question in the ordinary Library window. Use only task names
 //! from this launch. Never copy a key or license text into Aster.
 use std::io::{Read, Seek, SeekFrom};

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The Microsoft Store's own command line, `store`, which Windows ships with the Store app
 //! (an app execution alias in %LOCALAPPDATA%\Microsoft\WindowsApps). Aster uses it only when
 //! Windows' installer API (install.rs) won't start an install or an update by itself: the Store

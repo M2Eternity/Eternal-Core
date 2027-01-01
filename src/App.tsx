@@ -99,7 +99,7 @@ import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L
 import { runShell } from "./eternal/controls/shortcuts"; // Core 3.0.0: a tap of Select opens Jarvis's page
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 2.2.0: View tap
-import { ASTER_STARTUP, MOTION_WHATEVER_WINDOWS_SAYS } from "./eternal/asterGuards"; // Core 3.3.0: Aster's own questions at start
+import { ASTER_COMPRESSION, ASTER_STARTUP, MOTION_WHATEVER_WINDOWS_SAYS } from "./eternal/asterGuards"; // Core 3.3.0: Aster's own questions at start
 import { offOrbitPage } from "./eternal/tabs"; // Core 4.0.0: Apps leaves Orbit, still a page
 import { useYouTubeSheetFrame } from "./eternal/youtube/YouTubeSheet"; // Core 4.0.0 (M35Skip)
 /** Core 3.4.0 (N0609): the longest the welcome waits for the account checks before Core is usable. */
@@ -1470,6 +1470,13 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [loaded]);
 
+  useEffect(() => {
+    if (!ASTER_COMPRESSION) return; // Core 4.1.0
+    let stop: (() => void) | undefined, gone = false;
+    void import("./gameCompression").then(({ followCompression }) => { if (!gone) stop = followCompression(); });
+    return () => { gone = true; stop?.(); };
+  }, []);
+
   // Andrea, 14 Dec: in Gaming Mode the volume somebody changes (the keyboard's keys, a headset, an app) is shown
   // as a notice in the chosen theme. The backend never reports what Aster's own sliders write.
   useEffect(() => {
@@ -1799,6 +1806,7 @@ export function App() {
     </div>}
     <HomeIntro />
     {/* Core 3.5.0: Aster 1.3's start animation on wake (WakeIntro) is left out: Core plays its own on wake (sorted category 3). */}
+    {/* Core 4.1.0: Hey Aster (AssistantLayer) is left out: asterGuards.ts ASTER_ASSISTANT. */}
     <ModeTransition />
     </MotionConfig>
   );

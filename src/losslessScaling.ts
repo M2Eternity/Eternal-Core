@@ -32,8 +32,9 @@ const waiting = new Map<string, { id: string; field: Field; value: Profile[Field
 const viewers = new Set<() => void>();
 // What each game goes back to when its frame generation leaves "off", and the values of its own the widget has stepped away from.
 const technologies = new Map<string, string>();
+const upscalers = new Map<string, string>();
 const owned = new Map<string, number | undefined>();
-let switching: Promise<void> = Promise.resolve();
+let switching: Promise<unknown> = Promise.resolve();
 const subscribe = (viewer: () => void) => { viewers.add(viewer); return () => { viewers.delete(viewer); }; };
 /** Without a game the settings are the ones of every game that has none of its own: they answer to "". */
 const profileOf = (id: string) => [...states.values()].find((state) => (state.id ?? "") === id)?.profile;
@@ -82,16 +83,18 @@ if (isTauri) useStore.subscribe((state, before) => {
   void refresh(PLAYING);
 });
 
-async function ask(key: string, command: string, args: Record<string, unknown>) {
+async function ask(key: string, command: string, args: Record<string, unknown>): Promise<boolean> {
   const mine = ++turn;
   try {
     const next = await invoke<Status>(command, args);
     // A value still waiting to be written is not in this answer yet.
     if (mine === turn && !waiting.size) publish(key, next);
+    return true;
   } catch (error) {
     toast(errorText(error), "warn");
     ++turn;
     void refresh(key);
+    return false;
   }
 }
 
@@ -103,6 +106,7 @@ function setAll(id: string, change: Partial<Profile>) {
   const fields = (Object.keys(change) as Field[]).filter((field) => now && now[field] !== change[field]);
   if (!fields.length) return;
   if (now && change.frameGeneration === "Off") technologies.set(id, now.frameGeneration);
+  if (now && change.scaling === "Off") upscalers.set(id, now.scaling);
   ++turn;
   for (const [key, state] of states) if ((state.id ?? "") === id) states.set(key, { ...state, profile: { ...state.profile, ...change } });
   viewers.forEach((viewer) => viewer());
@@ -169,6 +173,44 @@ export function useLosslessFrames(active: boolean): FrameChoice & { id: string |
       owned.set(ownKey, leaving(now.profile, owned.get(ownKey)));
       setAll(id, choice.steps[to]?.change ?? {});
     } };
+}
+
+/** Asked aloud (Andrea, 30 Dec 2026): «attiva Lossless Scaling» puts the game being played on with the settings it had,
+ *  «con il moltiplicatore a 4» and «con l'upscaling» change those first. `frames`: how many times, or just whether. */
+export async function scaleGame(on: boolean, { frames, upscale }: { frames?: number | boolean; upscale?: boolean } = {}):
+  Promise<"done" | "missing" | "nogame" | "failed"> {
+  await refresh(PLAYING);
+  const now = states.get(PLAYING);
+  if (!now?.installed || !now.supported) return "missing";
+  if (!now.id) return "nogame";
+  const { id, profile } = now, change: Partial<Profile> = {};
+  if (frames === false) change.frameGeneration = "Off";
+  else if (frames) {
+    const technology = profile.frameGeneration === "Off" ? technologies.get(id) ?? "LSFG4" : profile.frameGeneration;
+    change.frameGeneration = technology;
+    if (typeof frames === "number") {
+      // The older technology stops at 4X and keeps its multiplier somewhere else.
+      if (technology === "LSFG2" && frames <= 4) change.olderMode = "X" + frames;
+      else Object.assign(change, { frameGeneration: technology === "LSFG3" ? technology : "LSFG4", mode: "FIXED", multiplier: frames });
+    }
+  }
+  if (upscale === false) change.scaling = "Off";
+  else if (upscale && profile.scaling === "Off") change.scaling = upscalers.get(id) ?? "LS1";
+  setAll(id, change);
+  while (writing) await writing;
+  // What was refused is read back: it is not what was asked any more.
+  await reading.get(id);
+  await reading.get(PLAYING);
+  const after = states.get(PLAYING);
+  if (after?.id !== id || (Object.keys(change) as Field[]).some((field) => after.profile[field] !== change[field])) return "failed";
+  // Without one of its two halves the other goes on; without both there is nothing left to do.
+  const wanted = on || (frames === false || upscale === false) && after.on && (after.profile.frameGeneration !== "Off" || after.profile.scaling !== "Off");
+  if (after.on === wanted) return "done";
+  publish(PLAYING, { ...after, on: wanted, worked: null, problem: null });
+  ++turn;
+  const done = switching.then(() => ask(PLAYING, "lossless_scaling_scale", { on: wanted }));
+  switching = done;
+  return await done ? "done" : "failed";
 }
 
 /** A game's page in its Properties, whether it is running or not. */

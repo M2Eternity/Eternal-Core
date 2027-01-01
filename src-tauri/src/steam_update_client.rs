@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Queue updates and follow progress through Steam's existing UI connection.
 use std::net::SocketAddr;
 use std::path::Path;

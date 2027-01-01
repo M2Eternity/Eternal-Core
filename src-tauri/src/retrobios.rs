@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Match local BIOS copies against RetroBIOS metadata and fetch pinned system files.
 pub(crate) mod catalog;
 mod fetch;

@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
@@ -7,10 +7,10 @@ import vm from "node:vm";
 const source = readFileSync(new URL("../src-tauri/src/discord_calls.js", import.meta.url), "utf8");
 const self = "100000000000000001", friend = "100000000000000002", stranger = "100000000000000003";
 const pin = "200000000000000009", group = "200000000000000010";
+const store = (name, methods) => ({ getName: () => name, ...methods });
 const app = "300000000000000004", hash = "0123456789abcdef0123456789abcdef";
 
-function client({ activities = [], status = "online", outbox, friends } = {}) {
-  const store = (name, methods) => ({ getName: () => name, ...methods });
+function client({ activities = [], status = "online", outbox, friends, stores = [], webview } = {}) {
   const users = { [self]: { id: self }, [friend]: { id: friend }, [stranger]: { id: stranger }, ...friends };
   const modules = [
     store("UserStore", { getCurrentUser: () => users[self], getUser: id => users[id] }),
@@ -26,9 +26,10 @@ function client({ activities = [], status = "online", outbox, friends } = {}) {
       }),
     }),
     store("ContentInventoryOutboxStore", { getUserOutbox: () => outbox }),
+    ...stores,
   ];
-  const window = { __asterRequire: { c: Object.fromEntries(modules.map((exports, id) => [id, { exports }])) } };
-  const context = vm.createContext({ window, location: { origin: "https://discord.com" }, document: { hidden: false }, navigator: {},
+  const window = { __asterRequire: { c: Object.fromEntries(modules.map((exports, id) => [id, { exports }])) }, chrome: { webview } };
+  const context = vm.createContext({ window, location: { origin: "https://discord.com" }, document: { hidden: false, querySelectorAll: () => [], querySelector: () => null }, navigator: {},
     performance, queueMicrotask, setTimeout, clearTimeout, BigInt, Date, Map, Set, WeakMap, Symbol, Reflect, Object, Array, Number, String, JSON, Math });
   context.self = context.top = context;
   vm.runInContext(source, context);
@@ -87,4 +88,46 @@ test("a recent game from the profile activity keeps Discord's icon", () => {
   const read = client({ status: "online", outbox: { ...outbox, lastFetched: Date.now() } }).friendPresence(self)(friend);
   assert.equal(read.recentGame?.name, "Hades");
   assert.equal(read.recentGame?.icon, "https://cdn.discordapp.com/app-icons/" + app + "/" + hash + ".png?size=64");
+});
+
+test("a friend is heard in the call; oneself, a muted friend, another room and a deaf person are not", async () => {
+  const room = "200000000000000012", heard = new Set(), said = [];
+  const call = { room, deaf: false, muted: new Set() }, listeners = new Map();
+  class Flux {
+    _actionHandlers = {};
+    _subscriptions = {};
+    subscribe(type, listener) { listeners.set(type, listener); }
+    unsubscribe() {}
+    dispatch() {}
+    register() {}
+    addInterceptor() {}
+  }
+  const calls = client({ webview: { postMessage: (word) => said.push(word) }, stores: [new Flux(),
+    store("SelectedChannelStore", { getVoiceChannelId: () => call.room }),
+    store("RTCConnectionStore", { getChannelId: () => call.room, getState: () => call.room ? "RTC_CONNECTED" : "DISCONNECTED", isConnected: () => !!call.room }),
+    store("SpeakingStore", { isSpeaking: (id) => heard.has(id) }),
+    store("MediaEngineStore", { isSelfDeaf: () => call.deaf, isLocalMute: (id) => call.muted.has(id) }),
+    store("VoiceStateStore", { getVoiceStatesForChannel: (id) => id === room ? { [self]: { userId: self }, [friend]: { userId: friend } } : {} })] });
+  const talking = () => calls.status().talking;
+  assert.equal(talking(), false);
+  heard.add(self).add(stranger);
+  assert.equal(talking(), false);
+  heard.add(friend);
+  assert.equal(talking(), true);
+  call.muted.add(friend);
+  assert.equal(talking(), false);
+  call.muted.clear();
+  call.deaf = true;
+  assert.equal(talking(), false);
+  call.deaf = false;
+  call.room = undefined;
+  assert.equal(talking(), false);
+  call.room = room;
+  // Discord's own event tells Aster at once, and only when something changed.
+  said.length = 0;
+  const spoke = async () => { listeners.get("SPEAKING")({ userId: friend, speakingFlags: 1 }); await Promise.resolve(); };
+  await spoke(); await spoke();
+  heard.delete(friend);
+  await spoke();
+  assert.deepEqual(said.filter((word) => word !== "aster-discord-events"), ["aster-discord-talk", "aster-discord-quiet"]);
 });

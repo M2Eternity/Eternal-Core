@@ -1,0 +1,26 @@
+# What Spanish has of its own, for understanding and for the voice. One line per key.
+
+# Words that only fill a command, and words people add without changing a question.
+fill = pues un una el la los las mi mis me te ya ahora mismo entonces bueno oye venga anda mira vale poco poquito rato tambien todo todos toda todas siempre mejor luego eh ehm em tu vos nos ahi aqui otra vez
+soft = puedes podrias puede podria puedo pueden quiero quieres quisiera gustaria querria deberia deberias necesito como cual cuales cuando cuanto cuanta cuantos cuantas donde quien quienes para este esta esto estos estas estan ese esa eso esos esas aquel hoy ahora mismo ayer aster dime decirme decir digas cuentame sabes saber conoces algun alguna alguno algunos algunas tienes tengo tiene tener sobre desde hasta porque mucho mucha muchos muchas tanto tanta tambien todavia siempre nunca entonces bueno pues quizas quiza acaso verdad realmente exactamente actualmente significa quiere palabra explicame explica hace hacer hago haces haga estoy estar siendo seria mira oye cosa algo todo toda todos todas poco muchisimo muchisima muchisimos muchisimas bastante tan demasiado aqui dentro entre cada sirve existe existen llama llaman nuestro vuestro suyo
+
+polite = por favor | muchas gracias | muchisimas gracias | mil gracias | si puede ser | si no te importa | si eres tan amable | oye aster | porfavor | porfa | porfi | gracias | oye
+listen = escuch oir oig
+signs = más | por | dividido por | por ciento | que
+
+# Endings, the longest first: «juegos» and «juego», «inventó» and «inventado» meet.
+ends = isimos isimas isimo isima amientos imientos amiento imiento aciones iciones acion icion arnos ernos irnos ieron iendo iamos aremos eremos arme erme irme arte erte irte arse erse irse arlo erlo irlo arla erla irla aste iste aron aban aran eran iran ando adas idas ados idos amos emos imos ada ida ado ido aba ian ias aras eras iras are ere ire ara era ira ais eis ar er ir io ia as es os an en s a e i o
+
+letters = b:be c:se d:de f:efe g:ghe h:ace j:gota k:ka l:ele m:eme n:ene p:pe q:cu r:erre s:ese t:te v:ube w:ubedoble x:echis z:seta
+
+# From Spanish spelling to the one an Italian would use. Seseo, ll and y, b and v: whoever speaks, they come out alike.
+# The j at the beginning goes away: «Jades» and «Jalo» are Hades and Halo.
+heard = ce:se ci:si che:ce chi:ci ch:ci she:sce shi:sci sh:sci gue:ghe gui:ghi ge:ghe gi:ghi que:ke qui:ki ^j: je:ghe ji:ghi j:g ph:f ll:i v:b z:s ^x:s ^est:st ^esp:sp ^esk:sk ^esc:sc ^esm:sm ^esl:sl
+
+# What the voice reads in place of what is written.
+say = TB:teras | GB:gigas | MB:megas | VII:siete | II:dos | PC:pe ce | FPS:efe pe ese | HDR:hache de erre | GPU:ge pe u | CPU:ce pe u | TV:te uve | RAM:ram | SSD:ese ese de | DLC:de ele ce | RPG:erre pe ge | NPC:ene pe ce | MOBA:moba | GG:ge ge | AFK:a efe ca | GTA:ge te a | ADN:a de ene | IA:i a | DLSS:de ele ese ese | FSR:efe ese erre | PEGI:pegui | ESRB:e ese erre be | LEGO:lego | 024:cero dos cuatro | 112:uno uno dos
+
+# Words that say nothing to a search on Wikipedia.
+skip = que quien quienes cual cuales como cuando cuanto cuanta cuantos cuantas donde por porque para el la los las lo un una unos unas al del de en y o a es son era eran fue fueron ser esta estan estaba estuvo hay ha han he haber sido se me te le nos dime dimelo decirme cuentame explica explicame explicar hablame sabes saber conoces puedes podrias quiero quisiera gustaria buscame busca buscar significa quiere decir exactamente aster oye sobre algo acerca con su sus mi tu este esta esto ese esa eso
+
+unknown = no lo sé | no sé | no lo conozco | no conozco | no tengo ni idea | no tengo información | no tengo esa información | no dispongo de | no estoy seguro | no puedo | lo siento | desconozco

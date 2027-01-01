@@ -195,7 +195,7 @@ features = ["thread_rng"]
 default-features = false
 
 [dependencies.rsa]
-version = "0.9"
+version = "0.10"
 
 [dependencies.serde]
 version = "1.0"
@@ -206,7 +206,11 @@ version = "1.0"
 
 [dependencies.sha1]
 version = "0.10"
+
+[dependencies.sha1_rsa]
+version = "0.11"
 features = ["oid"]
+package = "sha1"
 
 [dependencies.shannon]
 version = "0.2"

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { Fragment, type ReactNode } from "react";
 import { Lexer, type Token, type Tokens } from "marked";
 

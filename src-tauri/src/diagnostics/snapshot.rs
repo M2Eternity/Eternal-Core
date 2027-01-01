@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Technical snapshots only. Never copy window titles, command lines or raw errors.
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};

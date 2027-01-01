@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { forgetStream, gameAudioGain, rememberStream, youtubeVideoId, type GameTrack } from "../gameMedia";
@@ -73,20 +74,34 @@ export function useYouTubeAudioPreview(enabled: boolean, masterVolume?: number) 
       setError(typeof reason === "string" || reason instanceof Error ? errorText(reason instanceof Error ? reason.message : reason) : t("Could not play this track"));
       setPhase("error");
     };
-    clip.onerror = () => {
-      if (audio.current !== clip || !lease.isCurrent()) return;
-      forgetStream(nextId);
-      fail();
-    };
     clip.onended = stop;
-    setPhase("loading");
-    void Promise.all([clip.getAttribute("src") || rememberStream(nextId).then((media) => media.url), lease.ready]).then(async ([url, ready]) => {
-      if (audio.current !== clip || !lease.isCurrent()) return;
-      if (!ready) { fail(); return; }
-      if (!clip.getAttribute("src")) clip.src = url;
-      await clip.play();
-      if (audio.current === clip && lease.isCurrent()) setPhase("playing");
-    }).catch(fail);
+    let turn = 0;
+    const start = () => {
+      const mine = ++turn;
+      // An address that does not open is asked for once more, as for a chosen theme.
+      const broken = () => {
+        if (mine !== turn || audio.current !== clip || !lease.isCurrent()) return;
+        forgetStream(nextId);
+        if (mine > 1) { fail(); return; }
+        const at = clip.currentTime;
+        if (at > 0) clip.addEventListener("loadedmetadata", () => { clip.currentTime = at; }, { once: true });
+        clip.removeAttribute("src");
+        start();
+      };
+      clip.onerror = broken;
+      setPhase("loading");
+      void Promise.all([clip.getAttribute("src") || rememberStream(nextId).then((media) => media.url), lease.ready]).then(async ([url, ready]) => {
+        if (mine !== turn || audio.current !== clip || !lease.isCurrent()) return;
+        if (!ready) { fail(); return; }
+        if (!clip.getAttribute("src")) clip.src = url;
+        await clip.play();
+        if (audio.current === clip && lease.isCurrent()) setPhase("playing");
+      }).catch((reason) => {
+        if (reason?.name === "NotSupportedError") broken();
+        else if (mine === turn) fail(reason);
+      });
+    };
+    start();
   }
 
   return { id, phase, error, toggle, stop };

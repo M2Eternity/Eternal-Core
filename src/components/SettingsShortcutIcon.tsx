@@ -1,5 +1,5 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { ShortcutGlyph, useShortcutIcons } from "./ShortcutGlyph";
-import { AsterIcon } from "./AsterIcon";
 import { AsterVisionIcon } from "./AsterVisionIcon";
 import { SettingsServiceIcon } from "./SettingsServiceIcons";
 import type { ReactNode } from "react";
@@ -40,10 +40,12 @@ const settingsIcons: Record<string, string> = {
   "rescan": "library",
   "add": "square-plus",
   "hidden-games": "eye-off",
+  "steam-hidden-games": "eye-off",
   // Andrea, 9 Dec (126): manage installed games, laid out like Steam's storage page.
   "installed-games": "server",
   "installed-drive": "server-2",
   "move-games": "folder-symlink",
+  "compress-game": "arrows-minimize",
   "uninstall-games": "trash",
   "game-unchecked": "square",
   "game-checked": "square-check",
@@ -105,6 +107,7 @@ const settingsIcons: Record<string, string> = {
   "torrent-profile": "gauge",
   "cinema-download-sort": "sort-descending",
   "sounds": "volume-2",
+  "voice-duck": "volume-2",
   "interface-sounds-volume": "volume",
   "interface-music": "music",
   "background-music-volume": "volume",
@@ -160,6 +163,7 @@ const settingsIcons: Record<string, string> = {
   "handheld:charge": "shield-bolt",
   "handheld:app:": "device-gamepad-2",
   "windows-update": "download",
+  "game-tools": "packages",
   "windows-current": "check",
   "windows-ready": "download",
   "windows-restart": "refresh",
@@ -204,6 +208,7 @@ const settingsIcons: Record<string, string> = {
   "network-adapter": "cpu",
   "network-remove": "trash",
   "system-sleep": "moon",
+  "system-hibernate": "moon", // Core 4.1.0
   "system-restart": "rotate-clockwise",
   "system-shutdown": "power",
   "system-quit": "logout",
@@ -240,7 +245,61 @@ const settingsIcons: Record<string, string> = {
   "lossless:sync": "refresh",
   "lossless:auto": "player-play",
   "widget-lossless": "maximize",
+  "widget-opensense": "propeller",
+  "opensense:operating": "gauge",
+  "opensense:fans": "propeller",
+  "opensense:boost:": "wind",
+  "opensense:curve:": "chart-line",
+  "opensense:antiThrottle": "flame",
+  "opensense:coolBoost": "snowflake",
+  "opensense:dust": "windmill",
+  "opensense:brightness:": "sun-high",
+  "opensense:effect:": "bulb",
+  "opensense:color:": "palette",
+  "opensense:random:": "palette",
+  "opensense:speed:": "gauge",
+  "opensense:direction:": "rotate",
+  "opensense:backlightAutoOff": "keyboard",
+  "opensense:chargeLimit": "battery-automotive",
+  "opensense:usbCharging": "usb",
+  "opensense:usbFloor": "usb",
+  "opensense:windowsKey": "brand-windows",
+  "opensense:fnLock": "lock",
+  "opensense:lcdOverdrive": "rocket",
+  "opensense:gpu": "cpu",
+  "opensense:bootAnimation": "player-play",
+  "opensense:calibration": "battery-charging",
   "retry-folders": "folder-search",
+  "category-assistant": "microphone",
+  "assistant-on": "microphone",
+  "assistant-language": "language",
+  "assistant-level": "brain",
+  "assistant-wake": "ear",
+  "assistant-sense": "ear-scan",
+  "assistant-pause": "player-pause",
+  "assistant-pad": "device-gamepad-2",
+  "assistant-keys": "keyboard",
+  "assistant-voice-volume": "message-2",
+  "assistant-theme": "wave-sine",
+  "assistant-sounds-volume": "volume",
+  "assistant-alarm-tone": "alarm",
+  "assistant-alarm-volume": "volume",
+  "assistant-timer-tone": "hourglass",
+  "assistant-timer-volume": "volume",
+  "assistant-hello": "mood-smile",
+  "assistant-input": "microphone-2",
+  "assistant-output": "headphones",
+  "ask-games": "device-gamepad-2",
+  "ask-music": "music",
+  "ask-friends": "users",
+  "ask-audio": "volume",
+  "ask-search": "search",
+  "ask-time": "cloud",
+  "ask-alarm": "alarm",
+  "ask-pc": "device-desktop",
+  "ask-chat": "messages",
+  "pad-call-microphone": "microphone-2",
+  "pad-call-speaker": "device-speaker",
   "category-accounts": "users",
   "category-center": "adjustments-horizontal",
   "category-system": "cpu",
@@ -262,6 +321,7 @@ const settingsIcons: Record<string, string> = {
   // Andrea, 21 Dec: no generic icon on these rows.
   "home-combo": "home-link",
   "home-shortcut": "device-gamepad-2",
+  "game-pad-type": "device-gamepad",
   "pad-shortcuts": "list-details",
   "windows-game-bar": "brand-windows",
   "emu-auto-": "folder-search",
@@ -320,6 +380,7 @@ const settingsIcons: Record<string, string> = {
   "widget-music": "headphones",
   "widget-audio": "device-speaker",
   "widget-apps": "apps",
+  "widget-friends": "users",
   "widget-notifications": "bell",
   "background-music-track": "playlist",
   "notice-system-duration": "clock",
@@ -352,25 +413,19 @@ const settingsIcons: Record<string, string> = {
 function iconName(id: string) {
   if (settingsIcons[id]) return settingsIcons[id];
   if (id.startsWith("notice-") && id.endsWith("-delivery")) return "bell";
+  if (id.startsWith("opensense:")) return settingsIcons[id.split(":", 2).join(":") + ":"];
   const prefix = ["music-folder-", "game-folder-", "emulator-profile-", "emu-auto-", "amd:", "nvidia:", "network-wifi:", "network-cable:", "handheld:app:"].find((prefix) => id.startsWith(prefix));
   return prefix && settingsIcons[prefix];
 }
 
 function achievementLogo(id: string) { return id === "retro-achievements" || id === "rpcs3-trophies"; }
 
-// Widgets of a service show that service's own logo, never a generic icon.
-function brandWidget(id: string) {
-  return id === "widget-discord" ? "discord" as const : id === "widget-steamFriends" ? "steam" as const : undefined;
-}
-
-export function hasSettingsShortcut(id: string) { return id === "in-game" || achievementLogo(id) || brandWidget(id) !== undefined || !!iconName(id); }
+export function hasSettingsShortcut(id: string) { return id === "in-game" || achievementLogo(id) || !!iconName(id); }
 
 export function SettingsShortcutIcon({ id, fallback }: { id: string; fallback?: ReactNode }) {
   const name = iconName(id) ?? "adjustments";
-  const brand = brandWidget(id);
-  const catalog = useShortcutIcons(!brand && !achievementLogo(id) && id !== "in-game");
+  const catalog = useShortcutIcons(!achievementLogo(id) && id !== "in-game");
   if (id === "in-game") return <AsterVisionIcon />;
-  if (brand) return <AsterIcon name={brand} />;
   if (achievementLogo(id)) return <span className="aster-icon" aria-hidden="true"><SettingsServiceIcon service={id} /></span>;
   const icon = catalog?.[name + "-outline"];
   return icon ? <ShortcutGlyph icon={icon} /> : fallback ?? <svg className="aster-icon shortcut-glyph" aria-hidden="true" viewBox="0 0 24 24" />;

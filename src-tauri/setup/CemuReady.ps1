@@ -6,6 +6,25 @@ function Install-AsterCemuReady([string]$SourceRoot, [string]$WorkRoot) {
     $license = Join-Path $candidateRoot 'build-stage/source/LICENSE.txt'
     $patch = Join-Path $candidateRoot 'cemu-2.6-guest-tv-frame.patch'
 
+    # The folder it was compiled in is needed only to prepare it again. Without it, what was prepared is used as it is, after
+    # the same checks.
+    $prepared = Join-Path $WorkRoot ("package-resources/CemuReady-$($pin.version)")
+    if (!(Test-Path -LiteralPath $compiled -PathType Leaf)) {
+        foreach ($record in @($pin.candidate, $pin.license, $pin.patch, $pin.notices)) {
+            $file = Get-Item -LiteralPath (Join-Path $prepared $record.filename) -ErrorAction Stop
+            if ($file.PSIsContainer -or $record.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $file.Length -ne $record.size -or
+                (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ine $record.sha256) {
+                throw "Incorrect prepared Cemu resource: $($record.filename)"
+            }
+        }
+        $allowed = @($pin.candidate.filename, $pin.license.filename, $pin.patch.filename, $pin.notices.filename, 'NOTICE.txt')
+        if (Get-ChildItem -LiteralPath $prepared -Force | Where-Object { $_.PSIsContainer -or $_.Name -cnotin $allowed }) {
+            throw 'Unexpected files in the Cemu package staging folder'
+        }
+        Copy-Item -LiteralPath (Join-Path $SourceRoot 'src-tauri/resources/CemuReady-NOTICE.txt') -Destination (Join-Path $prepared 'NOTICE.txt') -Force
+        return
+    }
+
     $assets = @(
         @{ Source = $compiled; Record = $pin.candidate; Name = "Cemu-Aster-FrameReady-$($pin.version).exe" },
         @{ Source = $license; Record = $pin.license; Name = 'LICENSE.txt' },

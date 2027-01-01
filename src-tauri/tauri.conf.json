@@ -52,6 +52,7 @@
                                      "../src/assets/notifications/PlayHub-Notifications-LICENSE.txt": "PlayHub-Notifications-LICENSE.txt",
                                      "../CREDITS.md":  "CREDITS.md",
                                      "../LICENSE":  "LICENSE",
+                                     "../NOTICE.md":  "NOTICE.md",
                                      "resources/PlayniteCatalog": "PlayniteCatalog",
                                      "resources/ControllerDrivers": "ControllerDrivers",
                                      "resources/AMDPlayHub": "AMDPlayHub",

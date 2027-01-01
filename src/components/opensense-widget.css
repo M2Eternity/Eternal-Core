@@ -1,0 +1,19 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* The OpenSense card: two temperatures over what the fans are set to. */
+.cc-sense { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: max(6px, .8rem); min-width: 0; min-height: 0; margin-block-start: .5rem; }
+.cc-sense-readings { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: .8rem; min-height: 0; }
+.cc-sense-reading { display: grid; justify-items: start; gap: .1rem; min-width: 0; }
+.cc-sense-reading > span { color: var(--ink-2); font-size: max(calc(11 * var(--shell-px, 1px)), 1.05rem); line-height: 1.2; }
+.cc-sense-reading > strong { color: var(--ink); font-size: max(calc(20 * var(--shell-px, 1px)), 2.3rem); font-weight: 680; line-height: 1.1; font-variant-numeric: tabular-nums; overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.cc-sense-reading > small { overflow: hidden; max-width: 100%; color: var(--ink-2); font-size: max(calc(10 * var(--shell-px, 1px)), .95rem); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.cc-sense-mode { display: flex; justify-content: space-between; gap: .8rem; min-width: 0; margin: 0; font-size: max(calc(11 * var(--shell-px, 1px)), 1.05rem); line-height: 1.3; }
+.cc-sense-mode > * { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.cc-sense-mode > span { color: var(--ink-2); }
+.cc-sense-mode > strong { color: var(--ink); font-weight: 620; }
+
+/* On the page they stand beside the title. */
+.cc-sense-heading { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.cc-sense-heading .cc-sense-readings { display: flex; flex: none; gap: clamp(1rem, 2.4vw, 3rem); }
+.cc-sense-heading .cc-sense-reading { grid-template-columns: auto auto; align-items: baseline; column-gap: .6rem; }
+.cc-sense-heading .cc-sense-reading > strong { font-size: max(16px, 1.6rem); }
+.cc-sense-heading .cc-sense-reading > small { grid-column: 1 / -1; }

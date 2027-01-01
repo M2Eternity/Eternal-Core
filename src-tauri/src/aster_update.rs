@@ -218,8 +218,9 @@ pub async fn install(release: Release, current: String, events: tauri::ipc::Chan
     crate::log::info(&format!("aster update: installing {}", release.version));
     let progress = updates_folder().join("install-progress.txt");
     let events_for_install = events.clone();
+    let digest = release.sha256.clone().unwrap_or_default();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        native::run_setup(&setup, &progress, |percent| {
+        native::run_setup(&setup, &digest, &progress, |percent| {
             let _ = events_for_install.send(UpdateEvent::Progress { share: DOWNLOAD_SHARE + (1.0 - DOWNLOAD_SHARE) * percent });
         })
     }).await.map_err(|_| INSTALL_ERROR.to_owned())?;
@@ -300,7 +301,7 @@ pub fn relaunch_from_command_line() {
 #[cfg(windows)]
 mod native {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::Duration;
 
     pub fn wait_for_exit(pid: u32, limit: Duration) {
@@ -311,8 +312,40 @@ mod native {
         unsafe { WaitForSingleObject(process.as_raw_handle(), limit.as_millis().min(u32::MAX as u128) as u32) };
     }
 
+    /// Checks the setup again and keeps it open for reading: until that is dropped nobody can write, move or replace
+    /// it. Between the download and Windows' question any program of the player could put another one in its place.
+    /// Also gives its path as Windows sees it, so a folder that is a link cannot lead elsewhere.
+    fn hold(setup: &Path, digest: &str) -> Result<(std::fs::File, PathBuf), String> {
+        use sha2::{Digest, Sha256};
+        use std::os::windows::{ffi::OsStringExt, fs::OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, FILE_SHARE_READ};
+        let mut tries = 0;
+        let file = loop {
+            match std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(setup) {
+                Ok(file) => break file,
+                // An antivirus can keep a new file busy for a moment.
+                Err(_) if tries < 40 => { tries += 1; std::thread::sleep(Duration::from_millis(250)); }
+                Err(error) => {
+                    crate::log::warn(&format!("aster update: setup not opened: {error}"));
+                    return Err(super::INSTALL_ERROR.into());
+                }
+            }
+        };
+        let mut hash = Sha256::new();
+        if std::io::copy(&mut &file, &mut hash).is_err() || format!("{:x}", hash.finalize()) != digest {
+            crate::log::warn("aster update: the setup changed after the download");
+            return Err(super::DAMAGED.into());
+        }
+        let mut buffer = [0u16; 512];
+        let length = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), buffer.as_mut_ptr(), buffer.len() as u32, 0) } as usize;
+        let real = buffer.get(..length).map(std::ffi::OsString::from_wide).and_then(|path| path.into_string().ok())
+            .and_then(|path| path.strip_prefix(r"\\?\").map(str::to_owned))
+            .filter(|path| path.as_bytes().get(1) == Some(&b':') && path.len() < 250);
+        Ok((file, real.map_or_else(|| setup.to_path_buf(), PathBuf::from)))
+    }
+
     /// Runs `setup --update <progress file>` elevated and waits for it, passing its percentage on as 0..=1.
-    pub fn run_setup(setup: &Path, progress: &Path, report: impl Fn(f64)) -> Result<u32, String> {
+    pub fn run_setup(setup: &Path, digest: &str, progress: &Path, report: impl Fn(f64)) -> Result<u32, String> {
         use base64::Engine;
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::{
@@ -321,6 +354,8 @@ mod native {
             UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
         };
         let _ = std::fs::remove_file(progress);
+        // Held to the end: the setup copies itself for the uninstall.
+        let (_held, setup) = hold(setup, digest)?;
         let wide = |text: &std::ffi::OsStr| text.encode_wide().chain([0]).collect::<Vec<u16>>();
         let place = base64::engine::general_purpose::STANDARD.encode(progress.to_string_lossy().as_bytes());
         let (file, verb, arguments) = (wide(setup.as_os_str()), wide("runas".as_ref()), wide(format!("--update {place}").as_ref()));

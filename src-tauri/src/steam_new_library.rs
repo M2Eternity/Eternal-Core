@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A new Steam library on a drive that has none, the way Steam's Settings › Storage › «Add drive»
 //! makes one: a `SteamLibrary` folder with `steamapps` and its own `libraryfolder.vdf`, and an
 //! entry in Steam's `libraryfolders.vdf`. The entry is written only while Steam is closed, since

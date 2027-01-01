@@ -1,4 +1,5 @@
-.setup-step:is(.is-music, .is-streaming, .is-discord, .is-weather, .is-artwork, .is-iidb, .is-retroAchievements) {
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+.setup-step:is(.is-music, .is-streaming, .is-discord, .is-weather, .is-assistant, .is-artwork, .is-iidb, .is-retroAchievements) {
   display: grid;
   place-items: center;
   padding: clamp(70px, 10rem, 180px) max(20px, var(--pad-x)) max(54px, 6.7rem);

@@ -1,4 +1,5 @@
-//! Uses an installed libvirtualgamepad driver to expose one Xbox One controller for Aster launches.
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
+//! Uses an installed libvirtualgamepad driver to expose one Xbox One controller for each player of an Aster launch.
 //! The driver owns the child device for the lifetime of the client handle.
 
 use crate::audio_devices::GameProcess;
@@ -188,6 +189,10 @@ struct Session {
     kept: bool,
     /// Turned on by the player over a game in progress: it ends with that game, whenever the game was launched.
     live: bool,
+    /// Started through Steam, which gives the game its own controller.
+    steam: bool,
+    /// Only the Steam Controller plays through it: the game goes on seeing every other pad as it is.
+    only_steam: bool,
     submitted: bool,
 }
 
@@ -226,19 +231,51 @@ impl Controller for Pad {
     }
 }
 
+/// XInput has four players.
+const SEATS: usize = 4;
+
+/// A real pad to turn into an Xbox one. `key` is its serial number, or the path it is connected at, and is the same when
+/// it comes back; `id` is a new one each time. Two pads of one model differ in both.
+pub(crate) struct Source<'a, F> {
+    pub(crate) id: u32,
+    pub(crate) key: &'a str,
+    pub(crate) read: F,
+}
+
+/// One player: the virtual pad and the real one that moves it.
+struct Seat<D> {
+    device: Option<D>,
+    /// The real pad while it is connected.
+    holder: Option<u32>,
+    /// The last real pad seated here, by its key: it finds its place again.
+    key: Option<String>,
+    owner: Option<(GameProcess, u32)>,
+    rumble: Rumble,
+}
+
+impl<D> Default for Seat<D> {
+    fn default() -> Self { Self { device: None, holder: None, key: None, owner: None, rumble: Rumble::default() } }
+}
+
+impl<D> Seat<D> {
+    fn take(&mut self, id: u32, key: &str) {
+        self.holder = Some(id);
+        self.key = Some(key.to_owned());
+    }
+}
+
 struct Bridge<D = Pad> {
     sessions: HashMap<String, Session>,
-    device: Option<D>,
+    seats: [Seat<D>; SEATS],
+    /// By real pad, seated or not.
+    gates: HashMap<u32, InputGate>,
     retry_after: Option<Instant>,
-    control: InputGate,
     told: Option<&'static str>,
-    rumble: Rumble,
 }
 
 impl<D> Default for Bridge<D> {
     fn default() -> Self {
-        Self { sessions: HashMap::new(), device: None, retry_after: None,
-            control: InputGate::default(), told: None, rumble: Rumble::default() }
+        Self { sessions: HashMap::new(), seats: Default::default(), gates: HashMap::new(), retry_after: None, told: None }
     }
 }
 
@@ -283,12 +320,16 @@ impl InputGate {
 }
 
 impl<D: Controller> Bridge<D> {
-    fn ensure_device(&mut self, now: Instant) {
-        if self.device.is_some() || self.retry_after.is_some_and(|retry| retry > now) { return; }
+    fn devices(&self) -> usize { self.seats.iter().filter(|seat| seat.device.is_some()).count() }
+
+    /// At least so many virtual pads, one more at each call: making one takes a moment, and this is the loop that reads the pads.
+    fn ensure_devices(&mut self, now: Instant, count: usize) {
+        if self.devices() >= count.min(SEATS) || self.retry_after.is_some_and(|retry| retry > now) { return; }
+        let Some(free) = self.seats.iter().position(|seat| seat.device.is_none()) else { return; };
         match D::open() {
             Ok(device) => {
-                crate::log::info("virtual Xbox pad: created");
-                self.device = Some(device);
+                crate::log::info(&format!("virtual Xbox pad: created for player {}", free + 1));
+                self.seats[free].device = Some(device);
                 self.retry_after = None;
                 self.told = None;
             }
@@ -299,12 +340,65 @@ impl<D: Controller> Bridge<D> {
         }
     }
 
+    fn plays(&self, front: GameProcess) -> bool {
+        self.devices() != 0 && self.sessions.values().any(|session| !session.steam && session.renderer == Some(front))
+    }
+
+    /// `owns` answers for a session whose window was never confirmed.
+    fn emulator(&self, front: GameProcess, owns: impl Fn(&str) -> bool) -> bool {
+        self.sessions.iter().any(|(id, session)| id.starts_with("custom:emu-") && session.only_steam
+            && (session.renderer == Some(front) || session.renderer.is_none() && session.kept && owns(id)))
+    }
+
+    /// Whether only the Steam Controller becomes an Xbox pad now. With no game of these in front, nobody's pad is
+    /// made for a game that did not ask for it.
+    fn only_steam(&self, front: Option<GameProcess>) -> bool {
+        front.and_then(|front| self.sessions.values().find(|session| session.renderer == Some(front)))
+            .map_or_else(|| self.sessions.values().all(|session| session.only_steam), |session| session.only_steam)
+    }
+
+    /// The Xbox pad turned on over a game in progress. False where the game has one already: a pad made only for
+    /// the Steam Controller then serves the others too, if they asked.
+    fn turn_on(&mut self, id: &str, launched_at: Instant, renderer: Option<GameProcess>, only_steam: bool) -> bool {
+        if let Some(session) = self.sessions.get_mut(id) {
+            // A game started elsewhere may go on in another process than its first window.
+            if session.live && renderer.is_some() { session.renderer = renderer; }
+            if session.only_steam && !only_steam {
+                session.only_steam = false;
+                // The other pads come in: whoever plays first is the first player, not the Steam Controller used before.
+                for seat in &mut self.seats { (seat.holder, seat.key) = (None, None); }
+            }
+            return false;
+        }
+        self.sessions.insert(id.to_owned(), Session {
+            launch: std::sync::Weak::new(), requested_at: launched_at, renderer, kept: true, live: true,
+            steam: id.starts_with("steam:"), only_steam, submitted: false,
+        });
+        self.retry_after = None;
+        self.ensure_devices(Instant::now(), 1);
+        true
+    }
+
+    /// And turned off. `steam_controller`: one is in the hand, and keeps the pad that Aster alone can give it.
+    fn turn_off(&mut self, id: &str, steam_controller: bool) -> bool {
+        let Some(session) = self.sessions.get_mut(id) else { return false; };
+        if steam_controller && !session.steam {
+            if !std::mem::replace(&mut session.only_steam, true) {
+                // The first place is free again, or the Steam Controller would stay the second player of nobody.
+                for seat in &mut self.seats { (seat.holder, seat.key) = (None, None); }
+            }
+            return false;
+        }
+        self.sessions.remove(id);
+        self.settle();
+        true
+    }
+
     fn settle(&mut self) {
         if self.sessions.is_empty() {
-            self.device = None;
+            self.seats = Default::default();
+            self.gates.clear();
             self.retry_after = None;
-            self.control = InputGate::default();
-            self.rumble = Rumble::default();
             self.told = None;
         }
     }
@@ -320,30 +414,58 @@ impl<D: Controller> Bridge<D> {
 
 pub(crate) fn requested() -> bool { REQUESTED.load(Ordering::Acquire) }
 
+/// The game in front has an Xbox pad of Aster's and was not started through Steam: a Steam Controller plays
+/// there through Aster, whether Steam is open or not.
+pub(crate) fn plays(front: Option<GameProcess>) -> bool {
+    front.filter(|_| requested()).is_some_and(|front| BRIDGE.lock().unwrap_or_else(|error| error.into_inner()).plays(front))
+}
+
+/// Of the pads connected, only the Steam Controller plays through Aster in the game in front.
+pub(crate) fn only_steam_controller(front: Option<GameProcess>) -> bool {
+    requested() && BRIDGE.lock().unwrap_or_else(|error| error.into_inner()).only_steam(front)
+}
+
+/// An emulated game has an Xbox pad of Aster's, from its launch to its end.
+pub(crate) fn emulating() -> bool {
+    requested() && BRIDGE.lock().unwrap_or_else(|error| error.into_inner()).sessions.keys().any(|id| id.starts_with("custom:emu-"))
+}
+
+/// A virtual pad exists.
+pub(crate) fn made() -> bool { requested() && BRIDGE.lock().unwrap_or_else(|error| error.into_inner()).devices() != 0 }
+
+/// An emulated game has no program of its own in the library, so nothing says it is in front: its session knows the
+/// emulator that shows it. Only where the Steam Controller alone plays through Aster.
+pub(crate) fn emulator_in_front(pid: u32) -> Option<GameProcess> {
+    if pid == 0 || !requested() { return None; }
+    let front = GameProcess { pid, created: crate::launch_curtain::live_process_creation(pid)? };
+    BRIDGE.lock().unwrap_or_else(|error| error.into_inner())
+        .emulator(front, |id| crate::launcher::current_game_audio_process(id, front)).then_some(front)
+}
+
 // A game may enumerate XInput only at startup. Never claim an idle slot ahead
 // of an existing controller. Unknown driver errors are not evidence of absence.
 fn reserve_before_launch(connected: bool, other_pad: bool, mut vacant: impl FnMut(u32) -> bool) -> bool {
     connected || (!other_pad && (0..4).all(&mut vacant))
 }
 
-pub(crate) fn prepare(id: &str, requested_at: Instant, connected: bool, launch: std::sync::Weak<()>) {
+pub(crate) fn prepare(id: &str, requested_at: Instant, connected: bool, idle: bool, steam: bool, only_steam: bool, launch: std::sync::Weak<()>) {
     use windows::Win32::UI::Input::XboxController::{XInputGetCapabilities, XINPUT_CAPABILITIES, XINPUT_FLAG};
     // Raw Input can see a DualSense before SDL can open it. Only discount that
     // specific fallback. Another SDL pad or an uncertain XInput slot still wins.
     let other_pad = crate::guide::sdl_pad_connected()
         || (crate::guide::gamepad_connected() && !crate::guide::xbox_bridge_pad_connected());
-    let reserve = reserve_before_launch(connected, other_pad, |slot| {
+    let reserve = (connected || idle) && reserve_before_launch(connected, other_pad, |slot| {
         let status = unsafe { XInputGetCapabilities(slot, XINPUT_FLAG(0), &mut XINPUT_CAPABILITIES::default()) };
         status == windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED
     });
     let mut bridge = BRIDGE.lock().unwrap_or_else(|error| error.into_inner());
     if bridge.sessions.get(id).is_some_and(|old| old.requested_at >= requested_at) { return; }
-    bridge.sessions.insert(id.to_owned(), Session { launch, requested_at, renderer: None, kept: false, live: false, submitted: false });
+    bridge.sessions.insert(id.to_owned(), Session { launch, requested_at, renderer: None, kept: false, live: false, steam, only_steam, submitted: false });
     REQUESTED.store(true, Ordering::Release);
     // Older games enumerate XInput when they start; create the idle pad before spawning them.
-    if reserve { bridge.ensure_device(Instant::now()); }
-    else if bridge.device.is_none() {
-        crate::log::info(if other_pad { "virtual Xbox pad: reservation skipped, another controller present" }
+    if reserve { bridge.ensure_devices(Instant::now(), 1); }
+    else if bridge.devices() == 0 {
+        crate::log::info(if !idle && !connected { "virtual Xbox pad: made when a controller arrives" } else if other_pad { "virtual Xbox pad: reservation skipped, another controller present" }
             else { "virtual Xbox pad: reservation skipped, XInput bus not confirmed vacant" });
     }
 }
@@ -367,24 +489,19 @@ pub(crate) fn keep(id: &str, requested_at: Instant) {
     }
 }
 
-/// The player turned the Xbox pad on over the game in progress. It lasts as long as the game, or until turned off.
-pub(crate) fn start_live(id: &str, launched_at: Instant, renderer: Option<GameProcess>) {
+/// The player turned the Xbox pad on over the game in progress, or a Steam Controller arrived in it (`only_steam`).
+/// It lasts as long as the game, or until turned off.
+pub(crate) fn start_live(id: &str, launched_at: Instant, renderer: Option<GameProcess>, only_steam: bool) {
     let mut bridge = BRIDGE.lock().unwrap_or_else(|error| error.into_inner());
-    if bridge.sessions.contains_key(id) { return; }
-    bridge.sessions.insert(id.to_owned(), Session {
-        launch: std::sync::Weak::new(), requested_at: launched_at, renderer, kept: true, live: true, submitted: false,
-    });
+    if !bridge.turn_on(id, launched_at, renderer, only_steam) { return; }
     REQUESTED.store(true, Ordering::Release);
-    bridge.retry_after = None;
-    bridge.ensure_device(Instant::now());
-    crate::log::info(&format!("virtual Xbox pad: turned on during {id}"));
+    crate::log::info(&format!("virtual Xbox pad: turned on during {id}, steam_controller_only={only_steam}"));
 }
 
-pub(crate) fn stop_live(id: &str) {
+pub(crate) fn stop_live(id: &str, steam_controller: bool) {
     if !requested() { return; }
     let mut bridge = BRIDGE.lock().unwrap_or_else(|error| error.into_inner());
-    if bridge.sessions.remove(id).is_none() { return; }
-    bridge.settle();
+    if !bridge.turn_off(id, steam_controller) { return; }
     if bridge.sessions.is_empty() { REQUESTED.store(false, Ordering::Release); }
     crate::log::info(&format!("virtual Xbox pad: turned off during {id}"));
 }
@@ -414,10 +531,11 @@ fn pad_state(confirmed: bool, foreground: bool, active: bool, released: bool) ->
     else { "input gate open" }
 }
 
-/// Andrea, 14 Dec: «vibrazioni perse» with the DualSense shown as an Xbox pad. Returns what the game wants the
-/// pad to do now, for the caller to play on the real DualSense; all zero while the game is not in front.
-pub(crate) fn update(now: Instant, foreground: Option<GameProcess>, source: Option<(u32, impl FnOnce() -> XboxInput)>) -> Rumble {
-    if !requested() { return Rumble::default(); }
+/// Andrea, 14 Dec: «vibrazioni perse» with the DualSense shown as an Xbox pad. Returns what the game wants each
+/// real pad to do now, for the caller to play on it; all zero while the game is not in front.
+/// `sources` are all the real pads to turn into Xbox ones, the one in use first.
+pub(crate) fn update<F: FnOnce() -> XboxInput>(now: Instant, foreground: Option<GameProcess>, sources: Vec<Source<'_, F>>) -> Vec<(u32, Rumble)> {
+    if !requested() { return Vec::new(); }
     // A game whose window was never confirmed: it is the one in front that belongs to it. Core 3.4.0: looked at
     // again whenever another window comes in front (a launcher or splash taken first, a game that restarted itself
     // as a new process), and asked of the launcher with the bridge's lock let go, so neither waits on the other.
@@ -440,63 +558,97 @@ pub(crate) fn update(now: Instant, foreground: Option<GameProcess>, source: Opti
         }
     } else if let Ok(mut last) = LAST_FRONT.lock() { *last = None; }
     let mut bridge = BRIDGE.lock().unwrap_or_else(|error| error.into_inner());
-    let rumble = bridge.tick(now, foreground, source);
+    let rumble = bridge.tick(now, foreground, sources);
     if bridge.sessions.is_empty() { REQUESTED.store(false, Ordering::Release); }
     rumble
 }
 
 impl<D: Controller> Bridge<D> {
-    fn tick(&mut self, now: Instant, foreground: Option<GameProcess>, source: Option<(u32, impl FnOnce() -> XboxInput)>) -> Rumble {
+    /// Who sits where. A pad keeps its player for the whole game and finds it again when it comes back. One never seated
+    /// takes the first free place when it is used, so a pad picked up in place of one that went off goes on as that player.
+    fn seat(&mut self, connected: &[(u32, &str)]) {
+        for seat in &mut self.seats {
+            if seat.holder.is_some_and(|holder| connected.iter().all(|(id, _)| *id != holder)) { seat.holder = None; }
+        }
+        for (id, key) in connected.iter().filter(|(_, key)| !key.is_empty()) {
+            if self.seats.iter().any(|seat| seat.holder == Some(*id)) { continue; }
+            if let Some(seat) = self.seats.iter_mut().find(|seat| seat.holder.is_none() && seat.key.as_deref() == Some(*key)) { seat.take(*id, key); }
+        }
+        // The pad that started the game is the first player, without waiting for a press.
+        if let Some((id, key)) = connected.first().filter(|_| self.seats.iter().all(|seat| seat.key.is_none())) { self.seats[0].take(*id, key); }
+    }
+
+    fn tick<F: FnOnce() -> XboxInput>(&mut self, now: Instant, foreground: Option<GameProcess>, sources: Vec<Source<'_, F>>) -> Vec<(u32, Rumble)> {
         self.sessions.retain(|_, session| session.renderer.is_some() || session.kept
             || now.saturating_duration_since(session.requested_at) < Duration::from_secs(180) || session.launch.strong_count() != 0);
         self.settle();
-        if self.sessions.is_empty() { return self.rumble; }
+        if self.sessions.is_empty() { return Vec::new(); }
 
-        // The game owns the virtual slot. An SDL rescan, temporary disconnect or Alt+Tab
-        // only parks it at neutral, even when the game cannot enumerate a replacement.
-        let connected = source.is_some();
-        if connected { self.ensure_device(now); }
-        let Some(device) = self.device.as_mut() else { return Rumble::default(); };
+        // The game owns the virtual pads. An SDL rescan, temporary disconnect or Alt+Tab
+        // only parks them at neutral, even when the game cannot enumerate a replacement.
+        // Each connected pad has one from the start: some games look for pads only once.
+        self.ensure_devices(now, sources.len());
+        let connected: Vec<(u32, &str)> = sources.iter().map(|source| (source.id, source.key)).collect();
+        self.seat(&connected);
+        if self.devices() == 0 { return Vec::new(); }
         let active = foreground.filter(|front| self.sessions.values().any(|session| session.renderer == Some(*front)));
-        let previous = self.control.owner;
-        let input = if let (Some(renderer), Some((id, read))) = (active, source) {
-            self.control.input((renderer, id), read())
-        } else {
-            self.control = InputGate::default();
-            XboxInput::default()
-        };
-        let state = if !connected { "physical pad unavailable, virtual slot idle" } else {
+        self.gates.retain(|id, _| active.is_some() && connected.iter().any(|(known, _)| known == id));
+        let mut inputs = [XboxInput::default(); SEATS];
+        if let Some(renderer) = active {
+            for Source { id, key, read } in sources {
+                let input = self.gates.entry(id).or_default().input((renderer, id), read());
+                let mut at = self.seats.iter().position(|seat| seat.holder == Some(id));
+                if at.is_none() && !input.at_rest() {
+                    at = self.seats.iter().position(|seat| seat.holder.is_none() && seat.device.is_some());
+                    if let Some(at) = at {
+                        self.seats[at].take(id, key);
+                        crate::log::info(&format!("virtual Xbox pad: another controller plays as player {}", at + 1));
+                    }
+                }
+                if let Some(at) = at { inputs[at] = input; }
+            }
+        }
+        let state = if connected.is_empty() { "physical pad unavailable, virtual slot idle" } else {
             pad_state(active.is_some() || self.sessions.values().any(|session| session.renderer.is_some()),
-                foreground.is_some(), active.is_some(), self.control.released())
+                foreground.is_some(), active.is_some(), self.gates.values().all(InputGate::released))
         };
         if self.told != Some(state) {
             self.told = Some(state);
             crate::log::info(&format!("virtual Xbox pad: {state}"));
         }
-        match device.update(input) {
-            Err(error) => {
-                crate::log::warn(&format!("DualSense Xbox One input interrupted: {error}"));
-                self.device = None;
-                self.control = InputGate::default();
-                self.retry_after = Some(now + Duration::from_secs(1));
-                self.rumble = Rumble::default();
-                return self.rumble;
-            }
-            Ok(true) if active.is_some() => {
-                if let Some(session) = self.sessions.values_mut().find(|session| session.renderer == active && !session.submitted) {
-                    session.submitted = true;
-                    crate::log::info(&format!("virtual Xbox pad: first non-neutral report accepted by driver elapsed_ms={}",
-                        now.saturating_duration_since(session.requested_at).as_millis()));
+        let mut wanted = Vec::new();
+        for (seat, input) in self.seats.iter_mut().zip(inputs) {
+            let owner = active.zip(seat.holder);
+            let previous = std::mem::replace(&mut seat.owner, owner);
+            let Some(device) = seat.device.as_mut() else { seat.rumble = Rumble::default(); continue; };
+            match device.update(input) {
+                Err(error) => {
+                    crate::log::warn(&format!("DualSense Xbox One input interrupted: {error}"));
+                    seat.device = None;
+                    seat.owner = None;
+                    seat.rumble = Rumble::default();
+                    // What is held now stays out of the pad made next.
+                    if let Some(holder) = seat.holder { self.gates.remove(&holder); }
+                    self.retry_after = Some(now + Duration::from_secs(1));
+                    continue;
                 }
+                Ok(true) if active.is_some() => {
+                    if let Some(session) = self.sessions.values_mut().find(|session| session.renderer == active && !session.submitted) {
+                        session.submitted = true;
+                        crate::log::info(&format!("virtual Xbox pad: first non-neutral report accepted by driver elapsed_ms={}",
+                            now.saturating_duration_since(session.requested_at).as_millis()));
+                    }
+                }
+                Ok(_) => {}
             }
-            Ok(_) => {}
+            // Poll while parked, too. Never renew a previous game's vibration after the handoff.
+            let feedback = device.feedback();
+            if owner.is_none() || previous != owner {
+                seat.rumble = Rumble::default();
+            } else if let Some(rumble) = feedback { seat.rumble = rumble; }
+            if let Some(holder) = seat.holder { wanted.push((holder, seat.rumble)); }
         }
-        // Poll while parked, too. Never renew a previous game's vibration after the handoff.
-        let feedback = device.feedback();
-        if self.control.owner.is_none() || previous != self.control.owner {
-            self.rumble = Rumble::default();
-        } else if let Some(rumble) = feedback { self.rumble = rumble; }
-        self.rumble
+        wanted
     }
 }
 
@@ -545,16 +697,32 @@ mod tests {
         }
     }
 
+    impl Bridge<TestPad> {
+        fn first(&self) -> &TestPad { self.seats[0].device.as_ref().unwrap() }
+
+        fn one<F: FnOnce() -> XboxInput>(&mut self, now: Instant, foreground: Option<GameProcess>, source: Option<(u32, F)>) -> Rumble {
+            let sources = source.into_iter().map(|(id, read)| Source { id, key: "pad", read }).collect();
+            self.tick(now, foreground, sources).first().map_or([0; 4], |(_, rumble)| *rumble)
+        }
+
+        /// The pads connected, each with its serial number and what it holds down; then what each virtual pad says.
+        fn all(&mut self, now: Instant, pads: &[(u32, &str, XboxInput)]) -> [Option<XboxInput>; 4] {
+            let sources = pads.iter().map(|&(id, key, input)| Source { id, key, read: move || input }).collect();
+            self.tick(now, Some(FIRST), sources);
+            std::array::from_fn(|at| self.seats[at].device.as_ref().map(|pad| pad.last))
+        }
+    }
+
     fn game(now: Instant, renderer: GameProcess) -> Session {
-        Session { launch: std::sync::Weak::new(), requested_at: now, renderer: Some(renderer), kept: false, live: false, submitted: false }
+        Session { launch: std::sync::Weak::new(), requested_at: now, renderer: Some(renderer), kept: false, live: false, steam: false, only_steam: false, submitted: false }
     }
 
     fn playing(now: Instant) -> Bridge<TestPad> {
         let mut bridge = Bridge::<TestPad>::default();
         bridge.sessions.insert("first".into(), game(now, FIRST));
-        bridge.tick(now, Some(FIRST), Some((1, XboxInput::default)));
+        bridge.one(now, Some(FIRST), Some((1, XboxInput::default)));
         // A reopened device would have a different slot, even if its first report is neutral.
-        bridge.device.as_mut().unwrap().slot = 3;
+        bridge.seats[0].device.as_mut().unwrap().slot = 3;
         bridge
     }
 
@@ -570,24 +738,24 @@ mod tests {
         let start = Instant::now();
         let mut bridge = Bridge::<TestPad>::default();
         bridge.sessions.insert("late".into(), game(start, FIRST));
-        if reserve_before_launch(false, false, |_| true) { bridge.ensure_device(start); }
-        bridge.device.as_mut().unwrap().slot = 7;
+        if reserve_before_launch(false, false, |_| true) { bridge.ensure_devices(start, 1); }
+        bridge.seats[0].device.as_mut().unwrap().slot = 7;
         let mut now = start;
         for id in [42, 77] {
             now += Duration::from_secs(3600);
             let off = None::<(u32, fn() -> XboxInput)>;
-            assert_eq!(bridge.tick(now, Some(FIRST), off), [0; 4]);
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-            bridge.tick(now, Some(FIRST), Some((id, pressed)));
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-            bridge.tick(now, Some(FIRST), Some((id, XboxInput::default)));
-            bridge.tick(now, Some(FIRST), Some((id, pressed)));
-            assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
-            assert_eq!(bridge.device.as_ref().unwrap().slot, 7);
+            assert_eq!(bridge.one(now, Some(FIRST), off), [0; 4]);
+            assert_eq!(bridge.first().last, XboxInput::default());
+            bridge.one(now, Some(FIRST), Some((id, pressed)));
+            assert_eq!(bridge.first().last, XboxInput::default());
+            bridge.one(now, Some(FIRST), Some((id, XboxInput::default)));
+            bridge.one(now, Some(FIRST), Some((id, pressed)));
+            assert_eq!(bridge.first().last, pressed());
+            assert_eq!(bridge.first().slot, 7);
         }
         bridge.finish("late", start, false);
-        bridge.tick(now, Some(FIRST), Some((77, pressed)));
-        assert!(bridge.device.is_none() && bridge.control.owner.is_none());
+        bridge.one(now, Some(FIRST), Some((77, pressed)));
+        assert!(bridge.devices() == 0 && bridge.gates.is_empty());
     }
 
     #[test]
@@ -599,20 +767,20 @@ mod tests {
             launch: std::sync::Arc::downgrade(&lease), renderer: None, ..game(start, FIRST)
         });
         let now = start + Duration::from_secs(265);
-        bridge.tick(now, None, Some((1, pressed)));
-        assert_eq!(bridge.device.as_ref().unwrap().slot, 3);
+        bridge.one(now, None, Some((1, pressed)));
+        assert_eq!(bridge.first().slot, 3);
         bridge.sessions.get_mut("first").unwrap().renderer = Some(FIRST);
         drop(lease);
         for away in [None, Some(SECOND), None].into_iter().cycle().take(12) {
-            bridge.tick(now, away, Some((1, pressed)));
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-            bridge.tick(now, Some(FIRST), Some((1, XboxInput::default)));
-            bridge.tick(now, Some(FIRST), Some((1, pressed)));
-            assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
-            assert_eq!(bridge.device.as_ref().unwrap().slot, 3);
+            bridge.one(now, away, Some((1, pressed)));
+            assert_eq!(bridge.first().last, XboxInput::default());
+            bridge.one(now, Some(FIRST), Some((1, XboxInput::default)));
+            bridge.one(now, Some(FIRST), Some((1, pressed)));
+            assert_eq!(bridge.first().last, pressed());
+            assert_eq!(bridge.first().slot, 3);
         }
         bridge.finish("first", start, false);
-        assert!(bridge.device.is_none());
+        assert!(bridge.devices() == 0);
     }
 
     #[test]
@@ -620,17 +788,17 @@ mod tests {
         let now = Instant::now();
         let mut bridge = playing(now);
         for away in [None, Some(SECOND), Some(GameProcess { pid: FIRST.pid, created: 999 })] {
-            bridge.device.as_ref().unwrap().feedback.set(Some(VIBRATION));
-            assert_eq!(bridge.tick(now, Some(FIRST), Some((1, pressed))), VIBRATION);
-            assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
-            assert_eq!(bridge.tick(now, away, Some((1, || -> XboxInput { panic!("read while parked") }))), [0; 4]);
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-            bridge.tick(now, Some(FIRST), Some((1, pressed)));
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-            bridge.tick(now, Some(FIRST), Some((1, XboxInput::default)));
-            assert_eq!(bridge.tick(now, Some(FIRST), Some((1, pressed))), [0; 4]);
-            assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
-            assert_eq!(bridge.device.as_ref().unwrap().slot, 3);
+            bridge.first().feedback.set(Some(VIBRATION));
+            assert_eq!(bridge.one(now, Some(FIRST), Some((1, pressed))), VIBRATION);
+            assert_eq!(bridge.first().last, pressed());
+            assert_eq!(bridge.one(now, away, Some((1, || -> XboxInput { panic!("read while parked") }))), [0; 4]);
+            assert_eq!(bridge.first().last, XboxInput::default());
+            bridge.one(now, Some(FIRST), Some((1, pressed)));
+            assert_eq!(bridge.first().last, XboxInput::default());
+            bridge.one(now, Some(FIRST), Some((1, XboxInput::default)));
+            assert_eq!(bridge.one(now, Some(FIRST), Some((1, pressed))), [0; 4]);
+            assert_eq!(bridge.first().last, pressed());
+            assert_eq!(bridge.first().slot, 3);
         }
     }
 
@@ -638,21 +806,21 @@ mod tests {
     fn unplug_and_reconnect_with_a_new_sdl_id_keep_the_virtual_slot() {
         let now = Instant::now();
         let mut bridge = playing(now);
-        bridge.tick(now, Some(FIRST), Some((1, pressed)));
+        bridge.one(now, Some(FIRST), Some((1, pressed)));
         let later = now + Duration::from_secs(3600);
         for time in [now, later] {
-            bridge.device.as_ref().unwrap().feedback.set(Some(VIBRATION));
-            assert_eq!(bridge.tick(time, Some(FIRST), None::<(u32, fn() -> XboxInput)>), [0; 4]);
-            assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
+            bridge.first().feedback.set(Some(VIBRATION));
+            assert_eq!(bridge.one(time, Some(FIRST), None::<(u32, fn() -> XboxInput)>), [0; 4]);
+            assert_eq!(bridge.first().last, XboxInput::default());
         }
-        bridge.tick(later, Some(FIRST), Some((12, pressed)));
-        assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
-        bridge.tick(later, Some(FIRST), Some((12, XboxInput::default)));
-        bridge.tick(later, Some(FIRST), Some((12, pressed)));
-        assert_eq!(bridge.device.as_ref().unwrap().slot, 3);
-        assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
+        bridge.one(later, Some(FIRST), Some((12, pressed)));
+        assert_eq!(bridge.first().last, XboxInput::default());
+        bridge.one(later, Some(FIRST), Some((12, XboxInput::default)));
+        bridge.one(later, Some(FIRST), Some((12, pressed)));
+        assert_eq!(bridge.first().slot, 3);
+        assert_eq!(bridge.first().last, pressed());
         bridge.finish("first", now, false);
-        assert!(bridge.device.is_none() && bridge.control.owner.is_none());
+        assert!(bridge.devices() == 0 && bridge.gates.is_empty());
     }
 
     #[test]
@@ -675,20 +843,91 @@ mod tests {
         let now = Instant::now();
         let mut bridge = playing(now);
         bridge.sessions.insert("second".into(), game(now, SECOND));
-        bridge.device.as_ref().unwrap().feedback.set(Some(VIBRATION));
-        assert_eq!(bridge.tick(now, Some(FIRST), Some((1, pressed))), VIBRATION);
-        bridge.device.as_ref().unwrap().feedback.set(Some(VIBRATION));
-        assert_eq!(bridge.tick(now, Some(SECOND), Some((1, pressed))), [0; 4]);
-        assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
+        bridge.first().feedback.set(Some(VIBRATION));
+        assert_eq!(bridge.one(now, Some(FIRST), Some((1, pressed))), VIBRATION);
+        bridge.first().feedback.set(Some(VIBRATION));
+        assert_eq!(bridge.one(now, Some(SECOND), Some((1, pressed))), [0; 4]);
+        assert_eq!(bridge.first().last, XboxInput::default());
         bridge.finish("first", now, false);
-        bridge.tick(now, Some(SECOND), Some((1, XboxInput::default)));
-        bridge.device.as_ref().unwrap().feedback.set(Some(VIBRATION));
-        assert_eq!(bridge.tick(now, Some(SECOND), Some((1, pressed))), VIBRATION);
-        assert_eq!(bridge.device.as_ref().unwrap().slot, 3);
-        assert_eq!(bridge.device.as_ref().unwrap().last, pressed());
+        bridge.one(now, Some(SECOND), Some((1, XboxInput::default)));
+        bridge.first().feedback.set(Some(VIBRATION));
+        assert_eq!(bridge.one(now, Some(SECOND), Some((1, pressed))), VIBRATION);
+        assert_eq!(bridge.first().slot, 3);
+        assert_eq!(bridge.first().last, pressed());
         bridge.finish("second", now, false);
-        assert!(bridge.device.is_none());
-        assert_eq!(bridge.rumble, [0; 4]);
+        assert!(bridge.devices() == 0);
+        assert_eq!(bridge.seats[0].rumble, [0; 4]);
+    }
+
+    #[test]
+    fn a_steam_controller_plays_through_aster_only_in_a_game_with_its_pad_not_started_through_steam() {
+        let now = Instant::now();
+        let mut bridge = Bridge::<TestPad>::default();
+        bridge.sessions.insert("epic:1".into(), game(now, FIRST));
+        // The pad could not be made: the game is better off with what Steam sends.
+        assert!(!bridge.plays(FIRST));
+        bridge.ensure_devices(now, 1);
+        bridge.sessions.insert("steam:2".into(), Session { steam: true, ..game(now, SECOND) });
+        assert!(bridge.plays(FIRST) && !bridge.plays(SECOND));
+    }
+
+    #[test]
+    fn a_pad_made_for_the_steam_controller_leaves_the_others_to_the_game() {
+        let now = Instant::now();
+        let mut bridge = Bridge::<TestPad>::default();
+        bridge.sessions.insert("epic:1".into(), Session { only_steam: true, ..game(now, FIRST) });
+        assert!(bridge.only_steam(Some(FIRST)) && bridge.only_steam(None));
+        // Another game, open behind it, turns every pad into an Xbox one.
+        bridge.sessions.insert("epic:2".into(), game(now, SECOND));
+        assert!(bridge.only_steam(Some(FIRST)) && !bridge.only_steam(Some(SECOND)) && !bridge.only_steam(None));
+    }
+
+    #[test]
+    fn an_emulator_is_in_front_only_for_the_steam_controller_and_only_with_its_own_process() {
+        let now = Instant::now();
+        let mut bridge = Bridge::<TestPad>::default();
+        let emulated = |only_steam, renderer, kept| Session { only_steam, renderer, kept, ..game(now, FIRST) };
+        bridge.sessions.insert("custom:emu-1".into(), emulated(true, Some(FIRST), false));
+        assert!(bridge.emulator(FIRST, |_| false));
+        assert!(!bridge.emulator(SECOND, |_| true) && !bridge.emulator(GameProcess { pid: FIRST.pid, created: 999 }, |_| true));
+        // Its window not confirmed yet, or never: then what runs for that game counts.
+        bridge.sessions.insert("custom:emu-1".into(), emulated(true, None, false));
+        assert!(!bridge.emulator(FIRST, |_| true));
+        bridge.sessions.insert("custom:emu-1".into(), emulated(true, None, true));
+        assert!(bridge.emulator(FIRST, |id| id == "custom:emu-1") && !bridge.emulator(FIRST, |_| false));
+        // Turned on by hand for the other pads, and a game of the PC: as before.
+        bridge.sessions.insert("custom:emu-1".into(), emulated(false, Some(FIRST), true));
+        bridge.sessions.insert("epic:1".into(), emulated(true, Some(SECOND), true));
+        assert!(!bridge.emulator(FIRST, |_| true) && !bridge.emulator(SECOND, |_| true));
+    }
+
+    #[test]
+    fn turning_the_xbox_pad_on_and_off_in_a_game_never_takes_it_from_the_steam_controller() {
+        let now = Instant::now();
+        let mut bridge = Bridge::<TestPad>::default();
+        // The Steam Controller arrives in the game, then the player wants the DualSense as an Xbox pad too.
+        assert!(bridge.turn_on("epic:1", now, Some(FIRST), true));
+        assert!(bridge.plays(FIRST) && bridge.only_steam(Some(FIRST)));
+        // The game goes on in another process, and is played with the Steam Controller there.
+        assert!(!bridge.turn_on("epic:1", now, Some(SECOND), true) && bridge.plays(SECOND) && !bridge.plays(FIRST));
+        assert!(!bridge.turn_on("epic:1", now, Some(FIRST), true));
+        bridge.all(now, &[(4, "", pressed())]);
+        assert!(!bridge.turn_on("epic:1", now, Some(FIRST), false));
+        assert!(!bridge.only_steam(Some(FIRST)));
+        // A Steam Controller that comes back does not undo that choice.
+        assert!(!bridge.turn_on("epic:1", now, Some(FIRST), true));
+        assert!(!bridge.only_steam(Some(FIRST)));
+        let rest = XboxInput::default();
+        for _ in 0..2 { bridge.all(now, &[(8, "dualsense", rest), (4, "", rest)]); }
+        assert_eq!(bridge.all(now, &[(8, "dualsense", rest), (4, "", pressed())]), [Some(rest), Some(pressed()), None, None]);
+        // Off again: the Steam Controller alone, and first.
+        assert!(!bridge.turn_off("epic:1", true));
+        assert!(bridge.only_steam(Some(FIRST)));
+        assert_eq!(bridge.all(now, &[(4, "", pressed())]), [Some(pressed()), Some(rest), None, None]);
+        // With no Steam Controller, off is off. In a game of Steam's it always is.
+        assert!(bridge.turn_off("epic:1", false) && bridge.devices() == 0);
+        assert!(bridge.turn_on("steam:2", now, Some(SECOND), false) && bridge.turn_off("steam:2", true));
+        assert!(!bridge.turn_off("steam:2", true));
     }
 
     #[test]
@@ -699,23 +938,81 @@ mod tests {
         bridge.sessions.insert("pending".into(), Session { renderer: None, ..game(now, SECOND) });
         bridge.finish("slow", now, true);
         bridge.finish("slow", now - Duration::from_secs(1), false);
-        bridge.tick(now + Duration::from_secs(181), None, Some((1, pressed)));
+        bridge.one(now + Duration::from_secs(181), None, Some((1, pressed)));
         assert!(bridge.sessions.contains_key("slow") && !bridge.sessions.contains_key("pending"));
-        assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
+        assert_eq!(bridge.first().last, XboxInput::default());
         bridge.finish("slow", now, false);
-        assert!(bridge.device.is_none());
+        assert!(bridge.devices() == 0);
     }
 
     #[test]
     fn only_a_driver_failure_reopens_the_device_and_neutralizes_held_input() {
         let now = Instant::now();
         let mut bridge = playing(now);
-        bridge.device.as_mut().unwrap().failed = true;
-        assert_eq!(bridge.tick(now, Some(FIRST), Some((1, pressed))), [0; 4]);
-        bridge.tick(now + Duration::from_millis(999), Some(FIRST), Some((1, pressed)));
-        assert!(bridge.device.is_none());
-        bridge.tick(now + Duration::from_secs(1), Some(FIRST), Some((1, pressed)));
-        assert_eq!(bridge.device.as_ref().unwrap().last, XboxInput::default());
+        bridge.seats[0].device.as_mut().unwrap().failed = true;
+        assert_eq!(bridge.one(now, Some(FIRST), Some((1, pressed))), [0; 4]);
+        bridge.one(now + Duration::from_millis(999), Some(FIRST), Some((1, pressed)));
+        assert!(bridge.devices() == 0);
+        bridge.one(now + Duration::from_secs(1), Some(FIRST), Some((1, pressed)));
+        assert_eq!(bridge.first().last, XboxInput::default());
+    }
+
+    #[test]
+    fn two_pads_of_one_model_are_two_players_and_each_feels_its_own_vibration() {
+        let now = Instant::now();
+        let (rest, b) = (XboxInput::default(), XboxInput { buttons: 1 << 13, ..Default::default() });
+        let mut bridge = Bridge::<TestPad>::default();
+        bridge.sessions.insert("first".into(), game(now, FIRST));
+        // The second in the list was connected first; the one in use comes first and is player one.
+        for _ in 0..2 { bridge.all(now, &[(8, "two", rest), (4, "one", rest)]); }
+        assert_eq!(bridge.devices(), 2);
+        assert_eq!(bridge.all(now, &[(8, "two", pressed()), (4, "one", b)]), [Some(pressed()), Some(b), None, None]);
+        // The order of the list says nothing any more.
+        assert_eq!(bridge.all(now, &[(4, "one", b), (8, "two", rest)]), [Some(rest), Some(b), None, None]);
+        bridge.seats[1].device.as_ref().unwrap().feedback.set(Some(VIBRATION));
+        let read = || rest;
+        let wanted = bridge.tick(now, Some(FIRST), vec![Source { id: 8, key: "two", read }, Source { id: 4, key: "one", read }]);
+        assert_eq!(wanted, [(8, [0; 4]), (4, VIBRATION)]);
+        // Player one goes off and comes back, connected anew: the same player, and player two never moved.
+        assert_eq!(bridge.all(now, &[(4, "one", b)]), [Some(rest), Some(b), None, None]);
+        bridge.all(now, &[(4, "one", b), (12, "two", rest)]);
+        assert_eq!(bridge.all(now, &[(4, "one", b), (12, "two", pressed())]), [Some(pressed()), Some(b), None, None]);
+        bridge.finish("first", now, false);
+        assert!(bridge.devices() == 0 && bridge.seats.iter().all(|seat| seat.holder.is_none() && seat.key.is_none()));
+    }
+
+    #[test]
+    fn two_pads_off_together_come_back_each_as_the_same_player() {
+        let now = Instant::now();
+        let rest = XboxInput::default();
+        let mut bridge = Bridge::<TestPad>::default();
+        bridge.sessions.insert("first".into(), game(now, FIRST));
+        for _ in 0..2 { bridge.all(now, &[(1, "dualsense", rest), (2, "steam", rest)]); }
+        assert_eq!(bridge.all(now, &[(1, "dualsense", rest), (2, "steam", pressed())])[..2], [Some(rest), Some(pressed())]);
+        bridge.all(now, &[]);
+        // The second is back first, under a new number: it does not take the place of the first.
+        bridge.all(now, &[(7, "steam", rest)]);
+        assert_eq!(bridge.all(now, &[(7, "steam", pressed())])[..2], [Some(rest), Some(pressed())]);
+    }
+
+    #[test]
+    fn a_pad_joins_during_the_game_and_a_spare_one_goes_on_for_one_that_went_off() {
+        let now = Instant::now();
+        let rest = XboxInput::default();
+        let mut bridge = playing(now);
+        // It has its virtual pad at once, and takes it with the first press, which the game gets.
+        assert_eq!(bridge.all(now, &[(1, "pad", rest), (2, "spare", rest)])[..3], [Some(rest), Some(rest), None]);
+        assert_eq!(bridge.seats[1].holder, None);
+        // The first runs out of charge before the spare was ever used: the spare is player one.
+        bridge.all(now, &[(2, "spare", rest)]);
+        assert_eq!(bridge.all(now, &[(2, "spare", pressed())])[..2], [Some(pressed()), Some(rest)]);
+        // Back again, its place is taken: it plays as the second.
+        bridge.all(now, &[(2, "spare", rest), (3, "pad", rest)]);
+        assert_eq!(bridge.all(now, &[(2, "spare", rest), (3, "pad", pressed())])[..2], [Some(rest), Some(pressed())]);
+        // No more than four, and two pads that tell nothing of themselves are still two.
+        let many: Vec<_> = (10..16).map(|id| (id, "", pressed())).collect();
+        for _ in 0..6 { bridge.all(now, &many); }
+        assert_eq!(bridge.devices(), 4);
     }
 
     #[test]

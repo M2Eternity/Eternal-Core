@@ -1,0 +1,13 @@
+SDL3.dll here is SDL 3.2.26 (https://github.com/libsdl-org/SDL, zlib licence) built from the official source with this
+one change, so that the sound of a DualSense's microphone is not read as its buttons and sticks.
+
+--- a/src/joystick/hidapi/SDL_hidapi_ps5.c
++++ b/src/joystick/hidapi/SDL_hidapi_ps5.c
+@@ static bool HIDAPI_DriverPS5_IsPacketValid
+     case k_EPS5ReportIdBluetoothState:
++        // Changed for Aster (not in the original SDL): with the microphone on, its audio comes in reports
++        // with this same id, a valid CRC and type 2 in the low nibble of byte 1. They are not input.
++        if (size > 1 && (data[1] & 0x0F) == 2) {
++            break;
++        }
+         if (VerifyCRC(data, size)) {

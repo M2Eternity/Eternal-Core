@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityOrigin } from "../activityFlights";
 import { cancelBatch, enqueueBatch, hideBatch, isBatchPending, queuedDescription, showBatch, useBatchQueue, type Batch } from "../backgroundBatches";

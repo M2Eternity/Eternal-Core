@@ -1,5 +1,7 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./api";
+import { throughLauncher } from "./storeInstall";
 import type { Game } from "./types";
 
 export type AchievementLinks = { retroUser: string; retroKeySaved: boolean; retroEmulators: boolean; rpcs3Folder: string; retroGame: number | null };
@@ -15,8 +17,10 @@ export const successStoryGame = (game: Game) => game.source === "battlenet" && g
 export const chooseSuccessStoryProfile = (id: string) => invoke<void>("choose_success_story_profile", { id });
 
 export function achievementSource(game: Game) {
+  // A local game can keep its achievements itself: it is asked, and most have none.
+  if (game.source === "custom" && game.kind !== "app") return true;
   if (game.emulatorAchievements || game.emulationPlatform || game.id.startsWith("custom:emu-")) return true;
-  return successStoryGame(game) || ["steam", "xbox", "epic", "gog", "ea"].includes(game.source);
+  return successStoryGame(game) || ["steam", "xbox", "epic", "gog", "ea"].includes(game.source) || throughLauncher(game.source) && !!game.achievements;
 }
 
 export const RETRO_HOMEPAGE = "https://retroachievements.org/";

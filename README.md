@@ -26,6 +26,8 @@ The installer is currently unsigned. Windows may display a security warning when
 
 Aster brings together games from Steam, Xbox, Epic Games, GOG, Amazon, EA, Ubisoft and Battle.net. Depending on the store, you can also browse games you own but haven't installed and start a download from the library. You can browse the Game Pass catalog separately.
 
+Aster also brings in your games from Hydra, Kryoto, Ascendara and RecompLauncher, because it's made to work with whatever launcher you use. Supporting a launcher doesn't mean Aster promotes piracy.
+
 Covers, banners, backgrounds, logos and icons are available from SteamGridDB and supported stores.
 
 ### Game details

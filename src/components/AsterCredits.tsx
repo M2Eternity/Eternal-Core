@@ -68,7 +68,8 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
     { projects: [project("Spotifast", "https://github.com/crmne/spotifast"), project("Steamcord", "https://github.com/Necrosiak/Steamcord"), project("Achievements", "https://github.com/PSerban93/Achievements")],
       by: "Carmine Paolino · Necrosiak · JokerVerse" },
     { projects: [project("Open-Meteo", "https://open-meteo.com/"), project("PCGamingWiki", "https://www.pcgamingwiki.com/")] },
-    { projects: [project("BgUtils", "https://github.com/LuanRT/BgUtils")], by: "LuanRT" },
+    { projects: [project("BgUtils", "https://github.com/LuanRT/BgUtils"), project("Aeri", "https://github.com/grapedjuice/ytm-rs"), project("yt-dlp/ejs", "https://github.com/yt-dlp/ejs")], by: "LuanRT · grapedjuice · yt-dlp" },
+    { projects: [project("Spot5", "https://github.com/abhi245y/spot5"), project("Stremio Origin", "https://github.com/stremio-origin/webos"), project("Cover Art Archive", "https://coverartarchive.org/")], by: "abhi245y · Stremio Origin · Internet Archive" },
     { projects: [project("Retroscrappy", "https://github.com/RetroboxProject/retroscrappy")], by: "RetroboxProject" },
     { projects: [project("Arc", "https://github.com/ozaimoglu/arc"), project("RomMeta", "https://github.com/divanikus/rom-meta"), project("Comet", "https://github.com/imLinguin/comet")],
       by: "Arc contributors · divanikus · imLinguin" },
@@ -82,6 +83,12 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
       project("Vulkan Loader", "https://github.com/KhronosGroup/Vulkan-Loader")], by: "flightlessmango · crosire · Khronos Group" },
     { projects: [project("G-Helper", "https://github.com/seerge/g-helper"), project("Panel de Control", "https://github.com/Hooandee/panel-de-control"),
       project("Lenovo Legion Toolkit", "https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit")], by: "seerge · Hooandee · Lenovo Legion Toolkit team" },
+  ] },
+  { title: "Voice assistant", items: [
+    { projects: [project("Qwen3-TTS", "https://github.com/QwenLM/Qwen3-TTS"), project("Qwen3-ASR", "https://github.com/QwenLM/Qwen3-ASR"), project("Pocket TTS", "https://github.com/kyutai-labs/pocket-tts"), project("CrispASR", "https://github.com/CrispStrobe/CrispASR")], by: "Qwen · Kyutai · CrispStrobe" },
+    { projects: [project("Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"), project("FastConformer", "https://huggingface.co/nvidia/stt_it_fastconformer_hybrid_large_pc")], by: "NVIDIA" },
+    { projects: [project("whisper.cpp", "https://github.com/ggml-org/whisper.cpp"), project("llama.cpp", "https://github.com/ggml-org/llama.cpp"), project("sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx")], by: "ggml-org · k2-fsa" },
+    { projects: [project("dsz", "https://github.com/MaximumFreak/dsz"), project("DualSense Companion", "https://github.com/vingt-2/dualsense-companion")], by: "MaximumFreak · vingt-2" },
   ] },
   { title: "Bundled software", items: [
     { projects: [project("sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx"), project("ONNX Runtime", "https://github.com/microsoft/onnxruntime"), project("Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3")], by: "k2-fsa · Microsoft · NVIDIA (CC BY 4.0)" }, // Core 2.5.0: Core's own ears

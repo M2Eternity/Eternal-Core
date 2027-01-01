@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Signing in to Windows without the password, for a PC that starts in Gaming Mode like a console.
 //!
 //! It is Windows' own automatic sign-in (`AutoAdminLogon`). The person turns it on in Settings, and an

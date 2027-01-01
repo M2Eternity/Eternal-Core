@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 11 Dec: in title order the sagas were wrong — BioShock 2, Infinite, then BioShock; Watch Dogs: Legion before
 //! Watch_Dogs; the LEGO games starting with «The» apart; Vampire Crawlers before Vampire Survivors; Lightning Returns
 //! outside Final Fantasy XIII; Sonic all over the place. The library has no release date for most games, and the stores

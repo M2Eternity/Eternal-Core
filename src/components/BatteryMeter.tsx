@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 function BatteryBolt({ framed }: { framed: boolean }) {
   return <svg className="battery-bolt" viewBox={framed ? "0 0 23 24" : "0 0 24 24"} aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
 }

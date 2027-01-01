@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /** The catalogue may know a running time before a streamed file has been probed.
  * Only use the selected episode's own length, never a series-wide average. */
 export function runtimeSeconds(value?: number | string): number | undefined {

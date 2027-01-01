@@ -706,8 +706,20 @@ async fn native_store_page(game: &Game, language: &str, year: Option<i32>) -> Op
             let hit = matching_hit(&hits, &game.name, year)?;
             Some(epic_enrich_hit(hit, language).await)
         }
+        "recomp" => recomp_details(&game.source_id, language == "english").await,
         _ => None,
     }
+}
+
+/// RecompLauncher's own catalog, read from this PC. It is in English.
+async fn recomp_details(id: &str, english: bool) -> Option<Value> {
+    #[cfg(windows)]
+    {
+        let id = id.to_owned();
+        return tauri::async_runtime::spawn_blocking(move || crate::library::recomp::details(&id, english)).await.ok()?;
+    }
+    #[cfg(not(windows))]
+    { let _ = (id, english); None }
 }
 
 /// Why a catalog gave nothing for a store game's page.
@@ -930,6 +942,13 @@ where
     if let Some(steam) = steam.filter(|page| !empty(page.get("videos"))) {
         add_steam_videos(&mut page, &steam);
         recovered["steamMedia"] = json!({ "videos": steam["videos"], "trailer": steam["trailer"] });
+    }
+    // No catalog has it in the player's language: RecompLauncher's English text is better than none.
+    if game.source == "recomp" && empty(page.get("description")) {
+        if let Some(own) = recomp_details(&game.source_id, true).await {
+            page = fill(page, own.clone());
+            recovered = fill(recovered, own);
+        }
     }
     // The next game with an empty page can be told from aster.log alone: which catalog said what.
     if empty(page.get("description")) {

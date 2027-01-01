@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Game improvements backed by the emulator's own game configuration.
 //! Match local settings and catalog entries by game identity. Raw codes stay in Rust.
 
@@ -51,10 +52,21 @@ const MAX_TEXT: u64 = 1_048_576;
 const MAX_MANUAL_GECKO: usize = 8_192;
 static EDIT: Mutex<()> = Mutex::new(());
 
-// File from Dolphin 2609b, the version pinned in emulator_portable.rs. The raw digest matches
-// what Dolphin verifies for this compact JSON. An updated or modified package may have another
-// allowlist, in which case we report unknown compatibility and leave enforcement to the emulator.
-const APPROVED_INIS_SHA1: &str = "12d8507e4ee3525f0fcd90049ed1b31c88eb7243";
+/// Dolphin has the digest of its own allowlist inside its program and refuses another one, so a list is the right one
+/// when its digest is in there, whatever the version. With a changed file the compatibility is reported as unknown and
+/// the emulator decides.
+fn dolphin_knows(program: &Path, digest: &[u8]) -> bool {
+    type Seen = (PathBuf, Option<std::time::SystemTime>, Vec<u8>, bool);
+    static LAST: Mutex<Option<Seen>> = Mutex::new(None);
+    let written = fs::metadata(program).and_then(|file| file.modified()).ok();
+    let mut last = LAST.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some((path, time, sum, known)) = &*last {
+        if path == program && *time == written && sum == digest { return *known; }
+    }
+    let known = fs::read(program).is_ok_and(|bytes| bytes.windows(digest.len()).any(|part| part == digest));
+    *last = Some((program.to_owned(), written, digest.to_owned(), known));
+    known
+}
 const GECKO: &str = "Gecko";
 const ENABLED: &str = "Gecko_Enabled";
 const DISABLED: &str = "Gecko_Disabled";
@@ -372,7 +384,7 @@ impl Dolphin {
         let list = read_optional(&self.system.join("ApprovedInis.json"))
             .ok()
             .flatten()?;
-        (format!("{:x}", Sha1::digest(list.as_bytes())) == APPROVED_INIS_SHA1)
+        dolphin_knows(&self.system.with_file_name("Dolphin.exe"), &Sha1::digest(list.as_bytes()))
             .then(|| serde_json::from_str(&list).ok())
             .flatten()
     }

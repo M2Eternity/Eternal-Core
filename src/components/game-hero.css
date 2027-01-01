@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .aster-fit-hero { position: absolute; inset: 0 0 auto; }
 /* A game's background always spans the whole width: one taller than the screen is cut at the bottom,
    never shrunk between two bands. */

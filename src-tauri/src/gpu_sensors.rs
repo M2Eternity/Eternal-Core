@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Temperature and memory of the graphics card, asked to Windows' own graphics kernel: one place for every maker,
 //! no administrator permission and nothing installed. A card or a driver that has no sensor answers zero.
 

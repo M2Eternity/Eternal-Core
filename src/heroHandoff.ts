@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /**
  * Home → game page: the hero's store line, logo and stats don't fade out and in again, they move
  * from where they are on the Home to where the page has them (and back on B). The page's copies are

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Exercises the actual host and DWM registration on a desktop that cannot be switched to.
 //! No input is generated. PrintWindow is restricted to our own test host.
 use super::{Host, Thumbnail};

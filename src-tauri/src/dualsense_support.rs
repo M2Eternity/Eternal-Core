@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Whether a PC game understands a DualSense by itself. Andrea, 23 Dec: a game that does not gets the virtual
 //! Xbox pad without the player asking; what the player chose in Properties always wins (launcher.rs).
 //!
@@ -278,10 +279,83 @@ fn steam_leaves_pad_now(appid: u32) -> bool {
     steam_leaves_pad(&(read(logs.join("controller_ui.previous.txt")) + "\n" + &read(logs.join("controller_ui.txt"))), appid)
 }
 
+/// «Controller type for games» in Settings › Devices is not on Automatic.
+fn chosen_for_all(app: &AppHandle) -> bool {
+    app.state::<AppState>().user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
+        .and_then(|prefs| prefs.get("gamePadType")).and_then(Value::as_str).is_some_and(|kind| matches!(kind, "xboxone" | "xbox360"))
+}
+
+/// Whether what a game supports decides the pad it sees, with the controllers connected now.
+#[cfg(windows)]
+pub(crate) fn matters(app: &AppHandle) -> bool {
+    crate::guide::physical_dualsense_connected()
+        || crate::guide::connected_pads().iter().any(|pad| pad.playstation) && chosen_for_all(app)
+}
+
+/// An Xbox pad for this game too, by that choice. The real pad stays in sight of the game, so not where the game reads
+/// it itself, nor where Steam makes a pad already: every press would come twice. Of Steam's own switches Aster only
+/// knows the one for the DualSense.
+#[cfg(windows)]
+fn xbox_pad_everywhere(app: &AppHandle, game: &Game) -> bool {
+    if !eligible(game) || !chosen_for_all(app) { return false; }
+    let dualsense = crate::guide::physical_dualsense_connected();
+    let reads = |answer: Answer| if !dualsense { answer.usb == Some(true) || answer.bluetooth == Some(true) }
+        else if crate::guide::dualsense_wireless() { answer.bluetooth == Some(true) } else { answer.usb == Some(true) };
+    let playstation = dualsense || crate::guide::connected_pads().iter().any(|pad| pad.playstation);
+    // With none connected yet, the one turned on later may be a DualSense, and the pad would be made then.
+    let other = !playstation && crate::guide::xbox_bridge_pad_connected();
+    if !other && known(app, &game.id).is_some_and(reads) { return false; }
+    game.source != "steam" || dualsense && !crate::guide::steam_controller_connected() && steam_number(app, game).is_some_and(steam_leaves_pad_now)
+}
+
+/// What Steam's log says it does with the pads right now: the layout it loaded last, empty when it leaves them alone.
+fn steam_moves_the_pad(log: &str) -> bool {
+    log.lines().rev().find_map(|line| line.split_once("Loaded Config for ")).is_some_and(|(_, rest)| !rest.trim_end().to_ascii_lowercase().ends_with("empty.vdf"))
+}
+
+/// Who else is reading a DualSense by itself right now: «steam» or «game». To them the voice of its microphone would look
+/// like the sticks moving. A game nobody describes counts, and so do the emulators, which read the pad on their own.
+#[cfg(windows)]
+pub(crate) fn reads_the_pad(app: &AppHandle) -> Option<&'static str> {
+    let state = app.state::<AppState>();
+    let running: Vec<String> = state.running.lock().unwrap_or_else(|error| error.into_inner()).iter().map(|game| game.id.clone()).collect();
+    for id in running {
+        let Some(game) = crate::find_game(&state, &id) else { return Some("game") };
+        if game.is_app() || game.site.is_some() { continue; }
+        if !eligible(&game) || known(app, &id).is_none_or(|answer| answer.bluetooth != Some(false)) { return Some("game"); }
+    }
+    if crate::steam_local_stats::active_user().is_none_or(|user| user == 0) { return None; }
+    let logs = crate::library::steam::steam_root()?.join("logs");
+    // The log starts again now and then: the last layout may be in the one before. One that is there and can't be read
+    // counts as Steam reading the pad.
+    for name in ["controller_ui.txt", "controller_ui.previous.txt"] {
+        match log_end(&logs.join(name)) {
+            Ok(text) if text.contains("Loaded Config for ") => return steam_moves_the_pad(&text).then_some("steam"),
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Some("steam"),
+            _ => {}
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn log_end(path: &std::path::Path) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut log = std::fs::File::open(path)?;
+    let (mut end, length) = (Vec::new(), log.metadata()?.len());
+    log.seek(SeekFrom::Start(length.saturating_sub(64 * 1024)))?;
+    log.read_to_end(&mut end)?;
+    Ok(String::from_utf8_lossy(&end).into_owned())
+}
+
 /// Whether this game gets the virtual Xbox pad when the player has not chosen.
 pub(crate) fn needs_xbox_pad(app: &AppHandle, game: &Game) -> bool {
     #[cfg(windows)]
     {
+        if xbox_pad_everywhere(app, game) {
+            // A choice restored from a backup, or a driver removed since: no pad could be made.
+            return crate::controller_drivers::usable(crate::controller_drivers::Kind::XboxOne) || crate::xbox360_pad::chosen(app, &game.id);
+        }
         if !eligible(game) || !crate::guide::physical_dualsense_connected() { return false; }
         if !known(app, &game.id).is_some_and(|answer| answer.needs_xbox_pad(crate::guide::dualsense_wireless())) { return false; }
         if game.source == "steam" && !steam_number(app, game).is_some_and(steam_leaves_pad_now) { return false; }
@@ -332,6 +406,15 @@ mod tests {
     use super::*;
 
     fn page(rows: &str) -> String { format!("{{{{Video}}}}\n{{{{Input\n{rows}\n}}}}\n{{{{Audio\n|playstation controllers = true\n}}}}") }
+
+    #[test]
+    fn the_last_layout_says_whether_steam_moves_the_pad() {
+        let game = "[2026-12-28 23:46:08] Loaded Config for Local Selection Path for App ID 32450, Controller 0: steam/controller_base/templates/controller_ps5_gamepad_fps.vdf";
+        let shell = "[2026-12-28 23:46:09] Loaded Config for Local Override Path for App ID 413080, Controller 0: steam/controller_base/empty.vdf\n[2026-12-29 00:21:33] Controller 0 disconnected";
+        assert!(steam_moves_the_pad(&format!("{shell}\n{game}\n")));
+        assert!(!steam_moves_the_pad(&format!("{game}\n{shell}\n")));
+        assert!(!steam_moves_the_pad(""));
+    }
 
     #[test]
     fn a_game_that_reads_the_pad_only_on_the_cable_needs_help_over_bluetooth() {

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type UIEvent } from "react";
 import { flushSync } from "react-dom";
 import { navigationScrollBehavior } from "../input";

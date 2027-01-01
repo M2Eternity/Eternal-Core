@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 21 Dec: «sarebbe meglio che il log raccogliesse davvero almeno il nome delle finestre aperte…
 //! sapere cosa si è aperto e quando, e se era in primo piano oppure no». One line in aster.log when a
 //! program's window opens, comes to the front and closes, so a report from a player says what was on screen.

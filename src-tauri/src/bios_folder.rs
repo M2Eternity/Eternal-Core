@@ -140,22 +140,50 @@ pub(crate) fn unpack_7z(archive: &Path, output: &Path, budget: &mut u64) -> Resu
 }
 
 /// RAR and the rest: the `tar` that ships with Windows (libarchive) reads them, without a window. It refuses
-/// absolute paths and `..` on its own.
+/// absolute paths and `..` on its own. It does not say how much will come out, so what it writes is measured on
+/// the way and it is stopped past the budget.
 #[cfg(windows)]
-fn unpack_with_windows(archive: &Path, output: &Path) -> Result<(), String> {
+fn unpack_with_windows(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let system = std::env::var_os("SystemRoot").map(PathBuf::from).ok_or("Windows folder not found")?;
     let tar = system.join("System32").join("tar.exe");
     if !tar.is_file() { return Err("this Windows cannot open the archive".into()); }
-    let status = std::process::Command::new(tar).arg("-x").arg("-f").arg(archive).arg("-C").arg(output)
+    let mut child = std::process::Command::new(tar).arg("-x").arg("-f").arg(archive).arg("-C").arg(output)
         .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .status().map_err(|error| error.to_string())?;
-    if status.success() { Ok(()) } else { Err(format!("tar exited with {status}")) }
+        .spawn().map_err(|error| error.to_string())?;
+    loop {
+        let ended = child.try_wait();
+        let written = size_of(output);
+        if written > *budget || ended.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(ended.err().map_or_else(|| "the archive is too large".into(), |error| error.to_string()));
+        }
+        if let Ok(Some(status)) = ended {
+            *budget -= written;
+            return if status.success() { Ok(()) } else { Err(format!("tar exited with {status}")) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// The bytes in a folder now, links not followed. Each file is asked: the folder's own list is late on open ones.
+#[cfg(windows)]
+fn size_of(folder: &Path) -> u64 {
+    let (mut total, mut pending) = (0u64, vec![folder.to_path_buf()]);
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let Ok(metadata) = fs::symlink_metadata(entry.path()) else { continue };
+            if crate::replaced_media::reparse_point(&metadata) { continue; }
+            if metadata.is_dir() { pending.push(entry.path()); } else { total = total.saturating_add(metadata.len()); }
+        }
+    }
+    total
 }
 
 #[cfg(not(windows))]
-fn unpack_with_windows(_archive: &Path, _output: &Path) -> Result<(), String> { Err("unsupported".into()) }
+fn unpack_with_windows(_archive: &Path, _output: &Path, _budget: &mut u64) -> Result<(), String> { Err("unsupported".into()) }
 
 fn unpack(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), String> {
     let size = fs::metadata(archive).map_err(|error| error.to_string())?.len();
@@ -163,10 +191,7 @@ fn unpack(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), String>
     match extension(archive).as_str() {
         "zip" => unpack_zip(archive, output, budget),
         "7z" => unpack_7z(archive, output, budget),
-        _ => {
-            *budget = budget.checked_sub(size.saturating_mul(3)).ok_or("the archive is too large")?;
-            unpack_with_windows(archive, output)
-        }
+        _ => unpack_with_windows(archive, output, budget),
     }
 }
 

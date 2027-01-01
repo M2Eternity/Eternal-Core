@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! «Use the latest DLSS» for one game: the override NVIDIA's driver keeps in its own profile of that game.
 //! Ids and values are the ones of NvApiDriverSettings.h in NVIDIA/nvapi (NGX_DLSS_SR_OVERRIDE and its render
 //! preset). Nothing is written in the game's folder. What the profile said before is kept, and put back when the

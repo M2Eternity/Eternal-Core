@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useState, type ComponentProps, type CSSProperties, type Ref } from "react";
 
 type Props = Omit<ComponentProps<"video">, "ref"> & {

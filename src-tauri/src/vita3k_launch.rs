@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::emulators::rom_discovery;
 use std::{fs, io::{Read, Write}, path::Path};
 

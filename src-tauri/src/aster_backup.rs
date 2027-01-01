@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Versioned backup for portable preferences and the personalized media they reference.
 use std::{
     collections::{BTreeMap, HashMap},
@@ -45,7 +46,7 @@ const SIMPLE_PREFS: &[&str] = &[
     "dimUninstalled", "emulationCoverShape", "outputMainInGaming", "setupPad", "homeShortcut", "interfaceSoundsVolume",
     "ambientKids", "cinemaEngine", "cinemaSeekSeconds", "cinemaShoulderSeekSeconds", "cinemaVideoFullscreen", "compactTabs",
     "gameThemeInHome", "gameThemeVolume", "launchSoundbiteVolume", "padHaptics", "youtubeDefaultArt",
-    "gamingLockOnExit", "keyboardLayout", "readNoticesAloud", "musicAutoStage", "performanceOverlay", "performanceOverlayStyle", "performanceOverlayBackground", "performanceOverlayColor",
+    "gamingLockOnExit", "keyboardLayout", "readNoticesAloud", "musicAutoStage", "steamHiddenGames", "voiceDuck", "gamePadType", "performanceOverlay", "performanceOverlayStyle", "performanceOverlayBackground", "performanceOverlayColor",
 ];
 /// Choices with a shape of their own (the person's tabs, the equalizer, the news feeds, what each artwork
 /// source is filtered by, launch options, chosen trailers): carried as they are, entry by entry, and an entry
@@ -375,6 +376,7 @@ fn snapshot(state: &AppState, timestamp: u64) -> Result<(Manifest, Media), Strin
         let mut game = Map::new();
         if meta.favorite { game.insert("favorite".into(), true.into()); }
         if meta.hidden { game.insert("hidden".into(), true.into()); }
+        if meta.steam_hidden_shown { game.insert("steamHiddenShown".into(), true.into()); }
         if meta.tracked_minutes > 0 { game.insert("trackedMinutes".into(), meta.tracked_minutes.into()); }
         if let Some(at) = meta.last_played { game.insert("lastPlayed".into(), at.into()); }
         for (key, text) in [("displayName", &meta.display_name), ("sortAs", &meta.sort_as), ("userTag", &meta.user_tag)] {
@@ -585,6 +587,7 @@ fn restore(state: &AppState, path: &Path) -> Result<BackupInfo, String> {
         let meta = user.meta.entry(id.clone()).or_default();
         if game["favorite"] == true { meta.favorite = true; }
         if game["hidden"] == true { meta.hidden = true; }
+        if game["steamHiddenShown"] == true { meta.steam_hidden_shown = true; }
         if let Some(minutes) = game["trackedMinutes"].as_u64() { meta.tracked_minutes = meta.tracked_minutes.max(minutes.min(60 * 24 * 366 * 100)); }
         if let Some(at) = game["lastPlayed"].as_i64().filter(|at| *at > 0) { meta.last_played = Some(meta.last_played.map_or(at, |now| now.max(at))); }
         let text = |key: &str| game[key].as_str().filter(|text| !text.is_empty() && text.len() <= 300 && plain_text(text)).map(str::to_owned);

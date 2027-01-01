@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::failure::{Code, Failure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -40,7 +41,8 @@ fn extractor_error(stderr: &str, fallback: &Failure) -> Failure {
     }
 }
 
-static REQUESTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+/// Two for what is made ready ahead, and one that stays free for what the player presses.
+static REQUESTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct YouTubeResult {
@@ -62,6 +64,13 @@ pub(crate) struct YouTubeAudio {
     /// Set when only a file with a picture could be had (the embedded player's): the audio is taken out of it.
     #[serde(default, skip_serializing)]
     vcodec: Option<String>,
+    /// How much louder than the service's own reference the track is, in dB, where the player says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    loudness: Option<f64>,
+}
+
+fn loudness(answer: &serde_json::Value) -> Option<f64> {
+    answer.pointer("/playerConfig/audioConfig/loudnessDb").and_then(serde_json::Value::as_f64).filter(|level| level.is_finite())
 }
 
 impl YouTubeAudio {
@@ -299,6 +308,13 @@ pub(crate) fn warm_youtube_audio(app: AppHandle) {
     warm(&app);
 }
 
+/// The connection changed: an address is good only from the one that asked for it.
+#[tauri::command]
+pub(crate) fn forget_youtube_addresses() {
+    recent::forget_all();
+    resolved::forget_all();
+}
+
 /// A YouTube Music account was just signed in.
 pub(crate) fn account_changed() {
     account::forget();
@@ -511,46 +527,39 @@ mod resolved {
 pub(crate) async fn stream(app: &AppHandle, id: &str, quick: bool) -> Result<YouTubeAudio, Failure> {
     if !video_id(id) { return Err(NO_AUDIO); }
     if !quick { return resolved::get(app, id).await; }
-    let started = std::time::Instant::now();
-    if let Some(media) = direct::kept(id) { return Ok(media); }
+    if let Some(media) = recent::kept(id) { return Ok(media); }
     // Asked for ahead of time (the next track of the list): it is there already.
     if resolved::known(id) { return resolved::get(app, id).await; }
     // With the listener's own account first, as Aeri does: Premium has the best audio there is.
     if let Some(media) = account::web(app, id).await {
-        direct::keep(id, &media);
+        recent::keep(id, &media);
         return Ok(media);
     }
-    // One of the service's own apps is given the audio alone in a tenth of a second, where it answers.
-    if let Some(media) = direct::audio(id).await {
-        crate::log::info(&format!("YouTube audio: Direct route in {} ms", started.elapsed().as_millis()));
-        return Ok(media);
-    }
-    // 24 Dec: asked that way, every song of a label answered «sign in to confirm you're not a bot» and each
-    // track took the extractor's twelve seconds. The embedded player gives them: asked directly, half a second.
+    // The extractor takes twelve seconds a track. The embedded player, asked directly, half a second.
     if let Some(media) = account::tv(app, id, false).await {
-        direct::keep(id, &media);
+        recent::keep(id, &media);
         return Ok(media);
     }
     if let Some(media) = embedded::audio(app, id).await {
-        direct::keep(id, &media);
+        recent::keep(id, &media);
         return Ok(media);
     }
     resolved::get(app, id).await
 }
 
-/// Core 3.3.0: the two ways above that need neither an account nor yt-dlp (the service's own app, then its embedded
-/// player): half a second. The backup player's first try (eternal/ytm_prefetch.rs), its yt-dlp clients come after.
+/// Core 3.3.0: the way above that needs neither an account nor yt-dlp (the service's embedded player; Aster 1.4.0 took out
+/// the other, the service's own app, which was refused): half a second. The backup player's first try (eternal/ytm_prefetch.rs), its yt-dlp clients come after.
 pub(crate) async fn quick(app: &AppHandle, id: &str) -> Option<YouTubeAudio> {
     if !video_id(id) { return None; }
-    if let Some(media) = direct::audio(id).await { return Some(media); }
+    if let Some(media) = recent::kept(id) { return Some(media); }
     let media = embedded::audio(app, id).await?;
-    direct::keep(id, &media);
+    recent::keep(id, &media);
     Some(media)
 }
 
 /// Core 3.3.0: every address kept here is dropped (the PC slept, or one was refused).
 pub(crate) fn forget_kept() {
-    direct::forget_all();
+    recent::forget_all();
     resolved::forget_all();
 }
 
@@ -558,44 +567,19 @@ pub(crate) fn forget_kept() {
 /// of the account's TV player, which may want its advertisements' time waited for first.
 #[allow(dead_code)] // Core: its caller was Aster's own player; the next four are readied by ytm_prefetch::ahead
 pub(crate) async fn improve(app: &AppHandle, id: &str) {
-    if !video_id(id) || !direct::kept(id).is_some_and(|media| media.has_video()) { return; }
-    if let Some(media) = account::tv(app, id, true).await { direct::keep(id, &media); }
+    if !video_id(id) || !recent::kept(id).is_some_and(|media| media.has_video()) { return; }
+    if let Some(media) = account::tv(app, id, true).await { recent::keep(id, &media); }
 }
 
-mod direct {
-    use super::{youtube_media_url, YouTubeAudio};
+/// The addresses found for the songs listened to lately.
+mod recent {
+    use super::YouTubeAudio;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
-    const AGENT: &str = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
-    const VERSION: &str = "1.61.48";
     /// Addresses stay valid for hours; a track played again or sought within this time asks nothing.
     const KEEP: Duration = Duration::from_secs(20 * 60);
     static FOUND: Mutex<Vec<(String, Instant, YouTubeAudio)>> = Mutex::new(Vec::new());
-    /// After a refusal the usual routes are used for a while, without losing half a second per track here.
-    static REFUSED: Mutex<Option<Instant>> = Mutex::new(None);
-
-    /// The best audio the answer offers with an address of its own: Opus first, then AAC.
-    pub(super) fn pick(answer: &serde_json::Value, id: &str) -> Option<YouTubeAudio> {
-        if answer.pointer("/playabilityStatus/status").and_then(|status| status.as_str()) != Some("OK") { return None; }
-        if answer.pointer("/videoDetails/videoId").and_then(|video| video.as_str()) != Some(id) { return None; }
-        let formats = answer.pointer("/streamingData/adaptiveFormats")?.as_array()?;
-        let best = formats.iter()
-            .filter(|format| format["mimeType"].as_str().is_some_and(|kind| kind.starts_with("audio/")))
-            .filter(|format| format["url"].as_str().is_some_and(|url| youtube_media_url(url).is_some()))
-            // A dubbed track is another language's voice over the song's video: the original is wanted.
-            .filter(|format| format.pointer("/audioTrack/audioIsDefault").and_then(|own| own.as_bool()) != Some(false))
-            .max_by_key(|format| (format["mimeType"].as_str().is_some_and(|kind| kind.contains("opus")), format["bitrate"].as_u64().unwrap_or(0)))?;
-        Some(YouTubeAudio {
-            id: id.to_owned(),
-            title: answer.pointer("/videoDetails/title").and_then(|title| title.as_str()).unwrap_or_default().to_owned(),
-            url: best["url"].as_str()?.to_owned(),
-            duration: answer.pointer("/videoDetails/lengthSeconds").and_then(|length| length.as_str()).and_then(|length| length.parse().ok()),
-            http_headers: std::collections::HashMap::from([("User-Agent".to_owned(), AGENT.to_owned())]),
-            vcodec: None,
-        })
-    }
-
     pub(super) fn kept(id: &str) -> Option<YouTubeAudio> {
         let mut found = FOUND.lock().unwrap();
         found.retain(|(_, at, _)| at.elapsed() < KEEP);
@@ -609,90 +593,17 @@ mod direct {
         found.push((id.to_owned(), Instant::now(), media.clone()));
     }
 
-    /// Written once in ten minutes: the same refusal comes for every track.
-    pub(super) fn said(line: &str) {
-        static AT: Mutex<Option<Instant>> = Mutex::new(None);
-        let mut at = AT.lock().unwrap();
-        if at.is_some_and(|at| at.elapsed() < Duration::from_secs(600)) { return; }
-        *at = Some(Instant::now());
-        crate::log::warn(line);
-    }
-
-    pub(super) async fn audio(id: &str) -> Option<YouTubeAudio> {
-        if let Some(media) = kept(id) { return Some(media); }
-        if REFUSED.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_secs(600)) { return None; }
-        let client = reqwest::Client::builder().https_only(true).connect_timeout(Duration::from_secs(4)).timeout(Duration::from_secs(6)).build().ok()?;
-        let answer: Option<serde_json::Value> = async {
-            client.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-                .header(reqwest::header::USER_AGENT, AGENT)
-                .header("X-YouTube-Client-Name", "28")
-                .header("X-YouTube-Client-Version", VERSION)
-                .json(&serde_json::json!({
-                    "videoId": id, "contentCheckOk": true, "racyCheckOk": true,
-                    "context": { "client": {
-                        "clientName": "ANDROID_VR", "clientVersion": VERSION, "deviceMake": "Oculus", "deviceModel": "Quest 3",
-                        "androidSdkVersion": 32, "osName": "Android", "osVersion": "12L", "hl": "en", "gl": "US",
-                    } },
-                }))
-                .send().await.ok()?.error_for_status().ok()?.json().await.ok()
-        }.await;
-        let media = answer.as_ref().and_then(|answer| pick(answer, id));
-        if let Some(media) = &media {
-            if super::served_whole(media).await == Some(false) {
-                said("YouTube audio: the direct route's file is not served whole, the next routes are used");
-                return None;
-            }
-        }
-        match &media {
-            Some(media) => {
-                let mut found = FOUND.lock().unwrap();
-                if found.len() >= 48 { found.remove(0); }
-                found.push((id.to_owned(), Instant::now(), media.clone()));
-            }
-            None => {
-                let status = answer.as_ref().and_then(|answer| answer.pointer("/playabilityStatus/status")).and_then(|status| status.as_str());
-                said(&format!("YouTube audio: the direct route gave no audio (status {}), the next routes are used", status.unwrap_or("no answer")));
-                // One track the service refuses says nothing of the others (24 Dec: songs of a label asked for a
-                // sign-in while other videos answered); no answer at all does.
-                if status.is_none() { *REFUSED.lock().unwrap() = Some(Instant::now()); }
-            }
-        }
-        media
-    }
+    pub(super) fn forget_all() { FOUND.lock().unwrap().clear(); }
 
     /// The address did not open: it is asked for again.
     pub(super) fn forget(id: &str) {
         FOUND.lock().unwrap().retain(|(key, ..)| key != id);
     }
-    pub(super) fn forget_all() { FOUND.lock().unwrap().clear(); } // Core
-
-    #[cfg(test)]
-    mod tests {
-        #[test]
-        fn the_original_opus_track_is_taken_and_a_refusal_gives_nothing() {
-            let answer = serde_json::json!({
-                "playabilityStatus": { "status": "OK" },
-                "videoDetails": { "videoId": "dQw4w9WgXcQ", "title": "Song", "lengthSeconds": "213" },
-                "streamingData": { "adaptiveFormats": [
-                    { "itag": 137, "mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 4000000, "url": "https://rr1---sn-a.googlevideo.com/videoplayback?v=1" },
-                    { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130677, "url": "https://rr1---sn-a.googlevideo.com/videoplayback?a=140" },
-                    { "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 126000, "url": "https://rr1---sn-a.googlevideo.com/videoplayback?a=251" },
-                    { "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000, "url": "https://rr1---sn-a.googlevideo.com/videoplayback?a=dub", "audioTrack": { "audioIsDefault": false } },
-                    { "itag": 250, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 70000, "url": "https://evil.example/videoplayback" },
-                ] },
-            });
-            let media = super::pick(&answer, "dQw4w9WgXcQ").unwrap();
-            assert!(media.url.ends_with("a=251") && media.duration == Some(213.) && !media.has_video());
-            assert!(super::pick(&answer, "aaaaaaaaaaa").is_none());
-            let refused = serde_json::json!({ "playabilityStatus": { "status": "LOGIN_REQUIRED" }, "videoDetails": { "videoId": "dQw4w9WgXcQ" } });
-            assert!(super::pick(&refused, "dQw4w9WgXcQ").is_none());
-        }
-    }
 }
 
 /// The address `stream` gave did not open in the player.
 pub(crate) fn forget_stream(id: &str) {
-    direct::forget(id);
+    recent::forget(id);
     embedded::distrust(id);
     resolved::forget(id);
 }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // The same physical axis can arrive from SDL or the browser. Called once, only
 // after the input router has already selected the current navigation device.
 export type HorizontalMove = (direction: "left" | "right", repeat: boolean) => void;

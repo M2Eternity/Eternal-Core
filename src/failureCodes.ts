@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /**
  * Native commands still answer with the sentence the player reads; their signatures stay as they are.
  * The sentences a screen acts on are named here once, each under the code src-tauri/src/failure.rs uses
@@ -12,6 +13,7 @@ const FIXED = {
   "youtube.unavailable": ["YouTube audio is unavailable for this video."],
   "youtube.verification": ["YouTube requires verification before providing this audio."],
   "youtube.rate_limited": ["YouTube is limiting requests. Try again in a minute."],
+  "youtube.search_failed": ["Could not search YouTube. Try again."],
   "theme.download_failed": ["Could not download the audio"],
   "theme.download_cancelled": ["Download cancelled."],
   "iidb.key_required": ["iiDB API key required"],

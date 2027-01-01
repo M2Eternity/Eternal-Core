@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Item 52: one log line per step of the Home opening over a game and closing again, under the tag
 //! [home.timing], each with the high-resolution counter (QueryPerformanceCounter, the clock ETW and
 //! PresentMon traces use) and wall time in microseconds. A trace taken on the player's PC can be lined

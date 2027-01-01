@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Spotify's personalized Home sections use the connected receiver and the matching OAuth profile.
 use super::{Client, Duration, Instant, StatusCode, Value, json, valid_id};
 use librespot::core::Session;

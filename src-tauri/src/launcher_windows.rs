@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows belonging to a launcher that showed up during a launch from Aster.
 
 use std::collections::{HashMap, HashSet};

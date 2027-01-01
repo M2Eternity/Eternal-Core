@@ -153,9 +153,11 @@ test("Xbox is read only: Core has no way to send there, and says nothing of an i
   assert.doesNotMatch(page, /steam_chat|Write a message|TextPrompt/);
 });
 
-test("Steam's own Friends widget is gone in Core's look, its id kept so saved lists stay whole", async () => {
-  const { RETIRED_CORE_WIDGETS } = await import("../controlCenter/ids.ts");
-  assert.ok(RETIRED_CORE_WIDGETS.includes("steamFriends"));
-  assert.match(text("../../aster.ts"), /DEFAULT_WIDGETS[^\n]*"steamFriends"/);
-  assert.match(text("../../components/ControlCenterWidgets.tsx"), /case "steamFriends": return <SteamFriendsPreview/, "Aster mode keeps the card");
+test("one Friends widget, Core's card in Core's look and Aster's in Aster mode, and an older saved list finds it", async () => {
+  const { visibleWidgets, widgetOrderOf } = await import("../../widgetList.ts");
+  assert.deepEqual(visibleWidgets(["weather", "discord", "steamFriends", "media"], 6), ["weather", "friends", "media"]);
+  assert.deepEqual(widgetOrderOf(["weather", "discord", "media"]).slice(0, 3), ["weather", "friends", "media"]);
+  const center = text("../../components/ControlCenterWidgets.tsx");
+  assert.match(center, /case "friends": return <CoreFriendsPreview[^]*?aster=\{<FriendsPreview/, "Aster mode keeps its card");
+  assert.match(center, /case "friends": return <FriendsExtended[^]*?aster=\{<FriendsWidget/, "Aster mode keeps its page");
 });

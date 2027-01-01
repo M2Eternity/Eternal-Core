@@ -42,7 +42,7 @@ test("Rust and the page mean the same stores, both off in a new Core and settled
   assert.deepEqual(whole, WHOLE_STORES.map(([id]) => id));
   const store = rust("store.rs");
   for (const id of whole) {
-    assert.ok(new RegExp(`Sources \\{ steam: true[\\s\\S]*?\\b${id}: false[\\s\\S]*?settled: true \\}`).test(store), id);
+    assert.ok(new RegExp(`Sources \\{ steam: true[\\s\\S]*?\\b${id}: false[\\s\\S]*?settled: true[^}]*\\}`).test(store), id);
     assert.ok(switches.includes(`"${id}" => Some(sources.${id})`), id);
     assert.ok(switches.includes(`    sources.${id} = false;`), id);
   }

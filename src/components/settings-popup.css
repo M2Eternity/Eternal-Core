@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Andrea, 10 Dec (E79): option pop-ups in `.app`, over the pages (40) and under the folder picker (47),
    the icon picker and the text prompt (58), which open over them. */
 .settings-popup.action-confirm { position: fixed; z-index: 45; }

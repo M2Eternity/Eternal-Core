@@ -1,0 +1,252 @@
+# What Aster answers in English. One line: command[:outcome] > one answer || another
+# ? in front: what it asks before acting. {game}, {friend}...: the name or the figure. The line that uses the most of what is known wins.
+# - in front: what the voice says with a game open, when the bubble holds a name or a number that is not already recorded.
+
+music.play > Here's {music}, enjoy! || {music}, great choice. || Right away! Here's {music}.
+music.play > Here's {artist}, enjoy! || Playing {artist}.
+music.play > Here's {album}, from start to finish. || Playing {album}, enjoy!
+music.play > Here's {song}, enjoy! || Playing {song}.
+music.play > Starting the playlist {playlist}. || Here's {playlist}, enjoy!
+-music.play > Enjoy the music! || Great choice.
+?music.play > From Spotify or YouTube Music?
+music.play:missing > I can't find {wanted}. || {wanted}? I can't seem to find it.
+-music.play:missing > I can't find it.
+music:off > {service} isn't connected yet. You can connect it in the music settings.
+-music:off > It isn't connected yet. You can connect it in the music settings.
+music:nowhere > There's no music in Aster yet. Connect Spotify or YouTube Music, or add a folder in the music settings.
+music.any > Leave it to me. Enjoy! || All right, my pick. || Music coming up!
+music.mood > I've got just the thing. || Here's something that fits. Enjoy!
+music.pause > Paused. || OK, silence.
+music.resume > Here we go again! || Picking up where we were.
+music.next > Next! || OK, on to the next one.
+music.previous > Going back. || Here's the one before.
+music.what > It's {title}, by {artist}. || You're listening to {title}, by {artist}.
+music.what > It's {title}.
+-music.what > Here's what you're listening to.
+music:none > There's no music playing right now.
+music.shuffle > Shuffling the deck. || Shuffle is on.
+music.repeat > All right, it'll play for as long as you like. || Repeating this one.
+music.cannot > I can't do that with this player.
+
+volume.up > Louder. || Turning it up a bit.
+volume.down > Quieter. || Turning it down a bit.
+volume.set > Volume at {number} percent. || Done, {number} percent.
+volume.set:most > Volume at maximum!
+volume.mute > Muted. || OK, silence.
+volume.unmute > The sound is back. || There it is again.
+volume.output > The sound now comes from {output}. || Done, everything moves to {output}.
+-volume.output > Done, the sound now comes from there.
+volume.output:missing > I can't find that audio device.
+microphone.off > Microphone off. || Done, they can't hear you anymore.
+microphone.on > Microphone on. || Done, they can hear you now.
+microphone:nocall > You're not in a Discord call right now.
+microphone:none > I can't find the microphone.
+
+game.play > {game}, coming up! || Starting {game}. Have fun! || Right away, here comes {game}.
+-game.play > Have fun! || Game on!
+?game.play > Shall I open {game}? || Do you mean {game}?
+-?game.play > Shall I open it? || Do you mean this one?
+game.play:back > Back to {game}. || Here's {game} again.
+-game.play:back > Back in the game!
+?game.play:download > {game} isn't installed. Shall I download it?
+-?game.play:download > It isn't installed. Shall I download it?
+game:missing > I can't find {game} in your library.
+-game:missing > I can't find it in your library.
+game.resume > Let's pick up where you left off. || Back in the game!
+game.resume:none > There's no game to go back to yet.
+game.close > Closed. Good game! || Done, the game is closed.
+?game.close > Shall I close the game? If you haven't saved, you'll lose your progress. || Shall I really close it? Make sure you've saved.
+game:none > There's no game open right now.
+?game.suggest > How about {game}? || I'd try {game} tonight. || If you have time, {game} is waiting for you.
+-?game.suggest > How about this one?
+game.suggest:none > You don't have any games installed yet. When you do, I'll gladly pick one.
+game.time > You've played {game} for {time}. || You've put {time} into {game}.
+game.time > You've played for {time} in total.
+-game.time > Here's how long you've played.
+game.time:none > There's no play time for {game} yet.
+-game.time:none > There's no play time yet.
+game.trophies > You've unlocked {number} of {total} achievements in {game}.
+-game.trophies > Here's how far you've come.
+game.trophies:all > You've unlocked every achievement in {game}. Congratulations!
+-game.trophies:all > You've unlocked them all. Congratulations!
+game.trophies:none > I can't find the achievements for {game}.
+-game.trophies:none > I can't find its achievements.
+game.which > For which game? Tell me its name too.
+game.length > It takes about {time} to finish {game}.
+-game.length > Here's how long it takes.
+game.length:none > I don't know how long {game} is.
+-game.length:none > I don't know how long it is.
+game.install > Downloading {game}. I'll tell you when it's ready. || {game} is on its way, I'll let you know when it's done.
+-game.install > Downloading it. I'll tell you when it's ready. || It's on its way, I'll let you know when it's done.
+game.install:choose > Here's {game}: choose where to install it and I'll start.
+-game.install:choose > Here's its page: choose where to install it and I'll start.
+?game.install > Shall I install {game}? || Shall I download {game}?
+-?game.install > Shall I install it?
+game.install:already > {game} is already installed.
+-game.install:already > It's already installed.
+game.installed > You have {number} games installed.
+-game.installed > Here's how many you have.
+game.installed:one > You have one game installed.
+game.installed:none > You don't have any games installed yet.
+pc.space > You still have {size} free.
+-pc.space > Here's how much space you have left.
+downloads.status > {game} is at {number} percent.
+downloads.status > {game} is at {number} percent, with {count} more to go after it.
+-downloads.status > Here's where we are.
+downloads.status:paused > {game} is paused at {number} percent.
+-downloads.status:paused > The download is paused.
+downloads:none > There are no downloads right now.
+downloads.pause > Download paused. || Done, I've paused it.
+downloads.resume > The download goes on. || The download is running again.
+
+open.page > Here we are. || There you go.
+open.page:none > That page isn't here yet. You can add it in the settings.
+open.settings > Here are the settings. || There you go.
+open.site > Opening {site}. || Here's {site}.
+-open.site > There you go.
+open.site:none > {site} isn't one of your apps yet. You can add it from the Apps tab.
+-open.site:none > It isn't one of your apps yet. You can add it from the Apps tab.
+search.video > Looking for {query} on {site}. || Let's see what {site} has.
+-search.video > Let's see what I find.
+search.all > Looking for {query}. || Let's see what I find about {query}.
+-search.all > Let's see what I find. || On it.
+
+friends.online > {friend} is online and playing {game}.
+friends.online > {friend} is online.
+friends.online:some > {number} friends are online: {friends}.
+-friends.online > Here's who's around.
+-friends.online:some > Here's who's around.
+friends.online:none > None of your friends are online right now.
+friends:off > You haven't connected a profile with friends yet. You can do it in the account settings.
+friends:missing > I can't find {friend} among your friends.
+-friends:missing > I can't find them among your friends.
+friends.call > Calling {friend}. || Let's see if {friend} is there.
+-friends.call > Starting the call.
+?friends.call > Shall I call {friend}? || Do you want me to call {friend}?
+-?friends.call > Shall I start the call?
+friends.call:discord > For now I can call the friends you have on Discord and Steam.
+friends.answer > Answering. || Putting you through.
+friends.decline > All right, I won't answer. || Declined.
+friends.ring:none > Nobody is calling you right now.
+friends.hangup > Call ended. || I've hung up.
+?friends.hangup > Shall I end the call?
+friends.hangup:none > You're not in a call right now.
+friends.write > Message sent to {friend}. || Done, {friend} will get it right away.
+-friends.write > Message sent! || Done, they'll get it right away.
+?friends.write > To {friend}: “{message}”. Shall I send it? || “{message}”, for {friend}. Is that right?
+-?friends.write > Shall I send it like this? || Is that right?
+?friends.write:text > What do you want to say to {friend}?
+-?friends.write:text > What do you want to say?
+friends.read > {friend} wrote: “{message}”
+-friends.read > Here's the last message.
+friends.read:none > You have no new messages on Discord.
+
+time > {time}
+-time > Here's the time.
+date > Today is {date}.
+-date > Here's today's date.
+weather > It's {now} degrees in {place}. {sky}.
+weather:day > {day} in {place}: {sky}, between {low} and {high} degrees.
+-weather > Here's the weather.
+-weather:day > Here's the forecast.
+weather:none > I don't know which city you're in yet. You can choose it in the weather settings.
+weather:missing > I can't find {place}.
+-weather:missing > I can't find that city.
+timer.set > All right, I'll let you know in {time}.
+-timer.set > All right, I'll let you know.
+timer.set:how > When should I let you know? For example, say: remind me in twenty minutes.
+timer.done > Time's up!
+timer.done:what > It's time: {what}.
+-timer.done:what > It's time!
+timer.cancel > Timer cancelled. || Done, no more timer.
+timer.left > {time} to go.
+-timer.left > Here's how long is left.
+timer:none > There's no timer right now.
+alarm.set > All right, I'll let you know {at}.
+-alarm.set > All right, I'll let you know.
+?alarm.set > In the morning or in the evening?
+?alarm.set:night > At night or in the afternoon?
+?alarm.set:when > What time?
+alarm.set:how > I didn't get the time. For example, say: wake me up at half past seven in the morning.
+alarm.done > Your alarm is going off!
+alarm.cancel > I've cancelled the alarm. It was set {at}.
+-alarm.cancel > I've cancelled the alarm.
+alarm.cancel:all > I've cancelled all the alarms.
+?alarm.cancel > Which alarm do you want to cancel? {list}?
+-?alarm.cancel > Which alarm do you want to cancel?
+alarm:none > There's no alarm right now.
+alarm.when > The alarm goes off {at}.
+-alarm.when > The alarm is set.
+alarm.when:more > The alarms go off {at}.
+-alarm.when:more > You have more than one alarm.
+timer.cancel:one > I've cancelled the timer for {time}.
+-timer.cancel:one > Timer cancelled.
+timer.cancel:all > I've cancelled all the timers.
+?timer.cancel > Which timer do you want to cancel? {list}?
+-?timer.cancel > Which timer do you want to cancel?
+sum > It's {number}.
+-sum > Here's the result.
+sum:none > I can't work that one out.
+
+brightness.set > Brightness set.
+brightness:none > I can't change this screen's brightness from here.
+screenshot > Done! Saved with your screenshots. || Lovely shot. Saved!
+hdr.on > HDR is on.
+hdr.off > HDR is off.
+hdr:none > This screen doesn't have HDR.
+setting.on > Turning on {setting}.
+setting.off > Turning off {setting}.
+setting.set > Done, {setting}: {value}.
+-setting.on > Done.
+-setting.off > Done.
+-setting.set > Done.
+?setting > Do you mean {setting}?
+-?setting > Do you mean this one?
+?setting.set > How do you want {setting}? You can choose between {list}.
+-?setting.set > How do you want it?
+setting.set:none > For {setting} you can only choose between {list}.
+-setting.set:none > That's not one of the choices.
+?setting.keep > {setting}: {value}. Is that all right?
+-?setting.keep > Is that all right?
+setting.keep > Done.
+setting:none > This PC doesn't have {setting}.
+-setting:none > This PC doesn't have it.
+lossless.on > Lossless Scaling is on.
+lossless.on > Lossless Scaling is on, {number}.
+-lossless.on > Lossless Scaling is on.
+lossless.off > Lossless Scaling is off.
+lossless:nogame > Lossless Scaling needs an open game.
+volume:silent > The game has no sound right now.
+pc.battery > The controller is at {number} percent.
+pc.battery:charging > The controller is charging, at {number} percent.
+pc.battery:pc > The PC's battery is at {number} percent.
+-pc.battery > Here's how much battery is left.
+-pc.battery:charging > It's charging.
+-pc.battery:pc > Here's how much battery is left.
+pc.battery:none > The controller doesn't tell me how much battery it has.
+pc.performance > You're getting {fps} FPS. The processor is at {cpu} percent and the graphics card at {gpu} percent, at {heat} degrees.
+pc.performance > You're getting {fps} FPS. The processor is at {cpu} percent and the graphics card at {gpu} percent.
+pc.performance > The processor is at {cpu} percent and the graphics card at {gpu} percent, at {heat} degrees.
+pc.performance > The processor is at {cpu} percent and the graphics card at {gpu} percent.
+pc.performance > The processor is at {cpu} percent.
+-pc.performance > Here's how it's doing.
+pc.off > Shutting down the PC. See you soon! || Good night! Turning everything off.
+?pc.off > Shall I shut down the PC? || Shall I turn everything off?
+pc.hibernate > Hibernating the PC. When you turn it back on, everything will be just as you left it. || Rest well. You'll find everything here when you wake it up.
+?pc.hibernate > Shall I hibernate the PC?
+pc.restart > Restarting the PC. Back in a moment!
+?pc.restart > Shall I restart the PC?
+pc.desktop > Taking you to the desktop.
+pc.home > Home sweet home. || Home!
+
+goodbye > All right, see you later! || I'm here whenever you want.
+hush > My lips are sealed. || OK, not another word.
+help > You can ask me to open a game, play some music, call a friend, change the volume, wake you up at seven or tell you the weather. And if you get bored, I know a few jokes.
+cancelled > All right, never mind. || OK, forget I asked. || No problem, I won't do anything.
+which > Do you mean {game} or {or}?
+-which > Which of the two?
+nothing > I didn't get that. Can you say it again? || Sorry, I didn't understand that one. || I missed that. Once more?
+failed > I couldn't do it. || Something went wrong. Try again in a moment.
+mind > {answer}
+-mind > Here's what I found.
+mind:none > I don't know that one. || I couldn't find an answer.

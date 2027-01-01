@@ -1,11 +1,13 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { discordContacts, discordPinOwner } from "../discordContacts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsPresent, useReducedMotion } from "motion/react";
 import { isVoiceKind, discordChannels, discordSnapshot, discordVoice, joinDiscordVoice, openDiscordLogin, openDiscordTab, openDiscordWeb,
   queueDiscordConversation, queueDiscordPerson, useDiscordWidget, visibleDiscordPins } from "../discord";
 import type { DiscordEntry, DiscordFriend, DiscordWidgetState, VoiceControl } from "../discord";
 import { useDiscordVoiceRead } from "../discordData";
-import { currentCall, CallLevel, CallTime } from "./DiscordCall";
+import { currentCall, discordCallMark, CallLevel, CallTime } from "./DiscordCall";
+import { useFollowedCall } from "./FriendServices";
 import { DiscordAvatar, DiscordIcon, activityOf, discordGameLine, presenceOf, type DiscordIconName } from "./DiscordParts";
 import { AsterLoader } from "./AsterLoader";
 import { SetupScroll } from "./SetupScroll";
@@ -51,7 +53,9 @@ function voiceChannels(state: DiscordWidgetState) {
   return found.filter((entry) => entry.guild.id === open && !here(entry)).slice(0, 6);
 }
 
-export function DiscordWidget({ back, leave, priority }: { back: () => void; leave: LeaveCenter; priority: number }) {
+export function DiscordWidget({ back, leave, priority, sources }: { back: () => void; leave: LeaveCenter; priority: number;
+  /** The services' icons, at the top right of the last card. */
+  sources?: ReactNode }) {
   const connected = useStore((store) => store.accounts?.discordLinked === true);
   const pins = useStore((store) => store.settings?.aster?.discordLinks ?? NO_LINKS);
   const present = useIsPresent();
@@ -62,6 +66,7 @@ export function DiscordWidget({ back, leave, priority }: { back: () => void; lea
   const base = live ?? snapshot;
   const { data: read } = useDiscordVoiceRead(connected && present && !base?.requiresLogin);
   const call = currentCall(base, read);
+  useFollowedCall("discord", discordCallMark(base, read));
   const [joining, setJoining] = useState<string>();
   const joinInFlight = useRef(false);
   const state: DiscordWidgetState | null = base?.requiresLogin ? null : read?.available ? {
@@ -238,6 +243,7 @@ export function DiscordWidget({ back, leave, priority }: { back: () => void; lea
     const key = stop("signin", "Sign in to Discord", () => leave(connected ? () => void openDiscordWeb() : openDiscordLogin, false, !connected));
     body = <div className="cc-dx-signin">
       <Panel className="cc-dx-card is-signin" aria-label="Discord">
+        {sources}
         <AsterState kind="empty" title={t(connected ? "Discord session expired" : "Discord isn’t connected")}
           body={t(connected ? "Sign in again to see your messages, friends and servers." : "Sign in to talk with friends while you play.")} />
         <button type="button" {...nav(key, 0)} className={"ui-row cc-dx-row cc-dx-action" + (focus === key ? " is-focused" : "")} onClick={stops[key].run}>
@@ -306,7 +312,7 @@ export function DiscordWidget({ back, leave, priority }: { back: () => void; lea
         })}</ul> : <AsterState kind="empty" compact title={t("No conversations")} />}
       </Panel>
       <Panel className="cc-dx-card cc-dx-friends" aria-label={t("Online")}
-        eyebrow={<><DiscordIcon name="users" />{t("{tab} — {count}", { tab: t("Online"), count: online.length })}</>}>
+        eyebrow={<><DiscordIcon name="users" />{t("{tab} — {count}", { tab: t("Online"), count: online.length })}</>} aside={sources}>
         {!state ? <SkeletonRows count={6} /> : online.length || lately.length ? <ul className="cc-dx-list">{[...online, ...lately].map((person, at) => {
           const key = stop("friend:" + person.id, "Write", () => writeTo(person));
           const game = discordGameLine(person);

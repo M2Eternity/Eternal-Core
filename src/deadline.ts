@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /**
  * `work`'s answer, or `fallback()` when `work` hasn't answered after `ms`. A failure of `work` before
  * then is passed on as it is. `work` itself keeps going: a caller that still wants its late answer

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The performance overlay (Andrea, 27 Dec): a button of the Control Center, right after «Close game», turns it on and off.
 //! Its options (28 Dec) are one of the four levels of Playhub, whose heir Aster is: everything; frame rate, processor and
 //! graphics card; frame rate and graph; frame rate alone; how solid the background is, and the colour of the words.

@@ -1,11 +1,12 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useMemo, useSyncExternalStore, type RefObject } from "react";
 import { isTauri } from "./api";
 import { preloadImage } from "./components/SpotifyArtwork";
 import { useStore } from "./store";
-import { createFriendsFeed, friendViews, readSavedFriends, savedFriendsText, type SteamFriend } from "./steamFriendsModel";
+import { createFriendsFeed, friendFaces, friendViews, readSavedFriends, savedFriendsText, type FriendView, type LibraryEntry, type SteamFriend } from "./steamFriendsModel";
 
 export async function steamFriends(): Promise<SteamFriend[]> {
-  if (!isTauri) return [];
+  if (!isTauri) return import.meta.env.DEV ? (await import("./mockFriends")).mockSteamFriends() : [];
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<SteamFriend[]>("steam_friends");
 }
@@ -27,9 +28,13 @@ const SAVED = "aster.steamFriendsCache";
 function restore(account: unknown) {
   let friends: SteamFriend[] | undefined;
   try { friends = readSavedFriends(localStorage.getItem(SAVED), account, { user: steamUser(), now: Date.now() }); } catch { return; }
+  return withFaces(friends);
+}
+/** The faces the widget shows are fetched at once, so they are decoded before it paints them. */
+export function withFaces(friends: SteamFriend[] | undefined) {
   if (typeof window !== "undefined") {
-    for (const friend of friends?.filter(friend => friend.status !== "offline" && friend.avatar).slice(0, 24) ?? []) {
-      void preloadImage(friend.avatar!, true);
+    for (const friend of friendFaces(friends ?? [], 24)) {
+      if (friend.avatar) void preloadImage(friend.avatar, true);
     }
   }
   return friends;
@@ -70,14 +75,19 @@ function retry() {
 }
 
 export function useSteamFriends(host: RefObject<HTMLElement | null>) {
-  const state = useSyncExternalStore(steamFriendsFeed.subscribe, steamFriendsFeed.get);
-  const account = useStore(s => accountKey(s.accounts?.steam));
+  return useFriendsFeed(host, steamFriendsFeed, useStore(s => accountKey(s.accounts?.steam)), friendViews, retry);
+}
+
+/** The friends of one service while `host` is on screen. `answered`: when it was last asked, whatever came of it. */
+export function useFriendsFeed(host: RefObject<HTMLElement | null>, feed: ReturnType<typeof createFriendsFeed>, account: string | null | undefined,
+  viewsOf: (friends: readonly SteamFriend[], games: readonly LibraryEntry[]) => FriendView[], retry: () => void) {
+  const state = useSyncExternalStore(feed.subscribe, feed.get);
   const games = useStore(s => s.games);
   useEffect(() => {
     // The Control Center can have a document of its own.
     const view = host.current?.ownerDocument ?? document;
-    const stop = steamFriendsFeed.show(() => !view.hidden);
-    const wake = () => { if (!view.hidden) void steamFriendsFeed.refresh(); };
+    const stop = feed.show(() => !view.hidden);
+    const wake = () => { if (!view.hidden) void feed.refresh(); };
     const timer = window.setInterval(wake, 15_000);
     view.addEventListener("visibilitychange", wake);
     return () => {
@@ -85,10 +95,10 @@ export function useSteamFriends(host: RefObject<HTMLElement | null>) {
       view.removeEventListener("visibilitychange", wake);
       stop();
     };
-  }, [host]);
+  }, [host, feed]);
   const connected = typeof account === "string";
   const current = connected && state.account === account;
   const friends = current ? state.friends : undefined;
-  const views = useMemo(() => friends && friendViews(friends, games), [friends, games]);
-  return { views, failed: current && state.failed, connected, retry };
+  const views = useMemo(() => friends && viewsOf(friends, games), [friends, games, viewsOf]);
+  return { views, failed: current && state.failed, ended: current && !!state.ended, answered: current ? state.at : -Infinity, connected, retry };
 }

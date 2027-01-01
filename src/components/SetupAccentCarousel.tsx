@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { PUPIL } from "../brandMark";

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // The cover in focus leans a little toward the right stick, like a case held in the hand.
 // Nothing runs while the stick rests: `lean` is called by the input loop only when it moves or has just let go.
 

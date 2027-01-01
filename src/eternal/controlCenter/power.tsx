@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { errorText, t } from "../../i18n";
 import { useInput, type Action } from "../../input";
-import { requestShellPowerAction } from "../../shellPower";
+import { requestShellPowerAction, shellPowerAction } from "../../shellPower";
 import { flushSettings, toast } from "../../store";
 import { core } from "../coreApi";
 import { HoldRing, usePressHold } from "../hold";
@@ -25,6 +25,15 @@ export async function sleepPc() {
   await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(quiet("ha", "Home Assistant didn't hear that the PC is going to sleep")); // 1.4.0: Home Assistant hears it first
   await coreBeforeSleep(); // 1.4.0: the sleep animation, then the LG TV turns off (src/eternal/motion)
   try { await core("power_sleep"); } finally { coreAfterSleep(); }
+}
+
+/** Core 4.1.0: Aster 1.4's Hibernate, its own choice beside Sleep, with what Core does around a sleep. Says so if refused. */
+export async function hibernatePc() {
+  try {
+    await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(quiet("ha", "Home Assistant didn't hear that the PC is going to hibernate"));
+    await coreBeforeSleep();
+    try { await shellPowerAction("hibernate"); } finally { coreAfterSleep(); }
+  } catch (error) { toast(errorText(error), "warn"); }
 }
 
 /**

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 11 Dec: «alcune copertine della libreria di emulazione hanno risoluzioni molto alte (The Getaway,
 //! The Getaway Black Monday) e rallentano l'intero sistema … converti automaticamente le immagini scaricate
 //! con un limite, sia verticali che quadrate, sia PC che emulati, quando superano una certa soglia».

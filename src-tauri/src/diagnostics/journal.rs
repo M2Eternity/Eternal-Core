@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Bounded, local record of the last session. Disk I/O stays off launch and input threads.
 use serde_json::{json, Value};
 use std::collections::VecDeque;

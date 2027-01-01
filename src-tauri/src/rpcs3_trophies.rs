@@ -336,7 +336,10 @@ fn trp_files(data: &[u8]) -> Option<Vec<(String, &[u8])>> {
 }
 
 fn write_icon(target: &Path, bytes: &[u8]) -> bool {
-    if !bytes.starts_with(PNG) || bytes.len() > MAX_ICON { return false; }
+    bytes.starts_with(PNG) && bytes.len() <= MAX_ICON && keep_icon(target, bytes)
+}
+
+pub(crate) fn keep_icon(target: &Path, bytes: &[u8]) -> bool {
     let Some(folder) = target.parent() else { return false };
     if std::fs::create_dir_all(folder).is_err() { return false; }
     static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Request 104: Settings › System › Devices. The mark of each device sits where the other rows keep
    their icon, at the same size (.aster-settings-copy > .aster-icon). */
 .devices-mark { flex: none; display: grid; place-items: center; width: max(22px, 2.35rem); height: max(22px, 2.35rem); color: var(--ink); }

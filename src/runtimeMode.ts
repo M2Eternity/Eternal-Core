@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { create } from "zustand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isTauri, type FullScreenMode } from "./api";
@@ -11,15 +12,20 @@ let request = 0;
 
 export function publishRuntimeMode(active: boolean) {
   revision++;
-  const canSwitch = useRuntimeMode.getState().mode?.canSwitch ?? true;
-  useRuntimeMode.setState({ mode: { active, canSwitch } });
+  const { canSwitch = true, hibernates = false } = useRuntimeMode.getState().mode ?? {};
+  useRuntimeMode.setState({ mode: { active, canSwitch, hibernates } });
 }
 
 export async function refreshRuntimeMode(): Promise<FullScreenMode> {
   const observed = revision;
   const pending = ++request;
   const mode = await api.fullScreenMode();
-  if (observed !== revision) return useRuntimeMode.getState().mode ?? mode;
+  // The mode changed while it was being read: only that part of the answer is old.
+  if (observed !== revision) {
+    const kept = { ...mode, active: useRuntimeMode.getState().mode?.active ?? mode.active };
+    useRuntimeMode.setState({ mode: kept });
+    return kept;
+  }
   if (pending === request) useRuntimeMode.setState({ mode });
   return mode;
 }

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Summarize only finalized sessions. A launcher process can exit several
 //! times during one game, and a pending relaunch can supersede an exit.
 use super::{DiagnosticEvent, Stage};

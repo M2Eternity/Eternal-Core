@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The button hints at the bottom of an app or a web page driven with the pad.
 //!
 //! Andrea, 14 Dec: «suggerimenti dei pulsanti in basso con sfumatura, dissolvenza dopo 2,5 s di inattività,

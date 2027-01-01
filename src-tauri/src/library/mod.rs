@@ -10,8 +10,13 @@ pub(crate) use amazon_itch::sqlite;
 pub(crate) use amazon_itch::{cave_state, CaveState};
 #[cfg(windows)]
 mod ea_battlenet;
+#[cfg(any(windows, test))]
+pub(crate) mod recomp;
+pub(crate) mod launchers;
+mod level_db;
 pub(crate) mod watch;
 pub(crate) mod moving;
+pub(crate) mod steam_hidden;
 pub(crate) use epic::{installed_versions as epic_installed_versions, launcher_busy as epic_launcher_busy,
     launcher_installed_list as epic_installed_list, launcher_record as epic_launcher_record};
 
@@ -206,9 +211,13 @@ fn scan_stores(settings: &Settings, steam_profile: Option<u64>, wanted: &(dyn Fn
                 (s.ea, "ea", ea_battlenet::scan_ea),
                 (s.battlenet, "battlenet", ea_battlenet::scan_battlenet),
                 (s.itch, "itch", amazon_itch::scan_itch),
+                (s.recomp, "recomp", recomp::scan),
             ] {
                 if enabled && wanted(name) { jobs.push((name, scope.spawn(timed(name, scan)))); }
             }
+        }
+        for (enabled, name) in [(s.hydra, "hydra"), (s.kryoto, "kryoto"), (s.ascendara, "ascendara")] {
+            if enabled && wanted(name) { jobs.push((name, scope.spawn(timed(name, move || launchers::scan(name))))); }
         }
         for (name, job) in jobs {
             match job.join() {

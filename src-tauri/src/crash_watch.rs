@@ -79,7 +79,9 @@ mod native {
                 follow_views(&app);
                 if !QUEUED.swap(true, Ordering::AcqRel) {
                     let queued = crate::eternal::main_watch::beat_queued(); // Core 3.3.0 (N1)
+                    let handle = app.clone();
                     if app.run_on_main_thread(move || {
+                        super::backing::remember_main(&handle);
                         BEAT.store(started.elapsed().as_millis() as u64, Ordering::Release);
                         QUEUED.store(false, Ordering::Release);
                         crate::eternal::main_watch::beat_ran(queued);
@@ -165,6 +167,7 @@ mod native {
                 if failure.code() == crate::failure::Code::WebviewBrowserExited { super::note_browser_exit(Instant::now()); }
                 let first = FAILURES.lock().unwrap_or_else(|e| e.into_inner()).note(failure, Instant::now());
                 if first {
+                    if failure.kind == 6 { super::backing::raise(); }
                     let home = crate::home_timing::last_step();
                     crate::failure::warn(failure.code(), &super::failure_line(&label, failure, home.as_ref()));
                     // Near a Home transition the failure also goes on the Home timeline, so a flash or a
@@ -184,6 +187,170 @@ mod native {
         });
     }
 }
+
+/// Aster's window is transparent: while WebView2 starts its GPU process again nothing is drawn in it, and the desktop shows
+/// through (30 Dec, after the graphics driver was reset as a game closed). A plain window goes right behind Aster's for
+/// that time. Behind, so it can cover nothing the player sees, and it never has to know when the page is drawn again.
+/// WebView2's report comes when the desktop has been seen already, and the driver resets of 21, 28, 29 and 30 December all
+/// came while a game was ending: for that time the window is there beforehand. Its thread never waits for the main one.
+#[cfg(windows)]
+mod backing {
+    use crate::audio_devices::GameProcess;
+    use std::sync::{atomic::{AtomicIsize, Ordering}, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    use tauri::{AppHandle, Manager};
+    use windows_sys::Win32::{
+        Foundation::{HWND, RECT},
+        Graphics::Gdi::{CreateSolidBrush, UpdateWindow},
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2}, WindowsAndMessaging::*},
+    };
+
+    const LASTS: Duration = Duration::from_secs(3);
+    /// With Aster in front again and the game's processes gone.
+    const SETTLED: Duration = Duration::from_secs(10);
+    /// A game that was asked to close and stays open is not ending.
+    const LONGEST: Duration = Duration::from_secs(60);
+    /// #0b0b0c, what Home and a game's page have behind them in both themes.
+    const COLOUR: u32 = 0x000c_0b0b;
+
+    struct Wanted {
+        /// The thread that keeps the window is alive. There is one, with one window at most.
+        up: bool,
+        /// WebView2 reported its GPU process: until then.
+        reported: Option<Instant>,
+        /// A game is ending, since then, with these processes.
+        ending: Option<Instant>,
+        processes: Vec<GameProcess>,
+    }
+    static WANTED: Mutex<Wanted> = Mutex::new(Wanted { up: false, reported: None, ending: None, processes: Vec::new() });
+    /// Aster's window, kept so that nobody has to ask the main thread for it when that one is stuck.
+    static MAIN: AtomicIsize = AtomicIsize::new(0);
+
+    /// On the main thread, once a second.
+    pub(super) fn remember_main(app: &AppHandle) {
+        if unsafe { IsWindow(MAIN.load(Ordering::Acquire) as HWND) } != 0 { return; }
+        if let Some(main) = app.get_window("main").and_then(|window| window.hwnd().ok()) { MAIN.store(main.0 as isize, Ordering::Release); }
+    }
+
+    pub(super) fn raise() { want(|wanted| wanted.reported = Some(Instant::now() + LASTS)); }
+
+    pub(super) fn game_ending(processes: Vec<GameProcess>) {
+        want(|wanted| {
+            wanted.ending = Some(Instant::now());
+            for process in processes { if !wanted.processes.contains(&process) { wanted.processes.push(process); } }
+        });
+    }
+
+    fn want(change: impl FnOnce(&mut Wanted)) {
+        let mut wanted = WANTED.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut wanted);
+        if wanted.up { return; }
+        wanted.up = std::thread::Builder::new().name("Aster window backing".into()).spawn(keep).is_ok();
+    }
+
+    /// The window, with the screen it covers.
+    struct Backing(HWND, [i32; 4]);
+    impl Backing {
+        fn new() -> Option<Self> {
+            const CLASS: *const u16 = windows_sys::core::w!("Aster.Window.Backing");
+            static REGISTERED: OnceLock<bool> = OnceLock::new();
+            unsafe {
+                let instance = GetModuleHandleW(std::ptr::null());
+                if !*REGISTERED.get_or_init(|| RegisterClassW(&WNDCLASSW { hInstance: instance, lpszClassName: CLASS, lpfnWndProc: Some(DefWindowProcW),
+                    hbrBackground: CreateSolidBrush(COLOUR), ..Default::default() }) != 0) { return None; }
+                let window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, std::ptr::null(), WS_POPUP, 0, 0, 0, 0,
+                    std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null());
+                (!window.is_null()).then_some(Self(window, [0; 4]))
+            }
+        }
+
+        /// Right behind Aster's window, wherever that has gone meanwhile.
+        fn follow(&mut self, main: HWND, screen: RECT) {
+            let area = [screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top];
+            unsafe {
+                if self.1 == area && GetWindow(main, GW_HWNDNEXT) == self.0 { return; }
+                SetWindowPos(self.0, main, area[0], area[1], area[2], area[3], SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+                UpdateWindow(self.0);
+            }
+            self.1 = area;
+        }
+    }
+    impl Drop for Backing { fn drop(&mut self) { unsafe { DestroyWindow(self.0) }; } }
+
+    fn front_pid() -> u32 {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+        pid
+    }
+
+    /// The screen Aster's window fills, with Aster in front. None when its window is over a game or another program and
+    /// shows it on purpose, or while a game is starting under it. One kept above every other window is over something too,
+    /// and a window put behind it would stay above when Aster comes down.
+    fn filled(main: HWND) -> Option<RECT> {
+        let mut place = RECT::default();
+        if front_pid() != std::process::id() { return None; }
+        unsafe {
+            if IsWindowVisible(main) == 0 || IsIconic(main) != 0 || GetWindowLongPtrW(main, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
+                || GetWindowRect(main, &mut place) == 0 { return None; }
+        }
+        if crate::guide::presented() && crate::guide::presented_window() != Some(main as isize) { return None; }
+        if crate::launch_curtain::covered().is_some() { return None; }
+        crate::launch_curtain::monitor(main).filter(|screen| place.left <= screen.left && place.top <= screen.top
+            && place.right >= screen.right && place.bottom >= screen.bottom)
+    }
+
+    fn keep() {
+        unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        let began = Instant::now();
+        let mut backing: Option<Backing> = None;
+        let mut settled: Option<Instant> = None;
+        let mut shown = false;
+        loop {
+            let main = MAIN.load(Ordering::Acquire) as HWND;
+            let screen = filled(main);
+            let starting = crate::launcher::launch_pending();
+            let front = front_pid();
+            {
+                let mut wanted = WANTED.lock().unwrap_or_else(|e| e.into_inner());
+                // The game is in front, still open: when its window goes this starts again.
+                if starting || wanted.processes.iter().any(|process| process.pid == front) { wanted.ending = None; }
+                wanted.processes.retain(|process| crate::launch_curtain::live_process_creation(process.pid) == Some(process.created));
+                settled = if wanted.processes.is_empty() && screen.is_some() { settled.or(Some(Instant::now())) } else { None };
+                // Counted from this game's end, not from the one before.
+                let since = wanted.ending.and_then(|asked| settled.map(|settled| settled.max(asked)));
+                if since.is_some_and(|since| since.elapsed() >= SETTLED) || wanted.ending.is_some_and(|asked| asked.elapsed() >= LONGEST) {
+                    wanted.ending = None;
+                }
+                if screen.is_none() || wanted.reported.is_some_and(|until| Instant::now() >= until) { wanted.reported = None; }
+                if wanted.ending.is_none() && wanted.reported.is_none() {
+                    // Before another thread may start with a window of its own.
+                    drop(backing.take());
+                    wanted.processes.clear();
+                    wanted.up = false;
+                    break;
+                }
+            }
+            match screen {
+                Some(screen) => {
+                    if backing.is_none() { backing = Backing::new(); }
+                    if let Some(window) = backing.as_mut() { window.follow(main, screen); shown = true; }
+                }
+                None => backing = None,
+            }
+            unsafe {
+                MsgWaitForMultipleObjectsEx(0, std::ptr::null(), if backing.is_some() { 30 } else { 100 }, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                let mut message: MSG = std::mem::zeroed();
+                while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 { DispatchMessageW(&message); }
+            }
+        }
+        crate::log::info(&format!("window backing: done after {} ms, shown={shown}", began.elapsed().as_millis()));
+    }
+}
+
+/// A game was asked to close, or its window has just gone: Aster's window keeps something behind it until that is over.
+#[cfg(windows)]
+pub(crate) fn game_ending(processes: Vec<crate::audio_devices::GameProcess>) { backing::game_ending(processes); }
 
 /// One ProcessFailed report: COREWEBVIEW2_PROCESS_FAILED_KIND, and with the newer
 /// interface COREWEBVIEW2_PROCESS_FAILED_REASON and the process exit code.

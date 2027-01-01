@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! One catalog file in Aster's private cache. The caller validates the origin and redirects.
 use crate::emulators::rom_discovery::plain_path;
 use sha2::{Digest, Sha256};

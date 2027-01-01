@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The patches xbased ships for each original Xbox game (its `mods` folder: .ips and .jmp patches,
 //! mod folders and the widescreen database) as rows of the game's Improvements, and the ones Aster
 //! turns on by itself for the screen the game is played on.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { pagePopupHost } from "../surface";
 import { useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";

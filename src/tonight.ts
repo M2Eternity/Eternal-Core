@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { leafIsAdult as isAdult } from "./eternal/adult/storeRows.ts"; // Core 3.5.0 (a leaf: the shared check, registered by adult.ts)
 import type { Game } from "./types";
 

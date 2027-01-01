@@ -207,6 +207,8 @@ fn installed(app: &AppHandle, state: &AppState, id: &str) -> Option<(Game, Value
 pub(crate) async fn epic_dlcs(app: AppHandle, state: State<'_, AppState>, id: String, locale: String) -> Result<Vec<Dlc>, String> {
     let Some((_, row)) = installed(&app, &state, &id) else { return Ok(Vec::new()) };
     let locale = if !locale.is_empty() && locale.len() <= 16 && locale.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { locale.as_str() } else { "en-US" };
+    // Epic's name for Latin American Spanish, as for the achievements.
+    let locale = if locale.eq_ignore_ascii_case("es-419") { "es-MX" } else { locale };
     list(&state, &row, locale).await.map_err(String::from)
 }
 

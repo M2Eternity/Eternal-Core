@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 /// The VisualIdentityTrait groups follow Spot5's service/home.cpp. Group 1 is
 /// square, group 2 is landscape and group 6 contains the full-bleed banner.
 fn varint(input: &mut &[u8]) -> Option<u64> {

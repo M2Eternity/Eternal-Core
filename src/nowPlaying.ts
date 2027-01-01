@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useState } from "react";
 import { mediaSession, musicCover, playbackProvider, type MediaSession, type Track } from "./asterApi";
 import { t } from "./i18n";

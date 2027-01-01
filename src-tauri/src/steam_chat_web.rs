@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The chat with Steam closed: Steam's own web chat (steamcommunity.com/chat) in a hidden page, with the web
 //! session Aster's friends list already uses. It runs the same friends code as the Steam client, so
 //! steam_chat.js reads and writes in both. No cookie or token leaves the page, and the page never

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useReducer } from "react";
 import { activityProgress, steamGameplayHold, useActivityTransfers, type ActivityRow, type ActivityState } from "./activityTransfers";
 import { batchRoutes, cancelBatch, useBatchQueue } from "./backgroundBatches";

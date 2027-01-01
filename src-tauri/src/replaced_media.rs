@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Retire managed media only after its replacement has been committed to user.json.
 use crate::store::{AppState, Settings, UserData};
 use serde::Serialize;
@@ -512,6 +513,37 @@ pub(crate) fn retire_library_media_after_downloads(app: tauri::AppHandle, candid
     });
 }
 
+/// Puts back what is saved wherever `settings` names one of the `gone` files.
+fn keep_saved(settings: &mut Settings, saved: &Settings, gone: &HashSet<PathBuf>) {
+    let Some(aster) = settings.aster.as_mut() else { return; };
+    let keys = |value: Option<&Value>| value.and_then(Value::as_object)
+        .map(|map| map.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+    let place = |steps: &[&str]| steps.iter().map(|step| step.to_string()).collect::<Vec<_>>();
+    let mut places = vec![(place(&["interfaceMusic", "track"]), "path"), (place(&["gamingSplash", "customLogo"]), "")];
+    for id in keys(aster.get("gameMedia")) {
+        places.push((place(&["gameMedia", &id, "theme"]), "src"));
+        places.push((place(&["gameMedia", &id, "curtain", "track"]), "src"));
+        places.push((place(&["gameMedia", &id, "curtain", "background"]), ""));
+    }
+    for rom in keys(aster.pointer("/emulation/reviewArtwork")) {
+        for slot in keys(aster.pointer("/emulation/reviewArtwork").and_then(|roms| roms.get(&rom))) {
+            places.push((place(&["emulation", "reviewArtwork", &rom, &slot]), ""));
+        }
+    }
+    for (steps, field) in places {
+        let Some((last, parents)) = steps.split_last() else { continue; };
+        let Some(holder) = parents.iter().try_fold(&mut *aster, |value, step| value.get_mut(step.as_str()))
+            .and_then(Value::as_object_mut) else { continue; };
+        let named = holder.get(last).and_then(|value| if field.is_empty() { Some(value) } else { value.get(field) }).and_then(Value::as_str);
+        if !named.is_some_and(|path| gone.contains(Path::new(path))) { continue; }
+        let before = saved.aster.as_ref().and_then(|aster| steps.iter().try_fold(aster, |value, step| value.get(step.as_str())));
+        match before {
+            Some(value) => { holder.insert(last.clone(), value.clone()); }
+            None => { holder.remove(last); }
+        }
+    }
+}
+
 pub(crate) fn save_settings(state: &AppState, mut settings: Settings) -> Result<bool, String> {
     let mut user = state.user.lock().unwrap();
     if let Some(media) = settings.aster.as_mut().and_then(|aster| aster.get_mut("gameMedia"))
@@ -528,10 +560,15 @@ pub(crate) fn save_settings(state: &AppState, mut settings: Settings) -> Result<
     crate::emulators::set_emulation_library_removed(&mut settings, crate::emulators::emulation_library_removed(&user.settings))?;
     crate::emulators::moves::keep_moves(&mut settings, &user);
     let previous_files = settings_media(&user.settings, state.dir());
-    let next_files = settings_media(&settings, state.dir());
-    // A queued save can otherwise try to restore a soundbite after a replacement retired it.
-    if next_files.difference(&previous_files).any(|path| managed_file(state.dir(), path).is_none()) {
-        return Err("Could not save changes".into());
+    let mut next_files = settings_media(&settings, state.dir());
+    // A page can still name a theme, a soundbite or a picture that was replaced meanwhile. That one keeps what is
+    // saved, and everything else is saved: refusing it all made every later change fail until Aster was restarted.
+    let gone: HashSet<PathBuf> = next_files.difference(&previous_files)
+        .filter(|path| managed_file(state.dir(), path).is_none()).cloned().collect();
+    if !gone.is_empty() {
+        keep_saved(&mut settings, &user.settings, &gone);
+        crate::log::warn(&format!("settings: {} files named by the page are gone, their saved ones were kept", gone.len()));
+        next_files = settings_media(&settings, state.dir());
     }
     let previous = std::mem::replace(&mut user.settings, settings);
     if let Err(error) = state.save_user_checked(&user) {
@@ -823,8 +860,10 @@ mod tests {
         assert!(!sound.exists());
         save_settings(&state, media(Some(&replacement), None, None)).unwrap();
         assert!(!theme.exists());
-        assert!(save_settings(&state, media(Some(&theme), None, None)).is_err());
+        save_settings(&state, media(Some(&theme), None, None)).unwrap();
         assert!(replacement.is_file());
+        let user = state.user.lock().unwrap();
+        assert!(settings_media(&user.settings, state.dir()).contains(&replacement));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Upload completed sessions for store games managed by Aster.
 use std::io::{self, Write};
 use std::path::Path;

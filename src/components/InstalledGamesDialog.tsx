@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useSurfaceDialog } from "../surface";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -24,7 +25,7 @@ import "./installed-games-dialog.css";
 
 /** Games Aster can remove: its own installs, and those of stores whose uninstaller it can start
  *  (uninstall.rs). A game added by hand, or one from a launcher Aster can't drive, stays. */
-const canUninstall = (game: Game) => game.managedInstall || ["steam", "xbox", "gog", "battlenet", "itch", "ea", "ubisoft", "epic"].includes(game.source);
+const canUninstall = (game: Game) => game.managedInstall || ["steam", "xbox", "gog", "battlenet", "itch", "ea", "ubisoft", "epic", "recomp", "hydra", "kryoto", "ascendara"].includes(game.source);
 
 /** `C:` for a folder or a drive root. */
 const driveOf = (path?: string | null) => /^[a-z]:/i.test(path ?? "") ? path!.slice(0, 2).toUpperCase() : null;

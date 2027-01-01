@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! RetroArch emulator-handled CHT entries only. Resolve the exact cartridge
 //! locally against a No-Intro DAT. Only public database names enter URLs.
 use super::{ppsspp, read_optional, Compatibility, Improvement, READ, RUNNING, UNAVAILABLE, WRITE};

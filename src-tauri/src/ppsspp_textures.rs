@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use super::{emulator_ini, free_space, plain_path, State, CANCELLED, MARKER, UNREADABLE};
 use crate::emulator_bios::{read_firmware_config, write_emulator_config};
 use serde::{Deserialize, Serialize};

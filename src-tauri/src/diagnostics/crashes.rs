@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Recent Application Error events. Keep only canonical identifiers and numbers.
 //! The XML is local to the reader. Never format or export event messages.
 use serde_json::{json, Value};

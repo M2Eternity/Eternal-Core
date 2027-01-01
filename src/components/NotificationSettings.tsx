@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { language, t } from "../i18n";
 import {
   NOTICE_THEMES, NOTIFICATION_CATEGORIES, NOTIFICATION_DURATIONS, NOTIFICATION_LABELS,

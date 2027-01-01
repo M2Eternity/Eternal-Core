@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Updates for games installed by another store's own client (Epic Games Launcher, GOG Galaxy,
 //! Battle.net, EA app), found without starting that client (Andrea, 9 Dec: «Controlla le altre
 //! piattaforme per un controllo simile» … «Sì, tutti e tre»). Aster cannot update these games itself:
@@ -156,19 +157,36 @@ fn ea(games: &[Game]) -> Vec<LauncherUpdate> {
     }).collect()
 }
 
+// ---- RecompLauncher --------------------------------------------------------------------------------
+
+/// Recomps behind the release RecompLauncher's catalog on this PC names: nothing is asked online. A release
+/// with several games in it is one update, told once.
+#[cfg(windows)]
+async fn recomp(games: &[Game]) -> Vec<LauncherUpdate> {
+    let mut mine: Vec<(String, String)> = games.iter().filter(|game| game.source == "recomp")
+        .map(|game| (crate::library::recomp::owner(&game.source_id).to_owned(), game.id.clone())).collect();
+    if mine.is_empty() { return Vec::new(); }
+    mine.sort();
+    mine.dedup_by(|a, b| a.0 == b.0);
+    let found = tauri::async_runtime::spawn_blocking(crate::library::recomp::updates).await.unwrap_or_default();
+    mine.into_iter().filter_map(|(recomp, id)| Some(LauncherUpdate { id, version: found.get(&recomp)?.clone(), actionable: false })).collect()
+}
+
 // ---- The panel's question -------------------------------------------------------------------------
 
 #[tauri::command]
 pub(crate) async fn launcher_available_updates(app: tauri::AppHandle, sources: Vec<String>) -> Result<Vec<LauncherUpdate>, String> {
     let games: Vec<Game> = app.state::<AppState>().cache.lock().unwrap().library.iter()
         .filter(|game| game.installed && !game.managed_install && sources.contains(&game.source)
-            && matches!(game.source.as_str(), "battlenet" | "gog" | "epic" | "ea"))
+            && matches!(game.source.as_str(), "battlenet" | "gog" | "epic" | "ea" | "recomp"))
         .cloned().collect();
     if games.is_empty() { return Ok(Vec::new()); }
     let ea_games: Vec<Game> = games.iter().filter(|game| game.source == "ea").cloned().collect();
     let ea_found = if ea_games.is_empty() { Vec::new() } else {
         tauri::async_runtime::spawn_blocking(move || ea(&ea_games)).await.unwrap_or_default()
     };
+    #[cfg(windows)]
+    let ea_found = [ea_found, recomp(&games).await].concat();
     let Some(http) = http() else { return Ok(ea_found) };
     let others: Vec<Game> = games.iter().filter(|game| matches!(game.source.as_str(), "gog" | "battlenet")).cloned().collect();
     let (agent, client) = if others.iter().any(|game| game.source == "battlenet") {

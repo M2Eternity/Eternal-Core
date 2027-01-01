@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { create } from "zustand";
 import { api, isTauri } from "../api";
-import { forgetStream, gameAudioGain, gameThemeEffects, resolveGameAudioSrc, youtubeVideoId, type GameTrack } from "../gameMedia";
+import { warmYouTubeAudio } from "../asterApi";
+import { forgetStream, gameAudioGain, gameThemeEffects, prepareThemeStream, resolveGameAudioSrc, streamLevel, youtubeVideoId, type GameTrack } from "../gameMedia";
 import { claimGameThemePreview, useGameThemePreviewActive } from "../gameThemePreviewAudio";
 import { usePageHidden } from "../hooks";
 import { useMusic } from "../music";
@@ -67,8 +69,11 @@ function GameThemeAudioElement({ track, active, local, onFailure, onPlaying, pre
   const masterVolume = useStore((state) => state.settings?.aster?.gameThemeVolume);
   const masterNormalize = useStore((state) => state.settings?.aster?.gameThemeNormalize);
   const masterSurround = useStore((state) => state.settings?.aster?.gameThemeAppMix);
-  const volume = gain ?? gameAudioGain(track.volume ?? 50, masterVolume);
   const effects = gameThemeEffects({ gameThemeNormalize: masterNormalize, gameThemeAppMix: masterSurround }, { normalize, surround });
+  // A streamed theme can't go through the mixer: its level comes from what the service says of the track.
+  const [streamed, setStreamed] = useState(1);
+  const volume = Math.min(1, (gain ?? gameAudioGain(track.volume ?? 50, masterVolume)) * (effects.normalize ? streamed : 1));
+  const timing = useRef({ asked: 0, address: 0, play: 0, said: false });
   useLocalThemeMixer(audio, { local, source: src, ...effects });
   // A local theme with level or surround processing is read before it starts (bounded), so the mixer takes
   // it over while it fades in rather than a moment into playback.
@@ -118,8 +123,12 @@ function GameThemeAudioElement({ track, active, local, onFailure, onPlaying, pre
       if (video) forgetStream(video);
     }
     const resolve = bundledSource ? Promise.resolve(bundledSource) : resolveGameAudioSrc(path, folder, kind === "local" || downloaded === true, fades ? abort.signal : undefined);
+    const video = !bundledSource && !folder && kind === "youtube" ? youtubeVideoId(path) : null;
+    timing.current.asked = performance.now();
     void resolve.then((resolved) => {
       if (!mounted) return;
+      timing.current.address = performance.now();
+      setStreamed(video ? streamLevel(video) : 1);
       if (resolved) setSrc(resolved);
       else failure.current?.();
     }).catch(() => { if (mounted) failure.current?.(); });
@@ -226,6 +235,7 @@ function GameThemeAudioElement({ track, active, local, onFailure, onPlaying, pre
       void element.play().then(() => { if (current && fades) fadeTo(element, "in", fade); }).catch(() => {});
     };
     if (fade > 0 && element.paused) element.volume = 0;
+    timing.current.play = performance.now();
     const begin = () => element.play().then(() => {
       if (!current) return;
       if (fades) { fadeTo(element, "in", fade); return; }
@@ -268,7 +278,14 @@ function GameThemeAudioElement({ track, active, local, onFailure, onPlaying, pre
 
   return <audio ref={audio} data-game-theme={path} data-game-theme-preview={preview || undefined} aria-hidden="true" preload="metadata"
     crossOrigin={local ? "anonymous" : undefined} src={src ?? undefined}
-    onPlaying={onPlaying} onError={(event) => {
+    onPlaying={() => {
+      const at = timing.current;
+      if (kind === "youtube" && !local && !preview && !at.said) {
+        at.said = true;
+        api.log("info", `game theme: streamed, address in ${Math.round(at.address - at.asked)} ms, heard ${Math.round(performance.now() - at.play)} ms after`);
+      }
+      onPlaying?.();
+    }} onError={(event) => {
       const video = kind === "youtube" && youtubeVideoId(path);
       if (video) forgetStream(video);
       if (video && fades && performance.now() - retriedAt.current > 60_000) {
@@ -343,6 +360,26 @@ function useSettledSelection(value: string | null, ms: number) {
   return value !== null && settled === value ? value : null;
 }
 
+const streams = (theme?: GameTrack) => theme?.kind === "youtube" && !theme.downloaded && !theme.folder && theme.enabled !== false;
+/** How long a game stays highlighted before the address of its streamed theme is asked for. */
+const STREAM_AHEAD_MS = 250;
+
+/** A streamed theme is made ready before it is wanted: the player at start, the address while the game is highlighted. */
+function useStreamsReady(id: string | null, resting: boolean) {
+  const gameMedia = useStore((state) => state.settings?.aster?.gameMedia);
+  const any = useMemo(() => Object.values(gameMedia ?? {}).some(({ theme }) => streams(theme)), [gameMedia]);
+  const warm = any && !resting;
+  useEffect(() => { if (warm) void warmYouTubeAudio(); }, [warm]);
+  const theme = id && !resting ? gameMedia?.[id]?.theme : undefined;
+  const video = theme && streams(theme) ? youtubeVideoId(theme.src) : null;
+  useEffect(() => {
+    if (!video) return;
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => prepareThemeStream(video, abort.signal), STREAM_AHEAD_MS);
+    return () => { window.clearTimeout(timer); abort.abort(); };
+  }, [video]);
+}
+
 type ThemeLayer = { key: string; id: string; track: GameTrack };
 const layerKey = (id: string, track: GameTrack) => JSON.stringify([id, track.src, track.folder ?? "", track.kind ?? ""]);
 
@@ -372,8 +409,10 @@ export function GameTheme({ blocked: shellBlocked = false, callHold = false }: {
   // A launcher can outlive its curtain. Keep the same hold as InterfaceMusic
   // until the launch fails, is cancelled, or the game session ends.
   const gameRunning = useStore((state) => state.appInFront || gamesRunning(state).length > 0);
+  const highlighted = useStore((state) => state.detailsId ?? state.selectedId);
   const gameMedia = useStore((state) => state.settings?.aster?.gameMedia);
   const masterVolume = useStore((state) => state.settings?.aster?.gameThemeVolume);
+  useStreamsReady(highlighted, gameRunning || hidden || blocked || masterVolume === 0);
   const themeOf = (game: string | null) => {
     const theme = game ? gameMedia?.[game]?.theme : undefined;
     return theme && theme.enabled !== false ? theme : undefined;

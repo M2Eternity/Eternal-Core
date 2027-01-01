@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Discord avatars and icons, shared by the Discord tab and the Control Center widget. */
 .dc-icon { width: 100%; height: 100%; display: block; }
 .dc-avatar { --size: max(34px, 2.75rem); position: relative; flex: none; width: var(--size); height: var(--size); display: block; }
@@ -17,7 +18,7 @@
 .dc-avatar.is-square .dc-avatar-face { border-radius: var(--ui-radius-md); corner-shape: var(--ui-corner); }
 .dc-avatar-initials { color: var(--ui-ink-2); font-size: calc(var(--size) * .36); font-weight: 650; letter-spacing: -.02em; line-height: 1; }
 .dc-avatar-default { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
-.dc-avatar-default .dc-icon { width: 60%; height: 60%; }
+.dc-avatar-default .dc-icon, .dc-avatar .dc-avatar-default .source-icon { width: 60%; height: 60%; }
 .dc-avatar .spotify-picture { border-radius: inherit; }
 .dc-presence {
   position: absolute;

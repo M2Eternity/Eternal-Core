@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam's launch options window, through Steam's own page (steam_options.js). Batman: Arkham City, 23 Dec: the
 //! window answers accessibility with three empty panes, so it was always left to the player in Steam's style.
 use super::{connect, evaluate_value, steam_owner, Value, PAGE};

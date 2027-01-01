@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Aster UI — component layer. Reads only tokens from ./tokens.css.
    Every interactive part follows the same state ladder:
      rest → hover (pointer) → focus (controller, the strongest) → pressed → selected / disabled.

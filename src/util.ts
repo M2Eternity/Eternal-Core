@@ -15,6 +15,10 @@ export const SOURCE_NAME: Record<Source, string> = {
   ea: "EA app",
   battlenet: "Battle.net",
   itch: "itch.io",
+  recomp: "RecompLauncher",
+  hydra: "Hydra",
+  kryoto: "Kryoto",
+  ascendara: "Ascendara",
   custom: "Local games",
 };
 
@@ -50,6 +54,11 @@ export function lastPlayed(ts?: number | null): string | null {
   }
   return formatCalendarDate(new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: days > 330 ? "numeric" : undefined }), date);
 }
+
+/** A size people can read, in the interface language: kB under a megabyte, then MB, then GB. */
+export const byteSize = (bytes: number) => new Intl.NumberFormat(locale(), {
+  style: "unit", unit: bytes < 1024 ** 2 ? "kilobyte" : bytes < 1024 ** 3 ? "megabyte" : "gigabyte", unitDisplay: "short", maximumFractionDigits: bytes < 1024 ** 2 ? 0 : 1,
+}).format(bytes < 1024 ** 2 ? Math.max(bytes ? 1 : 0, bytes / 1024) : bytes < 1024 ** 3 ? bytes / 1024 ** 2 : bytes / 1024 ** 3);
 
 export function size(bytes?: number | null): string {
   if (!bytes || !Number.isFinite(bytes) || bytes < 0) return "—";

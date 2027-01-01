@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .artpick-products { position: absolute; inset: 0; z-index: 60; }
 /* Andrea, 18 Dec: no keyboard on «Choose a game». Since 16 Dec the keyboard lives in .app > .aster-scene (pagePopupHost),
    no longer a direct child of .app, so these two rules missed it and the keyboard (58) stayed under this panel (60). */

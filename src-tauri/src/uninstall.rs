@@ -358,7 +358,7 @@ pub fn start(app: &AppHandle, game: &Game) -> Result<bool, String> {
         crate::log::info(&format!("uninstall {}: no uninstaller of its own, the EA app opens", game.id));
     }
     by_source(app, game)?;
-    Ok(matches!(game.source.as_str(), "itch" | "battlenet" | "gog" | "ea" | "ubisoft" | "epic"))
+    Ok(matches!(game.source.as_str(), "itch" | "battlenet" | "gog" | "ea" | "ubisoft" | "epic" | "recomp" | "hydra" | "kryoto" | "ascendara"))
 }
 
 fn by_source(app: &AppHandle, game: &Game) -> Result<(), String> {
@@ -403,6 +403,23 @@ fn by_source(app: &AppHandle, game: &Game) -> Result<(), String> {
                 while start.elapsed() < STEAM_WAIT {
                     std::thread::sleep(Duration::from_secs(2));
                     if cave_state(&game_id) == Some(CaveState::Absent) { return gone(&app, &id); }
+                }
+            });
+            Ok(())
+        }
+        // Removed there by the player: the library follows their files, and the game leaves it by itself (watch.rs).
+        #[cfg(windows)]
+        "hydra" | "kryoto" | "ascendara" => crate::launcher::open_launcher(app, &game.source),
+        // RecompLauncher asks first, and says what happens to the saves; Aster waits for the recomp to leave its library.
+        #[cfg(windows)]
+        "recomp" => {
+            crate::launcher::open_recomp_launcher(app, &game.source_id, crate::library::recomp::Ask::Uninstall)?;
+            let (app, id, recomp) = (app.clone(), game.id.clone(), game.source_id.clone());
+            std::thread::spawn(move || {
+                let start = Instant::now();
+                while start.elapsed() < STEAM_WAIT {
+                    std::thread::sleep(Duration::from_secs(2));
+                    if crate::library::recomp::removed(&recomp) { return gone(&app, &id); }
                 }
             });
             Ok(())

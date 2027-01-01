@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Read-only discovery of games installed by the EA app and Battle.net clients.
 
 use std::collections::HashSet;

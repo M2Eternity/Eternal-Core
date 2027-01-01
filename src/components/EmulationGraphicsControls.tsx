@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { t } from "../i18n";
 import { useInputDevice } from "../input";

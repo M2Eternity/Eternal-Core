@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The game stays still while the Control Center is over it.
 //!
 //! Andrea, 23 Dec: «noi dobbiamo trovare delle soluzioni che vadano bene per tutti i giochi in generale».
@@ -52,11 +53,11 @@ fn state_change() -> Option<(CreateChange, Change)> {
 }
 
 /// A process at rest. Dropping it lets the process go on.
-struct Still { process: HANDLE, state: HANDLE }
+pub(crate) struct Still { process: HANDLE, state: HANDLE }
 unsafe impl Send for Still {}
 
 impl Still {
-    fn new(pid: u32, birth: u64) -> Result<Self, i32> {
+    pub(crate) fn new(pid: u32, birth: u64) -> Result<Self, i32> {
         unsafe {
             let process = OpenProcess(PROCESS_SUSPEND_RESUME | PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if process.is_null() { return Err(windows_sys::Win32::Foundation::GetLastError() as i32); }
@@ -112,6 +113,9 @@ impl Drop for Still {
 static RESTED: AtomicBool = AtomicBool::new(false);
 static NOTE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
+/// Whether one more game can rest: on Windows 10 the note on disk speaks of a single one.
+pub(crate) fn room(resting: usize) -> bool { state_change().is_some() || resting == 0 && !RESTED.load(Ordering::Acquire) }
+
 fn note(game: Option<(u32, u64)>) {
     RESTED.store(game.is_some(), Ordering::Release);
     let Some(path) = NOTE.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
@@ -152,17 +156,229 @@ static HELD: Mutex<Option<(Still, Instant)>> = Mutex::new(None);
 static PAD_AT_REST: AtomicBool = AtomicBool::new(true);
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 
+/// The game rests for the voice assistant and stays the window in front: the assistant never takes the front. Why, and
+/// until when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Voice {
+    /// Home is down in the game. If A follows, the game must not see it: it rests from now, and goes on at once when
+    /// the press turns out to be something else.
+    Home(Instant),
+    /// Home + A, or the circle: until the interface has answered and the buttons are up.
+    Chord(Instant),
+    /// Aster is listening or answering.
+    Talk,
+    /// It has finished: the game goes on once this moment has passed and the buttons are up.
+    Leaving(Instant),
+}
+static VOICE: Mutex<Option<Voice>> = Mutex::new(None);
+/// Whether the player wants the game still for the whole conversation.
+static VOICE_STOPS: AtomicBool = AtomicBool::new(true);
+/// The game in front, as studied once: its process, and why it must go on, if it must.
+static STUDIED: Mutex<Option<(u32, u64, Option<String>)>> = Mutex::new(None);
+/// The last moment a button of the assistant (Home, A, B) was down.
+static VOICE_BUTTON: Mutex<Option<Instant>> = Mutex::new(None);
+/// What a pad has sent is read late by the game that was at rest: after this long the presses are gone from its queue.
+const SETTLED: Duration = Duration::from_millis(300);
+const STUBBORN: Duration = Duration::from_secs(3);
+/// Windows takes a window in front that has not answered for five seconds for a crashed one, and covers it with one of
+/// its own: the game breathes before that.
+const VOICE_REST: Duration = Duration::from_secs(4);
+const VOICE_BREATH: Duration = Duration::from_millis(90);
+const VOICE_LONGEST: Duration = Duration::from_secs(300);
+
+fn voice() -> std::sync::MutexGuard<'static, Option<Voice>> { VOICE.lock().unwrap_or_else(|e| e.into_inner()) }
+/// The game rests for the assistant, not for a panel.
+pub(crate) fn for_voice() -> bool { voice().is_some() && active() }
+pub(crate) fn voice_stops(on: bool) { VOICE_STOPS.store(on, Ordering::Release); }
+pub(crate) fn note_voice_button() { *VOICE_BUTTON.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now()); }
+fn button_quiet() -> Duration { VOICE_BUTTON.lock().unwrap_or_else(|e| e.into_inner()).map_or(Duration::MAX, |at| at.elapsed()) }
+
+/// Whether the game goes on now. `quiet`: for how long no button of the assistant has been down.
+fn voice_over(voice: Voice, now: Instant, quiet: Duration) -> bool {
+    match voice {
+        Voice::Home(until) => now >= until,
+        Voice::Talk => false,
+        Voice::Chord(until) | Voice::Leaving(until) => now >= until && (quiet >= SETTLED || now.duration_since(until) >= STUBBORN),
+    }
+}
+
+/// Looks once at the game in front, away from the pads: later there is no time for it.
+pub(crate) fn study(app: &AppHandle, game: crate::audio_devices::GameProcess) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("voice-hold-study".into()).spawn(move || {
+        let known = STUDIED.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|(pid, birth, _)| (*pid, *birth) == (game.pid, game.created));
+        let guarded = |why: &Option<String>| why.as_ref().is_some_and(|why| why.starts_with("anti-cheat") || why.starts_with("Windows"));
+        // What is next to its program does not change while it runs; what the player and the store say may.
+        let why = match &known {
+            Some((_, _, why)) if guarded(why) => why.clone(),
+            _ => {
+                let of_itself = if known.is_some() { None } else {
+                    if crate::app_controller::process_elevated(game.pid) { Some("Windows keeps it out of reach".to_owned()) }
+                    else { crate::launcher::exe_of(game.pid).map_or(Some("its program cannot be read".to_owned()),
+                        |exe| crate::setup_pad::anti_cheat(std::path::Path::new(&exe)).map(|name| format!("anti-cheat ({name})"))) }
+                };
+                of_itself.or_else(|| left_running(&app, game.pid).map(str::to_owned))
+            }
+        };
+        if known.is_none_or(|(_, _, before)| before != why) {
+            crate::log::info(&format!("assistant: under it the game pid={} {}", game.pid, why.as_ref().map_or("rests".to_owned(), |why| format!("goes on, {why}"))));
+        }
+        *STUDIED.lock().unwrap_or_else(|e| e.into_inner()) = Some((game.pid, game.created, why));
+    });
+}
+
+fn may_rest(game: crate::audio_devices::GameProcess) -> bool {
+    game.pid != 0 && game.pid != std::process::id() && !crate::sleep_rest::active()
+        && matches!(&*STUDIED.lock().unwrap_or_else(|e| e.into_inner()), Some((pid, birth, None)) if (*pid, *birth) == (game.pid, game.created))
+        && !crate::launcher::window_game_id(game.pid).is_some_and(|id| crate::launch_curtain::watching(&id))
+        && !crate::in_game::settling(game.pid)
+}
+
+/// Stops the game for `reason`, at once. One already at rest for the assistant only changes its reason.
+fn voice_rest(app: &AppHandle, game: Option<crate::audio_devices::GameProcess>, reason: Voice) -> bool {
+    {
+        let mut now = voice();
+        if now.is_some() && active() { *now = Some(reason); return true; }
+    }
+    let Some(game) = game.filter(|&game| may_rest(game)) else { return false };
+    if WANTED.compare_exchange(0, game.pid, Ordering::AcqRel, Ordering::Acquire).is_err() { return false; }
+    let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
+    *voice() = Some(reason);
+    if !matches!(rest(game.pid, game.created, turn), Ok(true)) {
+        *voice() = None;
+        let _ = WANTED.compare_exchange(game.pid, 0, Ordering::AcqRel, Ordering::Acquire);
+        return false;
+    }
+    let app = app.clone();
+    let started = std::thread::Builder::new().name("voice-hold".into()).spawn(move || watch_voice(app, game, turn));
+    if started.is_err() { release("no watcher"); }
+    true
+}
+
+/// Home has gone down in the game.
+pub(crate) fn voice_home(app: &AppHandle, game: crate::audio_devices::GameProcess) {
+    if !for_voice() { voice_rest(app, Some(game), Voice::Home(Instant::now() + Duration::from_millis(600))); }
+    study(app, game);
+}
+/// Home was let go, or something else than A followed it.
+pub(crate) fn voice_home_over() {
+    if matches!(*voice(), Some(Voice::Home(_))) { release("Home for something else"); }
+}
+/// Home opens the panel or the window manager: the game answers Windows again while they come.
+pub(crate) fn voice_yields() { if for_voice() { release("a panel opens"); } }
+/// Home + A, or the circle, in a game.
+pub(crate) fn voice_chord(app: &AppHandle, game: Option<crate::audio_devices::GameProcess>) {
+    if matches!(*voice(), Some(Voice::Talk | Voice::Leaving(_))) && active() { return; }
+    voice_rest(app, game, Voice::Chord(Instant::now() + Duration::from_millis(900)));
+}
+/// Aster is there and listens.
+pub(crate) fn voice_talks(app: &AppHandle) {
+    if !VOICE_STOPS.load(Ordering::Acquire) { return voice_leaves(Duration::ZERO); }
+    voice_rest(app, crate::launcher::game_in_front().map(|(_, game)| game), Voice::Talk);
+}
+/// It goes away in `after`.
+pub(crate) fn voice_leaves(after: Duration) {
+    let mut now = voice();
+    if now.is_some() { *now = Some(Voice::Leaving(Instant::now() + after)); }
+}
+/// What was asked needs the game awake, or takes its place on the screen.
+pub(crate) fn voice_free() {
+    voice_leaves(Duration::ZERO);
+    let asked = Instant::now();
+    while for_voice() && asked.elapsed() < Duration::from_secs(1) { std::thread::sleep(Duration::from_millis(10)); }
+    if for_voice() { release("asked by voice"); }
+}
+
+fn watch_voice(app: AppHandle, game: crate::audio_devices::GameProcess, turn: u64) {
+    let since = Instant::now();
+    let (mut rested, mut said, mut hush, mut answering) = (Instant::now(), false, None, Answering::default());
+    while current(turn) {
+        let Some(why) = *voice() else { return };
+        std::thread::sleep(Duration::from_millis(if why == Voice::Talk { 40 } else { 8 }));
+        let over = voice_over(why, Instant::now(), button_quiet()) || since.elapsed() > VOICE_LONGEST;
+        if over || crate::launch_curtain::live_process_creation(game.pid) != Some(game.created) {
+            // Unless something was asked of it meanwhile.
+            if current(turn) && (!over || *voice() == Some(why)) { release("the assistant is done"); return; }
+            continue;
+        }
+        if why == Voice::Talk && !said {
+            said = true;
+            crate::log::info(&format!("assistant: game pid={} at rest", game.pid));
+        }
+        if answering.stuck(&app) {
+            if current(turn) { release("Aster's window was waiting for it"); }
+            return;
+        }
+        if rested.elapsed() >= VOICE_REST && PAD_AT_REST.load(Ordering::Relaxed) {
+            match breathe(game.pid, game.created, turn, VOICE_BREATH, &mut hush) {
+                Ok(true) => rested = Instant::now(),
+                Ok(false) => return,
+                Err(_) => { if current(turn) { release("Windows refused to stop it again"); } return; }
+            }
+        }
+    }
+}
+
+/// Lets the game run for a moment, its sound held down, and stops it again.
+fn breathe(pid: u32, birth: u64, turn: u64, breath: Duration, hush: &mut Option<crate::launch_audio::Hush>) -> Result<bool, i32> {
+    if hush.as_ref().is_none_or(crate::launch_audio::Hush::lost) { *hush = crate::launch_audio::Hush::open(pid, birth); }
+    if !current(turn) { return Ok(false); }
+    let quiet = hush.as_mut().and_then(crate::launch_audio::Hush::down);
+    {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        if !current(turn) { return Ok(false); }
+        *held = None;
+    }
+    // A press made now would reach the game too: the breath ends there.
+    let since = Instant::now();
+    while since.elapsed() < breath && PAD_AT_REST.load(Ordering::Relaxed) && current(turn) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let again = rest(pid, birth, turn);
+    drop(quiet);
+    again
+}
+
+/// Asks Aster's own window now and then whether it still answers: something of it could be waiting for the game.
+#[derive(Default)]
+struct Answering { asked: Option<(u64, Instant)> }
+
+impl Answering {
+    fn stuck(&mut self, app: &AppHandle) -> bool {
+        match self.asked {
+            Some((ask, at)) if ANSWERED.load(Ordering::Acquire) < ask => {
+                // The hours the PC slept are not hours Aster's window was stuck.
+                // Aster itself needs a moment more right after.
+                let patience = if crate::system::woke_lately() { STUCK * 4 } else { STUCK };
+                at.elapsed().saturating_sub(crate::system::asleep(at, Instant::now())) >= patience
+            }
+            Some((_, at)) if at.elapsed() < Duration::from_millis(500) => false,
+            _ => {
+                static ASKED: AtomicU64 = AtomicU64::new(0);
+                let ask = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
+                self.asked = Some((ask, Instant::now()));
+                let _ = app.run_on_main_thread(move || { ANSWERED.fetch_max(ask, Ordering::AcqRel); });
+                false
+            }
+        }
+    }
+}
+
 pub(crate) fn note_pad(held: bool) { PAD_AT_REST.store(!held, Ordering::Relaxed); }
 pub(crate) fn active() -> bool { WANTED.load(Ordering::Acquire) != 0 }
 pub(crate) fn holds(pid: u32) -> bool { pid != 0 && WANTED.load(Ordering::Acquire) == pid }
 
 /// Lets the game go. `Some(how long)` when one was at rest.
 pub(crate) fn release(why: &str) -> Option<Duration> {
+    // Whoever takes the game over, or closes it, finds it awake.
+    crate::sleep_rest::release(why);
     TURN.fetch_add(1, Ordering::AcqRel);
+    // A press of Home that was only that is not worth a line.
+    let brief = matches!(voice().take(), Some(Voice::Home(_)));
     let pid = WANTED.swap(0, Ordering::AcqRel);
     let (still, since) = HELD.lock().unwrap_or_else(|e| e.into_inner()).take()?;
     drop(still);
-    crate::log::info(&format!("Control Center: game pid={pid} goes on after {} ms ({why})", since.elapsed().as_millis()));
+    if !brief { crate::log::info(&format!("Control Center: game pid={pid} goes on after {} ms ({why})", since.elapsed().as_millis())); }
     Some(since.elapsed())
 }
 
@@ -247,6 +463,13 @@ fn always_online(program: &str) -> bool {
     program.starts_with("pathofexile") || ONLINE.contains(&program.as_str())
 }
 
+/// Whether this is an emulator with a game in it.
+pub(crate) fn emulated(app: &AppHandle, pid: u32) -> bool {
+    crate::launcher::window_game_id(pid)
+        .and_then(|id| crate::find_game(&app.state::<crate::store::AppState>(), &id))
+        .is_some_and(|game| game.emulation_platform.is_some())
+}
+
 fn current(turn: u64) -> bool { TURN.load(Ordering::Acquire) == turn }
 
 fn rest(pid: u32, birth: u64, turn: u64) -> Result<bool, i32> {
@@ -268,9 +491,7 @@ fn watch(app: AppHandle, window: isize, pid: u32, birth: u64, turn: u64) {
     }
     let (udp, tcp) = sessions(pid);
     // An emulator keeps a socket open to look for other players: that is no session, and it stays still.
-    let emulated = crate::launcher::window_game_id(pid)
-        .and_then(|id| crate::find_game(&app.state::<crate::store::AppState>(), &id))
-        .is_some_and(|game| game.emulation_platform.is_some());
+    let emulated = emulated(&app, pid);
     // The game first learns that it is behind: it pauses, stops its rumble and gives the screen back.
     let mut answer = 0;
     unsafe { SendMessageTimeoutW(window as HWND, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 250, &mut answer) };
@@ -303,7 +524,7 @@ fn watch(app: AppHandle, window: isize, pid: u32, birth: u64, turn: u64) {
     let mut rested = Instant::now();
     let mut breaths = 0u32;
     let mut hush: Option<crate::launch_audio::Hush> = None;
-    let mut asked: Option<(u64, Instant)> = None;
+    let mut answering = Answering::default();
     let mut in_front: Option<Instant> = None;
     while current(turn) {
         std::thread::sleep(Duration::from_millis(100));
@@ -314,45 +535,17 @@ fn watch(app: AppHandle, window: isize, pid: u32, birth: u64, turn: u64) {
                 return;
             }
         } else { in_front = None; }
-        match asked {
-            Some((ask, at)) if ANSWERED.load(Ordering::Acquire) < ask => {
-                // The hours the PC slept are not hours Aster's window was stuck.
-                // Aster itself needs a moment more right after.
-                let patience = if crate::system::woke_lately() { STUCK * 4 } else { STUCK };
-                if at.elapsed().saturating_sub(crate::system::asleep(at, Instant::now())) >= patience {
-                    if current(turn) { release("Aster's window was waiting for it"); }
-                    return;
-                }
-            }
-            Some((_, at)) if at.elapsed() < Duration::from_millis(500) => {}
-            _ => {
-                static ASKED: AtomicU64 = AtomicU64::new(0);
-                let ask = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
-                asked = Some((ask, Instant::now()));
-                let _ = app.run_on_main_thread(move || { ANSWERED.fetch_max(ask, Ordering::AcqRel); });
-            }
+        if answering.stuck(&app) {
+            if current(turn) { release("Aster's window was waiting for it"); }
+            return;
         }
         if !emulated && rested.elapsed() >= REST && PAD_AT_REST.load(Ordering::Relaxed) {
-            if hush.as_ref().is_none_or(crate::launch_audio::Hush::lost) { hush = crate::launch_audio::Hush::open(pid, birth); }
-            if !current(turn) { return; }
-            let quiet = hush.as_mut().and_then(crate::launch_audio::Hush::down);
-            {
-                let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-                if !current(turn) { return; }
-                *held = None;
-            }
             let breath = if udp > 0 { BREATH } else { SHORT_BREATH };
-            // A press made now would reach the game too: the breath ends there.
-            let since = Instant::now();
-            while since.elapsed() < breath && PAD_AT_REST.load(Ordering::Relaxed) && current(turn) {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            let again = breathe(pid, birth, turn, breath, &mut hush);
             breaths += 1;
             if breaths == 1 {
-                crate::log::info(&format!("Control Center: the game breathes {} ms every 12 s, sound held down={}", breath.as_millis(), quiet.is_some()));
+                crate::log::info(&format!("Control Center: the game breathes {} ms every 12 s, sound held down={}", breath.as_millis(), hush.is_some()));
             }
-            let again = rest(pid, birth, turn);
-            drop(quiet);
             match again {
                 Ok(true) => rested = Instant::now(),
                 Ok(false) => return,
@@ -398,6 +591,24 @@ mod tests {
         assert_eq!(said_online(std::iter::empty()), None);
         assert_eq!(said_online([None, Some(false)].into_iter()), Some(false));
         assert_eq!(said_online([Some(false), Some(true), None].into_iter()), Some(true));
+    }
+
+    #[test]
+    fn a_game_under_the_assistant_goes_on_only_with_the_buttons_up() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let (down, up) = (Duration::from_millis(5), Duration::from_millis(400));
+        // Home alone never waits for the buttons: the panel is about to open.
+        assert!(!voice_over(Voice::Home(at(600)), at(599), up));
+        assert!(voice_over(Voice::Home(at(600)), at(600), down));
+        assert!(!voice_over(Voice::Talk, at(60_000), up));
+        for reason in [Voice::Chord(at(900)), Voice::Leaving(at(900))] {
+            assert!(!voice_over(reason, at(899), up));
+            assert!(!voice_over(reason, at(1000), down));
+            assert!(voice_over(reason, at(1000), up));
+            // A button that never comes up does not hold the game for ever.
+            assert!(voice_over(reason, at(3900), down));
+        }
     }
 
     #[test]

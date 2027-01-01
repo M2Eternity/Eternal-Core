@@ -219,7 +219,7 @@ fn run(serial: u64) -> Result<(), &'static str> {
         // Under the launch window as well: when that goes, this is there.
         let needed = area.zip(screen).filter(|(area, screen)| !fills(edges(*area), edges(*screen)));
         // A game Aster holds still does not answer Windows, which may hide its window meanwhile: its picture stays.
-        let held = visible && alive && !seen && crate::panel_hold::holds(kept.pid);
+        let held = visible && alive && !seen && (crate::panel_hold::holds(kept.pid) || crate::sleep_rest::holds(kept.pid));
         let (in_front, who) = front(kept.pid, window);
         match (place(who, needed.is_some()), needed) {
             _ if held => {}

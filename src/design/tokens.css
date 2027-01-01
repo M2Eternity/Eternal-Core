@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* Aster UI — design tokens.
    One source for colour, type, space, shape, depth, motion and focus. Every screen reads
    these through `var(--ui-…)`; the legacy names (--bg, --ink, --glass, --stroke…) are aliases

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Pure lyrics logic: LRC parsing, the line shown at a playback time and the
 // interpolated clock for providers that report their position by polling.
 // Nothing here touches the DOM, storage or the network, so it can be tested alone.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Eden Qt 0.2.1 reads confirmStop only from the global UI group. The
 //! command line and per-game INI cannot override it. Scope a temporary
 //! pair to a direct game launch in an existing external portable folder.

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { listen } from "@tauri-apps/api/event";
 import { activityProgress, downloadRate, trackActivityTransfer, useActivityTransfers, type DownloadSample } from "./activityTransfers";
 import { api, isTauri } from "./api";

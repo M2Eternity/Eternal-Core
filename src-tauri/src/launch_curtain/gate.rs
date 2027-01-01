@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The one door of the launch window.
 //!
 //! launch_curtain.rs works out the best moment for the launch window to come and to go, from many signs. This file says

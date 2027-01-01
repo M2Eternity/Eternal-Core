@@ -12,7 +12,7 @@ test("new games without an answer are asked for once in a run, and again at the 
   assert.deepEqual(run.next(), ["c"]);
   const later = newGameQueue(store);
   assert.deepEqual(later.next(), ["b", "c"]);
-  later.clear();
+  later.done(["b", "c"]);
   assert.deepEqual(newGameQueue(store).next(), []);
   assert.deepEqual(newGameQueue({ getItem: () => "{", setItem() {} }).next(), []);
 });
@@ -26,8 +26,10 @@ test("a game that becomes installed is new, one that already was is not", () => 
   assert.deepEqual(justInstalled(before, before, now), []);
 });
 
-test("the first reading of the library installs nothing", () => {
-  assert.deepEqual(justInstalled([], [game("steam:1"), game("steam:2")], now), []);
+test("games imported into an empty library are new, an account linked to it is not", () => {
+  const roms = ["a", "b", "c", "d"].map((id) => game(`custom:${id}`, true, { source: "custom", emulationPlatform: "ps2", addedAt: now - 30 }));
+  assert.deepEqual(justInstalled([], roms, now), roms.map(({ id }) => id));
+  assert.deepEqual(justInstalled([], ["1", "2", "3", "4"].map((id) => game(`steam:${id}`)), now), []);
 });
 
 test("an account just linked is not a row of installations", () => {

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Who watches over the launch window (gate.rs has the rules).
 //!
 //! It runs by itself and needs nobody: not the watch of the launch, which can be held up by a window that answers nobody or

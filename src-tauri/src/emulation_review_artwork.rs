@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::artwork_providers::image_size;
 use crate::cover_cache::MAX_IMAGE;
 use crate::emulation_metadata::ReviewMetadata;

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
@@ -83,7 +84,7 @@ function GameThemeSettings({ game, onClose }: MediaProps) {
     setRemoving(true);
     setRemoveError("");
     try {
-      await persistGameMedia(game.id, { theme: undefined });
+      await persistGameMedia(game.id, { theme: undefined, themeRemoved: true });
       setDialog(null);
     } catch (cause) {
       setRemoveError(errorText(cause));

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 // Timings and targets transcribed from PlayhubNotificationsWpf.ps1 (Playhub Notifications 1.1.0).
 import type { NoticeTheme } from "./notifications";
 /** `easing` after the frames is one curve over the whole cue (its frames are then joined in straight lines);

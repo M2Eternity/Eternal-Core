@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { discordNotifySettings, discordSettings, changeDiscordStatus, setDiscordNotify, type DiscordNotifySettings } from "../discord";
 import { discordCached, discordVoiceVolume, keys, type DiscordVoiceState } from "../discordData";

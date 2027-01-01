@@ -25,13 +25,19 @@ pub struct Sources {
     /// Core 3.3.0: these switches are of 3.3.0 or later. Missing: older settings, where Ubisoft and EA go off once (eternal/store_switch.rs).
     #[serde(default)]
     pub settled: bool,
+    /// PC recompilations installed with RecompLauncher.
+    pub recomp: bool,
+    /// Core 4.1.0: these three are never read, whatever is saved here (eternal/aster_guards.rs, `reads_launcher`).
+    pub hydra: bool,
+    pub kryoto: bool,
+    pub ascendara: bool,
 }
 
 impl Default for Sources {
     fn default() -> Self {
-        // Core 3.3.0: Ubisoft and EA start off, whole (eternal/store_switch.rs).
+        // Core 3.3.0: Ubisoft and EA start off, whole (eternal/store_switch.rs). Core 4.1.0: Hydra, Kryoto and Ascendara too.
         Sources { steam: true, epic: true, gog: true, xbox: true, ubisoft: false,
-            amazon: true, ea: false, battlenet: true, itch: true, settled: true }
+            amazon: true, ea: false, battlenet: true, itch: true, settled: true, recomp: true, hydra: false, kryoto: false, ascendara: false }
     }
 }
 
@@ -73,6 +79,9 @@ impl Default for Settings {
 pub struct GameMeta {
     pub favorite: bool,
     pub hidden: bool,
+    /// Hidden in Steam, but shown again by the player in Aster (library/steam_hidden.rs).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub steam_hidden_shown: bool,
     /// Minutes Aster measured itself, summed across sessions.
     pub tracked_minutes: u64,
     pub last_played: Option<i64>,
@@ -340,6 +349,10 @@ pub struct ResolvedArt {
     pub aliases: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub emulation_checked: bool,
+    /// The official title a linked game was found under; empty when no catalog has it. None until the search
+    /// has been answered: a search the network cut short is made again (lib.rs, `resolve_art`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub official_title: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -360,6 +373,12 @@ pub struct Cache {
     pub details: HashMap<u32, serde_json::Value>,
     /// Last good answer from each store account, used when it can't be reached.
     pub owned_steam: Vec<crate::accounts::OwnedSteam>,
+    /// App ids hidden in Steam, as last read (library/steam_hidden.rs).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steam_hidden: Vec<u32>,
+    /// Whose list that is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steam_hidden_account: Option<u32>,
     pub steam_revision: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) steam_catalog_tag: Option<[u8; 16]>,
@@ -529,9 +548,12 @@ impl AppState {
         let tmp = path.with_extension("json.tmp");
         // Core 2.0.0: keep good copies, so one bad save can never be the only copy left.
         keep_user_copies(&self.dir, &path);
-        write_through(&tmp, &bytes).and_then(|()| fs::rename(&tmp, path))
+        patiently(|| write_through(&tmp, &bytes)).and_then(|()| patiently(|| fs::rename(&tmp, &path)))
             .map(|()| crate::eternal::store_switch::note(&user.settings.sources)) // Core 3.3.0
-            .map_err(|_| "Could not save changes".into())
+            .map_err(|error| {
+                crate::log::warn(&format!("saved data: not written ({error})"));
+                "Could not save changes".into()
+            })
     }
 
     /// Several saves close together become one: the file grows with the library (15 MB for a thousand games), and
@@ -971,6 +993,18 @@ mod tests {
 
 /// Writes through a temp file so a crash mid-write never truncates the original.
 /// Flushed to the disk before it takes the original's place: a power cut must not leave an empty file.
+/// An antivirus or a backup can hold a file for a moment right after it is written: that is waited for, up to a second.
+fn patiently(mut work: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    for wait in [20, 40, 80, 160, 300, 400] {
+        match work() {
+            // Access denied, in use by another program, partly locked.
+            Err(error) if matches!(error.raw_os_error(), Some(5 | 32 | 33)) => std::thread::sleep(Duration::from_millis(wait)),
+            done => return done,
+        }
+    }
+    work()
+}
+
 fn write_through(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = fs::File::create(path)?;
@@ -983,7 +1017,7 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut name = path.as_os_str().to_owned();
     name.push(".aster-new");
     let fresh = PathBuf::from(name);
-    let written = write_through(&fresh, bytes).and_then(|()| fs::rename(&fresh, path));
+    let written = write_through(&fresh, bytes).and_then(|()| patiently(|| fs::rename(&fresh, path)));
     if written.is_err() { let _ = fs::remove_file(&fresh); }
     written
 }
@@ -1011,19 +1045,11 @@ fn write_bytes(path: &Path, bytes: &[u8]) -> bool {
         let _ = fs::remove_file(&tmp);
         return false;
     }
-    // Another program (an antivirus, a backup tool) can hold the file for a moment: a few short tries.
-    let mut last = None;
-    for attempt in 0..3 {
-        match fs::rename(&tmp, path) {
-            Ok(()) => return true,
-            Err(error) => {
-                last = Some(error);
-                if attempt < 2 { std::thread::sleep(std::time::Duration::from_millis(40)); }
-            }
-        }
+    // Another program (an antivirus, a backup tool) can hold the file for a moment (Aster 1.4.0's `patiently`, up to a second).
+    match patiently(|| fs::rename(&tmp, path)) {
+        Ok(()) => true,
+        Err(error) => { crate::log::warn(&format!("[core:settings] {} not saved: {error}", file_label(path))); false }
     }
-    crate::log::warn(&format!("[core:settings] {} not saved: {}", file_label(path), last.map(|e| e.to_string()).unwrap_or_default()));
-    false
 }
 
 /// Core 2.0.0: before user.json is replaced, the current file is kept as `user.json.prev`, and once a day as

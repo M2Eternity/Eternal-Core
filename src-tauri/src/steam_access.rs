@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Keep the linked library separate from the Steam session on this PC.
 use crate::store::AppState;
 

@@ -10,7 +10,7 @@ import { api, dismissNativeCurtain } from "../api";
 import { requestShellPowerAction } from "../shellPower";
 import { canQuitAster, useRuntimeMode } from "../runtimeMode";
 import { closeMusicStage } from "../music";
-import { patchAster, visibleWidgets } from "../aster";
+import { patchAster, visibleWidgets, widgetOrderOf } from "../aster";
 import { Activities } from "./Activities";
 import { chooseActiveSession } from "./ControlCenterSession";
 import { isToolId, useCloseReasonLog } from "../eternal/utilities"; // Core: one rule for tools
@@ -37,13 +37,13 @@ import { BatteryChips } from "../eternal/pads/BatteryChips"; // Core 3.1.0 (A3):
 import { useShellWeather } from "./TopBarWeather";
 import type { Headline } from "./controlCenterNews";
 import { QuickSettingsPrimer, type QuickPage } from "./QuickSettingsControls";
-import { CORE_WIDGETS, widgetSpan } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
+import { widgetSpan } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { ASTER_OVERLAY_BUTTON } from "../eternal/asterGuards"; // Core 3.5.0
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 import { meaningOf } from "../eternal/controls/map"; // Core 2.3.0: the controls map
 
 import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
-import { useCorePowerButton, useCoreRestartButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
+import { hibernatePc, useCorePowerButton, useCoreRestartButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
 import { searchFromCenter, useWidgetReorderHold, widgetBusy, widgetInside } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
@@ -89,7 +89,7 @@ const ICONS: Record<string, React.ReactNode> = {
   settings: GEAR,
   // Tabler «gauge».
   overlay: <><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M13.41 10.59l2.59 -2.59" /><path d="M7 12a5 5 0 0 1 5 -5" /></>,
-  // Tabler's moon, the icon Sleep has in Settings and on the Home tile.
+  // Tabler's moon, the icon Hibernate and Sleep have in Settings and on the Home tile.
   sleep: <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" />,
   restart: <path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5" />,
   shutdown: <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />,
@@ -123,8 +123,6 @@ function WifiStatus({ wifi }: { wifi: NonNullable<Quick["wifi"]> }) {
 }
 
 type Zone = "actions" | "widgets";
-const defaultWidgetOrder: WidgetId[] = ["weather", "news", "activity", "music", "apps", "audio", "notifications", "discord", "steamFriends",
-  ...CORE_WIDGETS]; // Core: new widgets join the end of the order (off until chosen in Settings), as Discord did
 const widgetsPerPage = 6;
 const widgetMove = { type: "spring", stiffness: 435, damping: 34, mass: .7 } as const;
 
@@ -186,6 +184,23 @@ function widgetControls(card: HTMLElement | undefined) {
 function currentHeadline(controls: HTMLElement[], restoreKey?: string | null) {
   const returning = restoreKey && controls.find((control) => control.dataset.headlineKey === restoreKey);
   return returning || controls.find((control) => control.getAttribute("aria-current") === "true") || controls[0];
+}
+
+const isServiceIcon = (control: HTMLElement) => !!control.dataset.ccWidgetControl?.startsWith("source-");
+/** Where the pad enters the Friends card: what is in it, or, with nobody there, the icon of the service shown. */
+function friendControls(controls: HTMLElement[]) {
+  const people = controls.filter(control => !isServiceIcon(control));
+  return people.length ? people : controls.filter(control => control.getAttribute("aria-pressed") === "true");
+}
+/** In the Friends card the services' icons are above everything else: up from its first row reaches the one shown, down goes back. */
+function nextFriendControl(controls: HTMLElement[], selected: HTMLElement, action: Direction) {
+  const icons = controls.filter(isServiceIcon), rest = controls.filter(control => !isServiceIcon(control));
+  if (isServiceIcon(selected)) {
+    if (action === "down") return rest.find(control => control.getAttribute("aria-current") === "true") ?? rest[0];
+    return action === "up" ? undefined : icons[nextWidget(icons, icons.indexOf(selected), action)];
+  }
+  return rest[nextWidget(rest, rest.indexOf(selected), action)]
+    ?? (action === "up" ? icons.find(control => control.getAttribute("aria-pressed") === "true") : undefined);
 }
 
 // Core: closestWidgetControl (moving onto the nearest button of the next card) is gone: the D-pad now
@@ -295,15 +310,14 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const [story, setStory] = useState<Headline | null>(null);
   const [quickPage, setQuickPage] = useState<QuickPage | null>(null);
   const reducedMotion = useReducedMotion();
-  const fullOrder = [...new Set([...(Array.isArray(savedWidgetOrder) ? savedWidgetOrder : []), ...defaultWidgetOrder])]
-    .filter((id) => defaultWidgetOrder.includes(id));
-  // A signed-out Discord must not leave the first page short while Notifications
+  const fullOrder = widgetOrderOf(savedWidgetOrder, savedWidgets);
+  // A Friends widget with nobody signed in must not leave the first page short while Notifications
   // is alone on the next one. Keep hidden choices and the stored order intact.
-  const discordSlot = fullOrder.indexOf("discord");
+  const friendsSlot = fullOrder.indexOf("friends");
   const noticesSlot = fullOrder.indexOf("notifications");
-  const standIn = false && !available("discord") && configuredWidgets.includes("discord") && enabledWidgets.includes("notifications")
-    && discordSlot >= 0 && discordSlot < widgetsPerPage && noticesSlot >= widgetsPerPage; // Core: pages are cut after filtering, so no stand-in
-  if (standIn) [fullOrder[discordSlot], fullOrder[noticesSlot]] = ["notifications", "discord"];
+  const standIn = false && !available("friends") && configuredWidgets.includes("friends") && enabledWidgets.includes("notifications")
+    && friendsSlot >= 0 && friendsSlot < widgetsPerPage && noticesSlot >= widgetsPerPage; // Core: pages are cut after filtering, so no stand-in
+  if (standIn) [fullOrder[friendsSlot], fullOrder[noticesSlot]] = ["notifications", "friends"];
   const pages = widgetPages(draftOrder ?? fullOrder, enabledWidgets);
   const currentPage = Math.max(0, Math.min(page, pages.length - 1));
   const widgets = pages[currentPage] ?? [];
@@ -478,6 +492,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     } }]),
     { id: "restart", label: t("Restart"), confirm: true, run: () => requestShellPowerAction("restart") },
     { id: "shutdown", label: t("Power off"), confirm: true, danger: true, run: () => requestShellPowerAction("shutdown") },
+    ...(mode?.hibernates ? [{ id: "hibernate", icon: "sleep", label: t("Hibernate"), confirm: true, run: () => void hibernatePc() }] : []), // Core 4.1.0: beside Sleep (HIBERNATE_IN_SLEEPS_PLACE)
     ...(canQuit ? [{ id: "quit", label: t("Quit Aster"), confirm: true, run: () => requestShellPowerAction("quit") }] : []),
   ];
   const kept = items.findIndex((item) => item.id === itemId);
@@ -540,7 +555,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     // At one remaining item the surviving dot is no longer an interactive control.
     const retiredDot = active?.matches(".cc-news-pages > button:not([data-cc-widget-control])");
     if (card && !draftOrder && (active === card || !card.contains(active) || retiredDot)) {
-      const controls = widgetControls(card);
+      const all = widgetControls(card), controls = focusedWidget === "friends" ? friendControls(all) : all;
       setCardHasControls(controls.length > 0); // Core
       // Core: until A enters the widget, the card itself holds the focus.
       if (!pagedWidget(focusedWidget) && entered !== focusedWidget) { card.focus({ preventScroll: true }); return; }
@@ -759,8 +774,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           // A move within page one moves the shared slot. A deliberate move of
           // Notifications to page two makes the new arrangement independent.
           if (standIn && widgetOrder.indexOf("notifications") < widgetsPerPage) {
-            const d = widgetOrder.indexOf("discord"), n = widgetOrder.indexOf("notifications");
-            [widgetOrder[d], widgetOrder[n]] = ["notifications", "discord"];
+            const d = widgetOrder.indexOf("friends"), n = widgetOrder.indexOf("notifications");
+            [widgetOrder[d], widgetOrder[n]] = ["notifications", "friends"];
           }
           const pending = patchAster({ widgetOrder });
           const attempted = useStore.getState().settings;
@@ -801,6 +816,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       if (a === "up" || a === "down" || a === "left" || a === "right") {
         if (!draftOrder && !paging && currentControl) {
           const target = focusedWidget === "music" ? nextMusicControl(controls, currentControl, a)
+            : focusedWidget === "friends" ? nextFriendControl(controls, currentControl, a)
             : controls[nextWidget(controls, controlIndex, a)];
           if (target) return target.focus({ preventScroll: true });
           if (enteredHere) return "edge"; // Core: inside a widget the pad stays among its buttons
@@ -987,7 +1003,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                     <CoreCardHeading id={id} showAll={() => openQuickPage(null)} />{/* Core: Show all ›, the notices' count */}</header>}
                   <div className="cc-widget-controls" inert={!!draftOrder}>
                     <WidgetPreview recentId={recentId} selectRecent={setRecentId}
-                      openRecent={(id) => { setRecentId(id); setWidgetIndex(n); setZone("widgets"); setWidget("activity"); }} id={id} active={!draftOrder && !extended && at === "widgets" && n === wi && ((id !== "discord" && id !== "steamFriends" && id !== "lossless") || (!widget && centerPresent))} leave={leave}
+                      openRecent={(id) => { setRecentId(id); setWidgetIndex(n); setZone("widgets"); setWidget("activity"); }} id={id} active={!draftOrder && !extended && at === "widgets" && n === wi && ((id !== "friends" && id !== "lossless") || (!widget && centerPresent))} leave={leave}
                       inside={paging && inside.id === id} shownHeadline={shownHeadline}
                       onPaged={(value) => setPaged((known) => !!known[id] === value ? known : { ...known, [id]: value })}
                       expand={() => setWidget(id)} openArticle={openStory} device={device} openQuickPage={openQuickPage} />

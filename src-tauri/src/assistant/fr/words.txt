@@ -1,0 +1,24 @@
+# What the engine has to know about French.
+
+# Words that only fill a command.
+fill = un une le la les l du des de d mon ma mes moi nous me m donc alors maintenant vite juste bien bon bah ben euh hein aussi encore tout toute toutes tous peu petit petite la ca tiens voila vraiment stp allez plutot direct toujours peut etre
+# Words people add without changing the question.
+soft = peux pourrais pourrait voudrais voudrait veux veut aimerais faut faudrait connais sais savoir quelque quelques toujours vraiment alors peut etre aujourd aujourdhui maintenant aussi encore beaucoup tres trop cette cela dire dirais explique signifie quel quelle quels quelles comment combien quand pourquoi quoi est sont etait sera dans avec pour chez leur notre votre tous toute toutes tout faire fait fais donc bien plait juste mais mien tien elle elles nous vous sommes suis avais avait depuis entre exactement normalement franchement vrai vraie plutot soir truc parler parle ecris monde super hyper grave drôlement aster
+# Courtesies, the longest first.
+polite = s il te plait | s il vous plait | s il te plaît | merci beaucoup | merci d avance | merci bien | sil te plait | si tu peux | si tu veux bien | stp | svp | merci | tout de suite | eh ben | eh bien | bon ben | bon alors | dis donc | vas y | allez | alors | euh
+# How the words for listening begin.
+listen = ecout entend
+# How + × ÷ % and «: » are said.
+signs = plus | fois | divise par | pour cent | que
+# Endings taken off to find the root, the longest first.
+ends = aient antes erais erait ante ants ents ais ait ant ees ent ee er es ez e s x
+# The names of the consonants, as an Italian would spell them.
+letters = b:be c:se d:de f:ef g:Ge h:aS j:Gi k:ka l:el m:em n:en p:pe q:ku r:er s:es t:te v:ve w:dublve x:ics z:sed
+# How a French word sounds, in Italian spelling. S is the sound of «ch», G the one of «j», C the one of «tch», E an «é» that is not silent.
+heard = œ:e ^les$:lE ^des$:dE ^mes$:mE ^tes$:tE ^ses$:sE ^ces$:sE ^est$:E ^et$:E ^es$:E ^chez$:SE ^mais$:mE ^mets$:mE ^met$:mE ^fais$:fE ^fait$:fE ^sais$:sE ^sait$:sE ^plus$:plu ^six$:sis ^dix$:dis ^un$:en ^en$:an ^ville:vil ^mille$:mil acce:akse acci:aksi ucce:ukse sce:se sci:si ph:f th:t rh:r tch:C sch:S sh:S ch:S ment$:man ments$:man eaux$:o eau:o aux$:o au:o eux$:e oeu:e eu:e oin:uen oy:uai oi:ua aille$:ai ailles$:ai aill:ai ail$:ai eille$:ei eilles$:ei eill:ei eil$:ei uille$:ui ouil$:ui ou:u oo:u gue$:g gues$:g gue:ghe gui:ghi gea:Ga geo:Go ge:Ge gi:Gi gy:Gi j:G dG:G ques$:k que$:k qu:k ce:se ci:si cy:si tion:sion tie$:si ient$:ien ien:iE ent:ant end:and enc:anc ens:ans env:anv enf:anf enr:anr emp:amp emb:amb emm:amm ain:en ein:en aim$:en in$:en ins:ens int:ent ind:end inc:enc inv:env inf:enf imp:emp imb:emb ay:ei ai:e ei:e er$:E ers$:E ez$:E ees$:E ee$:E es$:e s$: ts$: t$: d$: p$: ix$:is e$: E:e
+# What the voice reads instead, where it would read it wrongly.
+say = 0800 32 123:zéro huit cents, trente-deux, cent vingt-trois | 911:neuf un un | 988:neuf huit huit | VII:sept | II:deux | PC:pé cé | FPS:effe pé esse | HDR:hache dé erre | GPU:gé pé u | CPU:cé pé u | TV:té vé | RAM:rame | IA:i a | GG:gé gé | RPG:erre pé gé | 3114:trente et un quatorze
+# Words that say nothing to a search.
+skip = qui que qu quoi quel quelle quels quelles est sont etait etaient etre a ai as ont avait le la les l un une des du de d ce cet cette ces c combien comment pourquoi quand ou au aux en dans sur pour avec par chez se s il elle ils elles on tu je j me m te t moi toi sais connais dis dire raconte parle explique donne signifie veut definition ca cela y et mon ma mes ton ta tes son sa ses fait fut ete peux pourrais voudrais veux aimerais savoir
+# How an «I don't know» begins.
+unknown = je ne sais pas | je ne connais pas | je n'ai pas | je n'en sais rien | je l'ignore | aucune idée | désolé, je ne | je ne trouve pas | je ne suis pas sûr

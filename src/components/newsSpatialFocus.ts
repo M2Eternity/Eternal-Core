@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 type Direction = "left" | "right" | "up" | "down";
 type Rect = Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom">;
 

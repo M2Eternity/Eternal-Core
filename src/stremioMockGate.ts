@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { isTauri } from "./api";
 
 // Sample Stremio for `npm run dev`, in the browser only: with localStorage "aster.mockStremio" set,

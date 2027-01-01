@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { sliderJump } from "../rightStick";
 import { sliderSound } from "../sound";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";

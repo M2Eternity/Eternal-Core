@@ -4,8 +4,8 @@
 import { coreMarksOn } from "../shell/marks";
 
 // Core 2.1.0: "Your game" is the game slot, Now Playing while a game runs and Quick Resume otherwise (slot.tsx).
-// Core 3.3.0: the Discord card has pages for Steam and Xbox too, so it is Friends.
-const RENAMED: Record<string, string> = { music: "Player", activity: "Now Playing", discord: "Friends" };
+// Core 4.1.0: Friends has its own name since Aster 1.4 made it one widget.
+const RENAMED: Record<string, string> = { music: "Player", activity: "Now Playing" };
 
 export function withCoreTitles<T extends Record<string, string>>(titles: T): T {
   for (const [id, name] of Object.entries(RENAMED)) {

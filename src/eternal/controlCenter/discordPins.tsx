@@ -237,11 +237,11 @@ export function CoreDiscordCard({ state, conversations, active, leave, priority 
 
   // Focus that fell off a pin that went away comes back to the card.
   useLayoutEffect(() => () => {
-    const card = panel.current?.closest<HTMLElement>("[data-widget=discord]");
+    const card = panel.current?.closest<HTMLElement>("[data-widget=friends]");
     if (card?.contains(card.ownerDocument.activeElement)) card.focus({ preventScroll: true });
   }, []);
 
-  const options = useWidgetOptions("discord", active, priority);
+  const options = useWidgetOptions("friends", active, priority);
   const rows: SheetRow[] = focused ? [
     { id: "unpin", title: t("Unpin"), icon: <DiscordIcon name="pin" />, press: () => void unpin(focused.pin).catch(saveFailed) }, // 4.0.0 (N0336)
     { id: "left", title: t("Move left"), disabled: views[0] === focused, stay: true, press: () => void movePin(pins, focused.pin, -1).catch(saveFailed) },

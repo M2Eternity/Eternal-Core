@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use super::{conversation_id, discord_workspace, execute_script_capped, requires_login, PANEL};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -35,6 +36,9 @@ struct Snapshot {
     reception: Option<Reception>,
     #[serde(default, rename = "answerStage")]
     answer_stage: Option<String>,
+    /// A friend is speaking in the call.
+    #[serde(default)]
+    talking: bool,
 }
 
 #[derive(Deserialize)]
@@ -123,18 +127,27 @@ fn rtc_phase(value: &str) -> &'static str {
 fn wake_on_client_event(child: &Webview, ready: Arc<Notify>) {
     use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
     use windows::core::PWSTR;
+    let app = child.app_handle().clone();
     let _ = child.with_webview(move |webview| unsafe {
         let Ok(core) = webview.controller().CoreWebView2() else { return };
         let last = std::sync::Mutex::new(None::<Instant>);
         let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()) };
             let mut raw = PWSTR::null();
-            if args.TryGetWebMessageAsString(&mut raw).is_err() || take_pwstr(raw) != "aster-discord-events" {
-                return Ok(());
-            }
+            if args.TryGetWebMessageAsString(&mut raw).is_err() { return Ok(()); }
+            let said = take_pwstr(raw);
+            let talking = match said.as_str() {
+                "aster-discord-events" => None,
+                pad if pad.starts_with("aster-pad-") => None,
+                "aster-discord-talk" => Some(true),
+                "aster-discord-quiet" => Some(false),
+                _ => return Ok(()),
+            };
             let mut source = PWSTR::null();
             args.Source(&mut source)?;
             if reqwest::Url::parse(&take_pwstr(source)).is_ok_and(|url| discord_workspace(&url)) {
+                if super::pad::told(&app, &said) { return Ok(()); }
+                if let Some(talking) = talking { crate::voice_duck::told(talking); return Ok(()); }
                 if let Ok(mut last) = last.lock() {
                     if last.is_none_or(|at| at.elapsed() >= Duration::from_millis(100)) {
                         *last = Some(Instant::now());
@@ -146,6 +159,8 @@ fn wake_on_client_event(child: &Webview, ready: Arc<Notify>) {
         }));
         let mut token = 0;
         let _ = core.add_WebMessageReceived(&handler, &mut token);
+        let mut pid = 0;
+        if core.BrowserProcessId(&mut pid).is_ok() { crate::voice_duck::discord_is(pid); }
     });
 }
 
@@ -168,6 +183,8 @@ pub(super) fn watch(app: &AppHandle) {
         let mut reception_milestones = [false; 4];
         let mut activity = false;
         let mut failed_polls: u32 = 0;
+        let mut pad = super::pad::State::default();
+        let mut on_page = false;
         loop {
             tokio::select! {
                 _ = ready.notified() => {}
@@ -177,7 +194,10 @@ pub(super) fn watch(app: &AppHandle) {
             let child = app.get_webview(PANEL);
             let mut snapshot = Snapshot::default();
             if let Some(child) = child.as_ref().filter(|w| !requires_login(w) && w.url().is_ok_and(|url| discord_workspace(&url))) {
-                let script = format!("window.__asterDiscordCalls?.status({}) ?? null", json!(message_ack));
+                on_page = true;
+                // A page that does not answer has no call: the controller is not turned on for it.
+                let heard = if failed_polls < 7 { json!(pad.read(&app)) } else { json!({ "chosen": false, "microphone": false, "speaker": false }) };
+                let script = format!("window.__asterPad?.set({}); window.__asterDiscordCalls?.status({}) ?? null", heard, json!(message_ack));
                 match execute_script_capped(child, script, 16_000).await {
                     // Core 3.4.0 (N0708): a page without Core's script (the browser's error page after a network loss)
                     // answers null: that counts as a failed poll, so the page is loaded again after about a minute.
@@ -191,6 +211,7 @@ pub(super) fn watch(app: &AppHandle) {
                         // About five seconds without an answer: a call that was ringing can no
                         // longer be answered, so its banner must not hold the screen.
                         if failed_polls == 7 {
+                            super::pad::over();
                             if let Some(old) = previous.take() {
                                 crate::log::info("discord call: ring ended, client not answering");
                                 let _ = app.emit_to("main", "aster-discord-call", json!({"channel":old, "ringing":false}));
@@ -208,8 +229,12 @@ pub(super) fn watch(app: &AppHandle) {
                         continue;
                     }
                 }
+            } else if std::mem::take(&mut on_page) {
+                // Signed out, or on another page: the controller's microphone and speaker are let go.
+                super::pad::over();
             }
             if GENERATION.load(Ordering::Acquire) != generation { break; }
+            crate::voice_duck::heard(&app, crate::voice_duck::Place::Discord, snapshot.busy, snapshot.talking);
             let next_reception = match snapshot.reception.as_ref() {
                 None => "workspace not ready",
                 Some(status) if !status.subscribed => "waiting for client events",
@@ -289,7 +314,7 @@ pub(super) fn watch(app: &AppHandle) {
                 crate::webview_memory::discord_call_active(child.as_ref(), active);
                 activity = active;
             }
-            if child.is_none() { break; }
+            if child.is_none() { super::pad::over(); break; }
         }
     });
 }

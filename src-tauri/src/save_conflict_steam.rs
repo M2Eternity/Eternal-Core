@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Steam Cloud before a Steam game starts. When Aster has its own Steam session for the account signed in
 //! here (aurelia_steam.rs), it looks first for what Steam would stop on: a save changed on this PC since
 //! Steam last synced it (Steam's own record, remotecache.vdf) and changed in Steam Cloud too. Then the player

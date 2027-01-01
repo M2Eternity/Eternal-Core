@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 /* The cover in focus is alive: it breathes slowly and leans toward the right stick (coverLife.ts).
    Only `transform` and `scale` move, on the one element in focus.
    The breath is so slow that at the refresh rate of the screen each frame moved an edge by a twentieth of a pixel,

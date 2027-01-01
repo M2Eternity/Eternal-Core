@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { COUNTER, COUNTER_PATH } from "../brandMark";
 import { AsterEye } from "./AsterEye";

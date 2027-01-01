@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Windows bsdtar can skip a RAR5 member whose name is outside the current code page.
 //! Read the same system library's wide names. Only Rust creates files, never archive links.
 use super::{free_space, plain_path, CANCELLED, UNREADABLE};
@@ -204,7 +205,7 @@ fn plain_tree(root: &Path, depth: u8) -> Result<(), &'static str> {
 
 /// After Windows' reader gave up on a verified archive: the same archive through an installed 7-Zip,
 /// into the same fresh staging folder, then checked as strictly as Aster's own extraction.
-pub(super) fn extract_with_seven_zip(archive: &Path, staging: &Path, stop: &AtomicBool) -> Result<(), &'static str> {
+pub(crate) fn extract_with_seven_zip(archive: &Path, staging: &Path, stop: &AtomicBool) -> Result<(), &'static str> {
     let Some(seven) = seven_zip() else {
         crate::log::warn("textures: no usable 7-Zip, so this RAR archive cannot be unpacked");
         return Err(UNREADABLE);
@@ -234,9 +235,7 @@ pub(super) fn extract_with_seven_zip(archive: &Path, staging: &Path, stop: &Atom
             }
         }
     }
-    plain_tree(staging, 32)?;
-    crate::log::info("textures: unpacked with 7-Zip after Windows' RAR reader stopped");
-    Ok(())
+    plain_tree(staging, 32)
 }
 
 #[cfg(test)]

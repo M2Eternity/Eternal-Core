@@ -1,8 +1,9 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { visibleWidgets } from "../aster";
 import { isLocalArt, thumbSrc } from "../artLoader";
 import { discordPlainText } from "./DiscordMarkup";
 import { discordApi } from "../discordData";
-import { discordInvoke, discordMessagePreview, openDiscordSection, readDiscordExcerpts } from "../discord";
+import { discordMessagePreview, openDiscordSection, readDiscordExcerpts } from "../discord";
 import { discordContacts, discordPinOwner, discordSpotlight, discordWidgetPeople, mergeDiscordFaces, type DiscordFaceLike, type FriendActivityReply } from "../discordContacts";
 import { formatCalendarDate } from "../clock";
 import { AsterLoader } from "./AsterLoader";
@@ -18,9 +19,13 @@ import { observeDiscordState, visibleDiscordPins, discordSnapshot, discordVoice,
 import type { DiscordFriend, DiscordStatus, DiscordWidgetState } from "../discord";
 import { useDiscordVoiceRead } from "../discordData";
 import { activityOf, discordAgoText, discordElapsedText, DiscordAvatar, DiscordIcon, presenceOf } from "./DiscordParts";
-import { currentCall, CallLevel, CallTime, type Call } from "./DiscordCall";
-import { SteamFriendsWidget, SteamFriendsPreview } from "./SteamFriendsWidget";
-import { DiscordWidget } from "./DiscordWidget";
+import { currentCall, discordCallMark, CallLevel, CallTime, type Call } from "./DiscordCall";
+import { SteamFriendsPreview, useSteamCall } from "./SteamFriendsWidget";
+import { FriendsWidget } from "./FriendsWidget";
+import { DiscordWidget } from "./DiscordWidget"; // Core 3.3.0
+import { FriendServiceIcons, useFollowedCall, useFriendServices, useServiceChange } from "./FriendServices";
+import { resolveFriendArt, sceneCache } from "../friendArt";
+import { gameKey, nextService } from "../friendsModel";
 import { language, locale, t } from "../i18n";
 import { useGridColumns, useScrollFocus } from "../hooks";
 import { Layer, useInput } from "../input";
@@ -37,15 +42,16 @@ import { Img } from "./Img";
 import { SetupScroll } from "./SetupScroll";
 import { WeatherMark } from "./WeatherMark";
 import { WeatherWidget } from "./WeatherWidget";
-import { defaultNewsFeeds, NEWS_CATEGORIES, preloadHeadlines, showsNewsTopic, useArticleImage, useNewsHeadlines, type Headline, type NewsFeed } from "./controlCenterNews";
+import { chosenHeadlines, defaultNewsFeeds, NEWS_CATEGORIES, preloadHeadlines, useArticleImage, useNewsHeadlines, type Headline, type NewsFeed } from "./controlCenterNews";
 import { NewsBoard } from "./NewsBoard";
 import { NoticeIcon, NotificationHistory } from "./NotificationHistory";
 import { NewsReader } from "./NewsReader";
 import { CoreQuickPage } from "../eternal/controlCenter/quickExtended"; // Core 2.3.0
 import { CoreDiscordCard } from "../eternal/controlCenter/discordPins"; // Core 2.3.0: pins of any kind
-import { FriendsExtended, FriendsPreview } from "../eternal/friends/FriendsCard"; // Core 3.3.0
+import { FriendsExtended, FriendsPreview as CoreFriendsPreview } from "../eternal/friends/FriendsCard"; // Core 3.3.0
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0
 import { LosslessPreview, LosslessWidget, QuickSettingsPreview, QuickSettingsWidget, type QuickDevice, type QuickPage } from "./QuickSettingsControls";
+import { OpenSensePreview, OpenSenseWidget } from "./OpenSenseWidget";
 import { carouselMotion, useCarousel } from "./ControlCenterCarousel";
 import { headlineKey, prepareHeadline, readyHeadline, watchHeadline } from "./newsPreviewPictures";
 import "./control-center-previews.css";
@@ -59,7 +65,7 @@ import { withCoreTitles } from "../eternal/controlCenter/titles"; // Core 2.0.0
 import "./discord-call-preview.css";
 
 export const WIDGET_TITLES: Record<WidgetId, string> = withCoreTitles({ // Core 2.0.0: Music is the Player in Core
-  activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord", steamFriends: "Steam Friends", lossless: "Lossless Scaling",
+  activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", friends: "Friends", lossless: "Lossless Scaling", opensense: "OpenSense",
   ...CORE_WIDGET_TITLES, // Core
 });
 
@@ -161,8 +167,8 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
     case "activity": return <CoreGameSessionPage back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1} extended={extended} device={device}
       fallback={<GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />} />; // Core 2.1.0: Quick Resume and Now Playing
     case "notifications": return <NotificationHistory back={back} priority={CENTER_PRIORITY + 1} />;
-    case "steamFriends": return <SteamFriendsWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
-    case "discord": return <FriendsExtended back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1}>{/* Core 3.3.0: the page the Friends card is on */}
+    case "friends": return <FriendsExtended back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1}
+      aster={<FriendsWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} />}>{/* Core 3.3.0: the page the Friends card is on */}
       <DiscordWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} /></FriendsExtended>;
     case "weather": return <WeatherWidget back={back} priority={CENTER_PRIORITY + 1} />;
     case "news": return <NewsWidget back={back} initialArticle={article} />;
@@ -171,6 +177,7 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
     case "audio": return <CoreQuickPage extended={extended} back={back} device={device} priority={CENTER_PRIORITY + 1}>{/* Core 2.3.0: Start = every tile */}
       <QuickSettingsWidget back={back} device={device} openApp={(app) => openWidgetApp(app, appRunning(app), leave)} initialPage={quickPage} priority={CENTER_PRIORITY + 1} /></CoreQuickPage>;
     case "lossless": return <LosslessWidget back={back} priority={CENTER_PRIORITY + 1} />;
+    case "opensense": return <OpenSenseWidget back={back} priority={CENTER_PRIORITY + 1} />;
     case "apps": return <AppsWidget back={back} leave={leave} />;
   }
 }
@@ -204,11 +211,12 @@ export function WidgetPreview({ id, active, inside, onPaged, leave, expand, open
     case "activity": return <CoreSlotPreview active={active} priority={CENTER_PRIORITY + 1} leave={leave} onPaged={onPaged}>{/* Core 2.1.0: Quick Resume / Now Playing */}
       <GameSessionPreview selected={recentId} select={selectRecent} open={openRecent} inside={inside} onPaged={onPaged} /></CoreSlotPreview>;
     case "notifications": return <NotificationPreview />;
-    case "steamFriends": return <SteamFriendsPreview active={active} leave={leave} expand={expand} />;
-    case "discord": return <FriendsPreview active={active} leave={leave} expand={expand} priority={CENTER_PRIORITY + 1}>{/* Core 3.3.0: Discord, Steam, Xbox */}
-      <DiscordPreview active={active} leave={leave} expand={expand} /></FriendsPreview>;
+    case "friends": return <CoreFriendsPreview active={active} leave={leave} expand={expand} priority={CENTER_PRIORITY + 1}
+      aster={<FriendsPreview active={active} leave={leave} expand={expand} />}>{/* Core 3.3.0: Discord, Steam, Xbox */}
+      <CoreDiscordPreview active={active} leave={leave} expand={expand} /></CoreFriendsPreview>;
     case "audio": return <QuickSettingsPreview active={active} device={device} openPage={openQuickPage} openApp={(app) => openWidgetApp(app, appRunning(app), leave)} priority={CENTER_PRIORITY + 1} />;
     case "lossless": return <LosslessPreview active={active} priority={CENTER_PRIORITY + 1} />;
+    case "opensense": return <OpenSensePreview />;
     case "apps": return <AppsPreview leave={leave} />;
   }
 }
@@ -344,8 +352,8 @@ function NewsPreview({ onOpen, inside, onPaged, shown }: {
   const feeds = useStore(configuredNewsFeeds);
   const topics = useStore((s) => s.settings?.aster?.newsTopics);
   const activeFeeds = topics?.length === 0 ? NO_NEWS_FEEDS : feeds;
-  const { headlines } = useNewsHeadlines(activeFeeds);
-  const items = useMemo(() => previewHeadlines(headlines.filter((item) => showsNewsTopic(item, topics))), [headlines, topics]);
+  const { headlines, undecided } = useNewsHeadlines(activeFeeds);
+  const items = useMemo(() => previewHeadlines(chosenHeadlines(headlines, activeFeeds, topics, undecided)), [headlines, activeFeeds, topics, undecided]);
   const [hovered, setHovered] = useState(false);
   const reduced = !!useReducedMotion();
   const { shown: article, index: activeIndex, go } = useCarousel({
@@ -473,11 +481,40 @@ function useDiscordCard() {
   const { data: voice } = useDiscordVoiceRead(connected && !state?.requiresLogin);
   const call = currentCall(state, voice);
   const { conversations, pinned } = discordRows(state, pins, connected);
-  return { connected, state, call, conversations, pinned, liveAccount: live?.accountId };
+  return { connected, state, call, followed: discordCallMark(state, voice), conversations, pinned, liveAccount: live?.accountId };
 }
 
-function DiscordPreview({ active, leave, expand }: { active: boolean; leave: LeaveCenter; expand: () => void }) {
-  const { connected, state, call, conversations, pinned, liveAccount } = useDiscordCard();
+/** The friends of one service at a time, each with its own card. Their icons at the top right, or LT and RT, change
+ *  service; with a single service signed in there is nothing to change and no icon. */
+function FriendsPreview({ active, leave, expand }: { active: boolean; leave: LeaveCenter; expand: () => void }) {
+  const icons = useRef<HTMLDivElement>(null);
+  const present = useIsPresent();
+  const discord = useDiscordCard();
+  const steamCall = useSteamCall();
+  useFollowedCall("steam", steamCall.active ?? null);
+  useFollowedCall("discord", discord.followed);
+  const { services, service, choose } = useFriendServices();
+  const several = services.length > 1;
+  useInput((action) => {
+    if (action !== "lt" && action !== "rt") return false;
+    const next = nextService(services, service, action === "lt" ? -1 : 1);
+    return next ? choose(next.id) : "edge";
+  }, CENTER_PRIORITY + 1, active && present && several);
+  useServiceChange(icons, service, services.length, active);
+  return <>
+    {service === "discord" ? <DiscordPreview card={discord} active={active} leave={leave} expand={expand} />
+      : <SteamFriendsPreview key={service} service={service} counted={!several} active={active} leave={leave} expand={expand} />}
+    {several && <FriendServiceIcons host={icons} services={services} service={service} choose={choose} open={expand} />}
+  </>;
+}
+
+/** Core 4.1.0: Discord's page of Core's own Friends card. */
+function CoreDiscordPreview(props: { active: boolean; leave: LeaveCenter; expand: () => void }) {
+  return <DiscordPreview card={useDiscordCard()} {...props} />;
+}
+
+function DiscordPreview({ card, active, leave, expand }: { card: ReturnType<typeof useDiscordCard>; active: boolean; leave: LeaveCenter; expand: () => void }) {
+  const { connected, state, call, conversations, pinned, liveAccount } = card;
   const core = useCoreMarks(); // Core 2.3.0
   if (!connected || state?.requiresLogin) return <div className="cc-discord-preview is-signin">
     <div className="cc-widget-state">
@@ -504,7 +541,7 @@ function DiscordCallPreview({ call, active, expand, leave, accountId }: {
   const last = useRef<HTMLElement | null>(null);
   const [member, setMember] = useState<string>();
   useLayoutEffect(() => {
-    const card = panel.current?.closest<HTMLElement>("[data-widget=discord]");
+    const card = panel.current?.closest<HTMLElement>("[data-widget=friends]");
     return () => {
       if (card?.contains(card.ownerDocument.activeElement)) card.focus({ preventScroll: true });
     };
@@ -598,28 +635,6 @@ type DiscordFace = DiscordFaceLike;
 
 const statusText = (status?: DiscordStatus, own = false) => status === "idle" ? t("Idle") : status === "dnd" ? t("Do Not Disturb")
   : status === "offline" ? t(own ? "Invisible" : "Offline") : status === "online" ? t("Online") : "";
-const gameKey = (name: string) => name.normalize("NFC").toLowerCase().replace(/[™®]/g, "").trim().replace(/\s+/g, " ");
-
-const sceneCache = new Map<string, { until: number; misses: number; urls: Promise<string[]> }>();
-// Discord's icon for the game carries the number Discord knows it by.
-const applicationOf = (icon?: string) => /\/app-icons\/(\d{16,20})\//.exec(icon ?? "")?.[1];
-function resolveFriendArt(title: string, icon?: string) {
-  const key = gameKey(title);
-  const old = sceneCache.get(key);
-  if (old && old.until > Date.now()) {
-    sceneCache.delete(key); sceneCache.set(key, old);
-    return old.urls;
-  }
-  sceneCache.delete(key);
-  if (sceneCache.size >= 6) sceneCache.delete(sceneCache.keys().next().value!);
-  const request = discordInvoke<string[]>("discord_game_art", { title, app: applicationOf(icon) }).then(urls =>
-    Array.isArray(urls) ? urls.filter(url => url.startsWith("data:image/jpeg;base64,") && url.length <= 350000).slice(0, 1) : []).catch(() => []);
-  const item = { until: Date.now() + 1800000, misses: old?.misses ?? 0, urls: request };
-  sceneCache.set(key, item);
-  // A game without a picture was searched again every minute for the whole evening: each miss waits longer.
-  void request.then(urls => { if (!urls.length) item.until = Date.now() + Math.min(1800000, 60000 * 4 ** item.misses++); });
-  return request;
-}
 
 // A title is sufficient for artwork. A profile lookup needs the signed-in account and a verified peer.
 const activityCache = new Map<string, { until: number; data: Promise<FriendActivityReply | undefined> }>();
@@ -654,11 +669,13 @@ function localScene(games: ReturnType<typeof useStore.getState>["games"], title?
 // authenticated snapshot, then work off the input and animation paths.
 export function DiscordScenePrimer() {
   const linked = useStore(s => s.accounts?.discordLinked === true);
+  const core = useCoreMarks(); // Core 4.1.0: Core's card keeps its own page
+  const shown = useFriendServices().service === "discord" || core;
   const pins = useStore(s => s.settings?.aster?.discordLinks ?? NO_DISCORD_LINKS);
   const widgets = useStore(s => s.settings?.aster?.widgets);
   const version = useStore(s => s.settings?.aster?.widgetsVersion);
   useEffect(() => {
-    if (!linked || !visibleWidgets(widgets, version).includes("discord")) {
+    if (!linked || !shown || !visibleWidgets(widgets, version).includes("friends")) {
       activityCache.clear();
       return;
     }
@@ -700,7 +717,7 @@ export function DiscordScenePrimer() {
       }, 750);
     });
     return () => { generation++; clearTimeout(timer); stop(); };
-  }, [linked, pins, widgets, version]);
+  }, [linked, pins, widgets, version, shown]);
   return null;
 }
 
@@ -958,7 +975,7 @@ function DiscordFaces({ state, pinned, conversations, leave, active, liveAccount
   }, CENTER_PRIORITY + 1, active && inbox);
   useHints([["a", "Open"], ["b", "Back"]], CENTER_PRIORITY + 1, active && inbox);
   useLayoutEffect(() => {
-    const card = panel.current?.closest<HTMLElement>("[data-widget=discord]");
+    const card = panel.current?.closest<HTMLElement>("[data-widget=friends]");
     return () => {
       if (card?.contains(card.ownerDocument.activeElement)) card.focus({ preventScroll: true });
     };
@@ -970,7 +987,7 @@ function DiscordFaces({ state, pinned, conversations, leave, active, liveAccount
     const lost = last.current && !last.current.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body;
     if (active && (entering.current || lost)) {
       const target = node.querySelector<HTMLElement>(inbox ? ".cc-inbox-row" : entering.current ? ".cc-inbox-open" : ".cc-discord-face")
-        ?? node.querySelector<HTMLElement>("button") ?? node.closest<HTMLElement>("[data-widget=discord]");
+        ?? node.querySelector<HTMLElement>("button") ?? node.closest<HTMLElement>("[data-widget=friends]");
       target?.focus({ preventScroll: true });
     }
     entering.current = false;
@@ -983,12 +1000,9 @@ function DiscordFaces({ state, pinned, conversations, leave, active, liveAccount
     setPicked(f.key);
     revealDiscordControl(button, true);
   };
-  const me = state?.accountName;
-  const myStatus = [me, statusText(state?.accountStatus, true), state?.accountNote].filter(Boolean).join(" · ");
   return <div ref={panel} className="cc-discord-faces-panel" onFocus={e => { last.current = e.target; }}>
     <div className="cc-social-header">
       <strong><DiscordMark />{t(inbox ? "Messages" : "Discord")}</strong>
-      {me && <span aria-label={myStatus} role="img"><i data-presence={state?.accountStatus ?? "unknown"} /><b>{me}</b></span>}
     </div>
     {inbox ? <div className="cc-inbox" role="group" aria-label={t("Messages")}>
       {dms.map(dm => {
@@ -1160,7 +1174,7 @@ function AppsPreview({ leave }: { leave: LeaveCenter }) {
 export function NewsWidget({ back = () => {}, primary = false, initialArticle }: { back?: () => void; primary?: boolean; initialArticle?: Headline | null }) {
   const feeds = useStore(configuredNewsFeeds);
   const topics = useStore((s) => s.settings?.aster?.newsTopics);
-  const { headlines, loading, refresh } = useNewsHeadlines(topics?.length === 0 ? NO_NEWS_FEEDS : feeds);
+  const { headlines, loading, undecided, refresh } = useNewsHeadlines(topics?.length === 0 ? NO_NEWS_FEEDS : feeds);
   const [article, setArticle] = useState<Headline | null>(initialArticle ?? null);
   const [category, setCategory] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -1168,8 +1182,13 @@ export function NewsWidget({ back = () => {}, primary = false, initialArticle }:
   const included = NEWS_CATEGORIES.filter(([id]) => topics === undefined || topics.includes(id));
   const categories = [{ id: "all", label: t("All news") }, ...included.map(([id, label]) => ({ id, label: t(label) }))];
   const activeCategory = categories.some(({ id }) => id === category) ? category : "all";
-  const articles = headlines.filter((item) => showsNewsTopic(item, topics) &&
-    (activeCategory === "all" || item.categories.some((id) => id === activeCategory))).slice(0, 56);
+  const chosen = chosenHeadlines(headlines, feeds, topics, undecided);
+  const articles = chosen.filter((item) => activeCategory === "all" || item.categories.some((id) => id === activeCategory)).slice(0, 56);
+  const nothing = primary && !loading && !chosen.length && feeds.length > 0 && topics?.length !== 0;
+  useEffect(() => {
+    if (nothing) api.log("warn", `news: nothing to show, ${feeds.length} sources, ${headlines.length} headlines read, topics ${topics?.join(" ") ?? "all"}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothing]);
   const accentImage = useArticleImage(primary ? article ?? articles.find((item) => item.key === selected) ?? articles[0] : null);
   useVisibleArtworkAccent("news", accentImage, primary);
   const reader = <AnimatePresence>{article && <NewsReader key={article.key} article={article} priority={primary ? Layer.page + 1 : priority}

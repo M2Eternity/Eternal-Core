@@ -1,4 +1,5 @@
-﻿/* Weather page: a bento board of cards for a TV seen from three metres.
+﻿/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
+/* Weather page: a bento board of cards for a TV seen from three metres.
    Row 1: «Now» (hero) beside «Next days». Row 2: «Next hours», full width.
    Rows 3–4: one card per detail — wind, sun (wide), UV / air (wide), pressure, precipitation.
    Surfaces, radii, type and focus come from the --ui tokens; the only hues are data:

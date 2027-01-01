@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { musicLibrary, type Track } from "../asterApi";
 import { locale, t } from "../i18n";
 import { restoreLastPlayedTrack, startTrack, useMusic } from "../music";

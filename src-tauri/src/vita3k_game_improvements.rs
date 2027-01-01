@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Vita3K uses a title/version/ELF/NID/name tuple as the native patch key.
 //! The emulator validates the actual module NID at launch, including after updates.
 use super::{
@@ -10,10 +11,32 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 static OFFICIAL: pinned::Catalog<String> = pinned::Catalog::new(
-    "https://raw.githubusercontent.com/Vita3K/vita3k-patches/2e5b22c9803301bcab0a7fc5d462fd03ab34649d/patch/patchlist.xml",
-    "df6da25bacc4db2bdd0d344a90e66c20068b9024ead79bcfcfe7086985854360",
-    28_891, |bytes| String::from_utf8(bytes).ok(),
+    "https://raw.githubusercontent.com/Vita3K/vita3k-patches/29310600ce67a82ad9722564c9a9bb07a32185e3/patch/patchlist.xml",
+    "436b48cc8b6f41199f7cf3cc6ba585a76bf0e7e84898a515c56fe69a5ed6ebd3",
+    140_168, |bytes| String::from_utf8(bytes).ok(),
 );
+
+/// The lists earlier versions of Aster left beside Vita3K: the newer one takes their place, with the same choices.
+const EARLIER: &[&str] = &["df6da25bacc4db2bdd0d344a90e66c20068b9024ead79bcfcfe7086985854360"];
+
+/// Every patch a list has, by the name Vita3K keeps it under.
+fn keys(xml: &str) -> std::collections::BTreeSet<String> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return Default::default() };
+    let (mut id, mut keys) = ("", std::collections::BTreeSet::new());
+    for node in doc.root_element().children().filter(|node| node.is_element()) {
+        if node.has_tag_name("TitleID") {
+            id = node.children().find(|node| node.has_tag_name("ID")).and_then(|node| node.text()).unwrap_or_default();
+        } else if node.has_tag_name("Metadata") {
+            let of = |name| node.attribute(name).unwrap_or_default();
+            keys.insert(format!("{id}|{}|{}|{}|{}", of("AppVer"), of("AppElf"), of("NID"), of("Name")));
+        }
+    }
+    keys
+}
+
+fn earlier(list: &str) -> bool {
+    EARLIER.contains(&format!("{:x}", sha2::Sha256::digest(list.as_bytes())).as_str())
+}
 
 pub(super) struct Game {
     pub binary: PathBuf,
@@ -201,12 +224,20 @@ impl Game {
     }
 
     pub(super) async fn rows(self, app: &AppHandle) -> Result<Vec<Improvement>, String> {
-        if !self.list().exists() && !self.config_path().exists() {
+        let old = read_optional(&self.list()).ok().flatten().is_some_and(|list| earlier(&list));
+        if old || !self.list().exists() && !self.config_path().exists() {
             let _ = OFFICIAL.load(app).await;
         }
         tauri::async_runtime::spawn_blocking(move || {
-            let list = read_optional(&self.list())?;
+            let mut list = read_optional(&self.list())?;
             let saved = read_optional(&self.config_path())?;
+            if let Some((before, newer)) = list.as_deref().filter(|list| earlier(list)).zip(OFFICIAL.get()) {
+                let (had, has) = (keys(before), keys(newer));
+                let on = config(saved.as_deref().unwrap_or("<PatchConfig/>"))?;
+                // A patch that is on and has another name in the new list would go off by itself: then the old one stays.
+                let kept = on.root_element().children().filter_map(|node| node.attribute("Key")).all(|key| !had.contains(key) || has.contains(key));
+                if kept && write_game_config(&self.list(), Some(before), newer).is_ok() { list = Some(newer.clone()); }
+            }
             if list.is_none() && saved.is_some() {
                 return Ok(Vec::new());
             }

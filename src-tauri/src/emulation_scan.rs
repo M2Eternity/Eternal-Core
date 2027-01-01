@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 use crate::emulators::emulation_textures::game_enhancements::retro_cheats;
 use crate::emulation_catalog::{Console, CONSOLES};
 use crate::emulators::rom_discovery::{self, ProbeCache, RomCandidate};

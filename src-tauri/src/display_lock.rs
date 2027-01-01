@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The display lock (display-lock/display_lock.c): loaded into a game so that it cannot change the
 //! TV's mode, the way gamescope keeps a game at the screen's own size. Andrea, 17 Dec: Assassin's
 //! Creed Syndicate switched the TV fourteen times between 1280x1024, 4096x2160 and 3840x2160 and

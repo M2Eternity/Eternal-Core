@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! DuckStation's HD texture packs for PlayStation games. The big archive.org collection of them asks for an
 //! account, so Aster keeps a short catalogue of the public ones whose contents were read (8 Dec 2026): each
 //! archive holds a folder named by the disc's serial (`SLUS-00774`), with `replacements` or the older

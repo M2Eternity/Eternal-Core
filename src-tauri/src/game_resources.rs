@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Automatic Gaming Mode policy. The UI never waits for a process enumeration or an
 //! audio endpoint. A short-lived sibling owns every lease, so a crash of the shell
 //! closes the pipe and restores priorities without trusting a PID from disk.

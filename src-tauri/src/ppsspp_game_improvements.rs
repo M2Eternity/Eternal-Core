@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! PPSSPP's native per-game CWCheat files and General/EnableCheats in the game INI.
 use super::{
     emulator_ini, newline, ppsspp, read_optional, write_game_config, Compatibility, Improvement,

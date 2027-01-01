@@ -52,8 +52,10 @@ test("hardcore and cheats exclude each other, asked once for each game", () => {
 test("nothing is read or downloaded before he opens the game's cheats", () => {
   const page = read("./ForgePage.tsx");
   assert.match(page, /if \(!rom \|\| tab !== "installed"\) return;/);
-  const menu = read("../../components/GameQuickMenu.tsx");
-  assert.match(menu, /if \(!isEmulatedGame \|\| appMenu \|\| coreMarks \|\| page !== "menu"\) return;/);
+  // 4.1.0: Aster 1.4 asks in emulatedMenu.ts, before the menu opens too; in Core's look only the emulator's own settings.
+  const menu = read("../../emulatedMenu.ts");
+  assert.match(menu, /const web = !coreMarksOn\(\);/);
+  assert.match(menu, /web \? emulationTexturePack\(id\)[^\n]*: undefined,\n\s*web \? gameImprovements\(id\)[^\n]*: undefined,/);
   // Patch lists come by themselves only with his switch, off at first.
   assert.match(read("../settings.ts"), /emuPatches: false,/);
   assert.match(read("../../../src-tauri/src/widescreen_patches.rs"), /if !crate::eternal::emu_launch::patches_by_themselves\(&app\) \{ return; \}/);

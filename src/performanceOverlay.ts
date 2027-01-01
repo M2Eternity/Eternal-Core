@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { AsterSettings } from "./types";
 
 /** What the performance overlay shows. The first is what it opens with until another is chosen. */

@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Amazon Games inside Aster: sign-in, library, installs and launches, all native
 //! (amazon_download.rs speaks the protocol). No Amazon Games app and no helper program.
 #[path = "amazon_signin.rs"]

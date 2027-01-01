@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! The controller in windows that run as administrator.
 //!
 //! Windows keeps input from ordinary programs out of elevated windows (UIPI). The one supported way

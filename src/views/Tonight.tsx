@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { coreMarksOn } from "../eternal/shell/marks"; // Core 2.3.0
 import { isEmulatedGame } from "./libraryView";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";

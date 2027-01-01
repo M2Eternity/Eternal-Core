@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import type { Catalog } from "../i18n";
 
 // Credits (AsterCredits.tsx): the groups and lines added on 17 Dec with the full list of third parties.

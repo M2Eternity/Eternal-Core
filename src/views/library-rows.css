@@ -1,3 +1,4 @@
+/* Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line. */
 .library[data-shows~="top-library-viewport"] > .library-head { position: relative; z-index: 1; }
 .library-viewport {
   position: relative;

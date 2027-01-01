@@ -454,13 +454,23 @@ fn block_name(pid: u32, package: Option<&str>) -> String {
 }
 
 /// Rights written the way Windows writes them (SDDL).
-struct Rights(windows_sys::Win32::Security::PSECURITY_DESCRIPTOR);
+pub(crate) struct Rights(pub(crate) windows_sys::Win32::Security::PSECURITY_DESCRIPTOR);
 impl Drop for Rights { fn drop(&mut self) { unsafe { windows_sys::Win32::Foundation::LocalFree(self.0); } } }
 impl Rights {
-    fn new(text: &str) -> Option<Self> {
+    pub(crate) fn new(text: &str) -> Option<Self> {
         use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
         let mut made = std::ptr::null_mut();
         (unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(text).as_ptr(), SDDL_REVISION_1, &mut made, std::ptr::null_mut()) } != 0).then_some(Self(made))
+    }
+    /// Administrators and Windows itself, Windows Installer included, and nobody else.
+    pub(crate) const CLOSED: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    /// A new folder that has these rights from its first moment, and so does what is put in it. Made the plain way in
+    /// Windows\Temp it would take the rights of that one, where any program may add files.
+    pub(crate) fn folder(dir: &Path, rights: &str) -> bool {
+        use windows_sys::Win32::{Security::SECURITY_ATTRIBUTES, Storage::FileSystem::CreateDirectoryW};
+        let Some(rights) = Self::new(rights) else { return false };
+        let given = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: rights.0, bInheritHandle: 0 };
+        unsafe { CreateDirectoryW(wide(&dir.to_string_lossy()).as_ptr(), &given) != 0 }
     }
     /// For the player and that one app, which may read and write. Windows apps run below every other program: without the
     /// last part the block could not be written from there.
@@ -1157,7 +1167,7 @@ fn screens(app: &AppHandle, off: &[String]) {
     for (serial, window, id) in turns {
         // Under the launch window, or once the launch is over: never in the moment between the two, with the game just shown.
         let cover = crate::launch_curtain::covered().filter(|(covered, _)| *covered == id && held.as_ref() == Some(&id)).map(|(_, window)| window);
-        if crate::guide::presented() || crate::panel_hold::active() || cover.is_none() && crate::launch_curtain::watching(&id) { continue; }
+        if crate::guide::presented() || crate::panel_hold::active() || crate::sleep_rest::active() || cover.is_none() && crate::launch_curtain::watching(&id) { continue; }
         for session in sessions().iter_mut().filter(|session| session.serial == serial) { session.screen.turned = true; }
         let app = app.clone();
         crate::in_game_turn::take(serial, window, cover, move |done| {
@@ -1575,7 +1585,7 @@ fn look_for_game(app: &AppHandle, seen: &mut Seen) {
     let choices = CHOICES.load(Ordering::Acquire);
     if seen.choices != choices { *seen = Seen { choices, ..Seen::default() }; }
     let front = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-    if front.is_null() || crate::panel_hold::active() { seen.front = None; return; }
+    if front.is_null() || crate::panel_hold::active() || crate::sleep_rest::active() { seen.front = None; return; }
     new_window(front);
     let Some(process) = crate::launcher::confirmed_foreground_game(app, front) else { seen.front = None; return };
     let key = (process.pid, process.created);

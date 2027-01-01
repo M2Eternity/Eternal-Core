@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! HD texture packs for emulated games. The packs are the ones kept on archive.org, one archive
 //! a game with the game's serial in its name; Aster finds the one for the game's own serial,
 //! downloads it at the player's request and puts it where the emulator looks for replacements.
@@ -31,6 +32,7 @@ mod azahar;
 #[cfg(windows)]
 #[path = "texture_rar.rs"]
 mod texture_rar;
+pub(crate) use texture_rar::extract_with_seven_zip as unpack_with_seven_zip;
 #[cfg(windows)]
 #[path = "dolphin_zip.rs"]
 mod dolphin_zip;
@@ -1134,7 +1136,8 @@ fn extract(archive: &Path, staging: &Path, cancelled: &AtomicBool, target: &Targ
             Ok(()) => Ok(()),
             Err(texture_rar::Failure::Refused(reason)) => Err(reason.to_owned()),
             // The archive's checksum was verified: only the decoder is in doubt.
-            Err(texture_rar::Failure::Decoder) => texture_rar::extract_with_seven_zip(archive, staging, cancelled).map_err(str::to_owned),
+            Err(texture_rar::Failure::Decoder) => texture_rar::extract_with_seven_zip(archive, staging, cancelled)
+                .inspect(|()| crate::log::info("textures: unpacked with 7-Zip after Windows' RAR reader stopped")).map_err(str::to_owned),
         };
     }
     #[cfg(windows)]

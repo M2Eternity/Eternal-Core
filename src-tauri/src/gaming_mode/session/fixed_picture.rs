@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! A program's own menu, drawn at one size.
 //!
 //! Some games open with a small menu of their own (Play, Settings, Exit) painted at a fixed size. Made as large as

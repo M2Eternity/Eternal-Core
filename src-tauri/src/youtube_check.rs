@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! Andrea, 11 Dec: «nelle pagine dei giochi non voglio vedere trailer senza miniature». Catalogs (LaunchBox,
 //! IGDB) keep YouTube links to videos that were removed or made private: YouTube answers their thumbnail with its
 //! grey placeholder and the player with «Video non disponibile». Before a page is shown, every YouTube video is

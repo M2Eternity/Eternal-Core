@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What tells the process tracker to look again. A full scan of every process used to run every
 //! three seconds whether anything changed or not. Now Windows says when something can have changed:
 //! the exact processes of each running game or app are waited on, a window coming to the front wakes
@@ -266,6 +267,11 @@ pub(super) fn check_hang(app: &AppHandle, games: &[String], watch: &mut HangWatc
         *watch = HangWatch::default();
         return;
     };
+    // Aster itself keeps it still around a sleep.
+    if crate::sleep_rest::active() {
+        *watch = HangWatch::default();
+        return;
+    }
     let pids: Vec<u32> = super::game_audio_processes(id).into_iter()
         .filter(|process| crate::launch_curtain::live_process_creation(process.pid) == Some(process.created))
         .map(|process| process.pid).collect();

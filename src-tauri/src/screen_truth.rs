@@ -1,3 +1,4 @@
+// Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 //! What Windows says about the screen under a game: its mode, the one saved for the desktop and, for the log, who has
 //! the screen and what really goes to the TV. Nothing here changes any of it.
 use windows_sys::Win32::{
