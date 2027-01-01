@@ -46,14 +46,20 @@ test("the three old lists are gone: every screen reads the shared one", () => {
   assert.match(read("src-tauri/src/eternal/pads.rs"), /include_str!\("\.\.\/\.\.\/\.\.\/src\/eternal\/pads\/kinds\.json"\)/);
 });
 
-test("SDL3.dll is the pinned SDL 3.4.16 release build, and the setup helper checks the same bytes", () => {
-  const pin = pins.sdl3;
+test("SDL3.dll is the pinned SDL 3.4.16: its own release build, or Core's build of its source, and the setup helper checks the same bytes", () => {
+  const pin = pins.sdl3, source = pins["sdl3-source"];
   assert.equal(pin.version, "3.4.16");
-  assert.match(pin.url, /^https:\/\/github\.com\/libsdl-org\/SDL\/releases\/download\/release-3\.4\.16\//);
+  assert.equal(source.version, pin.version);
+  for (const { url } of [pin, source]) assert.match(url, /^https:\/\/github\.com\/libsdl-org\/SDL\/releases\/download\/release-3\.4\.16\//);
   const dll = readFileSync(new URL("src-tauri/resources/SDL3.dll", root));
-  assert.equal(createHash("sha256").update(dll).digest("hex"), pin.payload_sha256);
-  assert.match(read("src-tauri/src/setup_pad.rs"), new RegExp(`"${pin.payload_sha256.toUpperCase()}"`));
-  assert.match(read(".github/workflows/build-check.yml"), /Verify SDL3\.dll against libsdl-org's release/);
+  const hash = createHash("sha256").update(dll).digest("hex");
+  assert.equal(read("src-tauri/resources/SDL3.sha256").trim(), hash);
+  // The repository holds the release DLL; the Windows build puts Core's own in its place, which says so.
+  assert.ok(hash === pin.payload_sha256 || dll.includes("core-dualsense-mic-1"), "neither the release DLL nor Core's");
+  assert.match(read("src-tauri/src/setup_pad.rs"), /include_str!\("\.\.\/resources\/SDL3\.sha256"\)/);
+  const workflow = read(".github/workflows/build-check.yml");
+  assert.ok(workflow.indexOf("Verify SDL3.dll against libsdl-org's release") < workflow.indexOf("python scripts/eternal/build_sdl.py"));
+  assert.match(read("src-tauri/resources/SDL3-core.patch"), /\+        if \(size > 1 && \(data\[1\] & 0x0F\) == 2\) \{/);
 });
 
 test("SDL reads the Steam Controller and Xbox pads through GameInput; Valve's stand-in is counted once", () => {
