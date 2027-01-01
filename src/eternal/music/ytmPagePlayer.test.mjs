@@ -650,3 +650,26 @@ test("a pause during a skip fade puts the level back in full; the launch fade is
   assert.equal(p.driver.run("control", { action: "skipFade", value: 0, ms: 333 }), false);
   assert.equal(video.volume, 0.25);
 });
+
+test("4.1.0 (4.0.1 tour, item 39): the next two songs are made ready, the nearest one last", () => {
+  const { readyList } = pure();
+  const list = [{ id: B }, { id: C }, { id: D }];
+  assert.deepEqual(plain(readyList(list, A, new Set())), [C, B]);
+  assert.deepEqual(plain(readyList(list, A, new Set([B]))), [C], "never the same one twice while a song plays");
+  assert.deepEqual(plain(readyList([{ id: A }, { id: B }], A, new Set())), [B], "never the song that plays");
+  const p = page({ playing: A });
+  const asked = [];
+  p.queue.push(renderer(A, { selected: true }), renderer(B), renderer(C), renderer(D));
+  const later = () => p.timers.filter((timer) => timer.ms === 2000 || timer.ms === 6000).at(-1)?.run();
+  p.fire("onVideoDataChange"); later();
+  assert.deepEqual(asked, [], "a player without a preload is left alone");
+  const q = page({ playing: A });
+  q.player.preloadVideoByPlayerVars = ({ videoId }) => asked.push(videoId);
+  q.queue.push(renderer(A, { selected: true }), renderer(B), renderer(C), renderer(D));
+  const run = () => q.timers.filter((timer) => timer.ms === 2000 || timer.ms === 6000).at(-1)?.run();
+  q.fire("onVideoDataChange"); run();
+  assert.deepEqual(asked, [C, B]);
+  q.queue.forEach((item, at) => { item.playlistPanelVideoRenderer.selected = at === 1; }); q.player.video = B;
+  q.fire("onVideoDataChange"); run();
+  assert.deepEqual(asked, [C, B, D, C], "a new song: its own next two");
+});
