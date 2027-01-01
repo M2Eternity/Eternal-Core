@@ -7,6 +7,9 @@ import { api } from "../../api";
 import { CINEMETA, getTitleMetadata, type Meta } from "../../stremio";
 import { due, episodeCounts, type EpisodeCounts, type EpisodeLite } from "./episodesLeftRules";
 
+/** Core 4.1.0 (item 22): the New episodes row under Continue watching. */
+export const NEW_EPISODES_ROW = "core-new-episodes";
+
 const KEY = "core.showEpisodes";
 type Known = { at: number; videos: EpisodeLite[] };
 type Watched = { videoId: string; updated: number };

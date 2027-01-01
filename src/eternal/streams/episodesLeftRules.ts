@@ -49,9 +49,15 @@ export function cardLine(entry: { videoId?: string; position: number; duration: 
   return [code, left].filter(Boolean).join(", ");
 }
 
-/** Tour 29: shows with new episodes since he last watched move to the front of Continue watching; the rest keep their order. */
-export function freshFirst<T>(list: readonly T[], isFresh: (item: T) => boolean): T[] {
-  return [...list.filter(isFresh), ...list.filter((item) => !isFresh(item))];
+/** Core 4.1.0 (4.0.1 tour, item 22: "New episodes bury what you were just watching"; replaces tour 29's order): Continue
+ *  watching keeps its order, newest watched first, and a show with a new episode only carries its mark. A show he hasn't
+ *  touched for two weeks that has a new episode leaves it for a row of its own below, New episodes. A place without a date
+ *  stays where it is. */
+export const RESTING_MS = 14 * 24 * 60 * 60 * 1000;
+export function splitFresh<T extends { updated?: number }>(list: readonly T[], isFresh: (item: T) => boolean, now: number): { recent: T[]; resting: T[] } {
+  const resting = list.filter((item) => !!item.updated && now - item.updated >= RESTING_MS && isFresh(item));
+  const gone = new Set(resting);
+  return { recent: list.filter((item) => !gone.has(item)), resting };
 }
 
 /** One look a day per show. */
