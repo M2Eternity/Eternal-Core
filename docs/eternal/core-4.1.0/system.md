@@ -29,3 +29,7 @@ steam_account_web.rs (hidden reads use the kept page) · steam_chat_web.rs, yout
 
 ## For Aster
 - `steam_account_web.rs` makes and destroys a WebView2 window for every Steam read; a friends list makes two in a row. Keeping one hidden window and navigating it avoids seconds of a blocked main thread.
+
+## Aster's page pictures
+`docs/readme` and `docs/screens` held the pictures that present Aster on its own GitHub page. Aster's terms keep them for Aster,
+and nothing in Core uses them, so they're out of the repo. A later merge that changes them stops there: keep them deleted.
