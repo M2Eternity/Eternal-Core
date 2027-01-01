@@ -99,6 +99,7 @@ check for `eternal` in the repo's branch protection (a repo setting, Vonn's call
 | 3.4.0 | 1.2.0 |
 | 3.5.0 | 1.3.0 (313c8fd, tag and `main`) |
 | 4.0.0 (Mark IV) | 1.3.6 (fbfcaa2, tag; holds 1.3.5. Not Aster's `main`: 5d1e047 after it adds only 45 MB of unused voice recordings) |
+| 4.0.1 | 1.3.6, unchanged from 4.0.0 |
 
 A patch version is based on the same Aster as its minor version.
 
@@ -2022,3 +2023,16 @@ room's night script is one entry of `youtube_page::scripts`).
   line; new `Profile::opens_packages`; `disc_formats` one chain; one test), `src/views/Settings.tsx` (Refresh library passes
   `{ prune: true }`), `src/store.ts` (`launchSelected`, one dynamic import inside the existing Core route block).
 - join: none of Aster's files beyond the above.
+
+## 4.0.1: Core's folders and the update's safety net
+
+Each marked `Core 4.0.1`:
+
+- `src-tauri/src/lib.rs`: `eternal::start(app.handle())` right after `paths::init` and the log. Core's own starts moved
+  here from the plugin's setup, which Tauri runs before this one. Keep it after `paths::init` in every merge; a test in
+  src-tauri/src/eternal/paths_guard.rs checks the order.
+- `src-tauri/src/paths.rs`: `PATHS` is Core's `paths_guard::Folders` (an early `get` never takes the real folders' place),
+  `init` says so if the folders were set already, `get` is `#[track_caller]`, and `report_early_reads`.
+- `src/components/AsterUpdates.tsx`: "Try this version again" for a version the rollback put aside (one import, the hook,
+  the read beside the check, one action, one line of text; src/eternal/system/putAside.ts).
+- Not Aster's fault, so nothing for FOR-ASTER.md: only Core's plugin read the folders before they were set.

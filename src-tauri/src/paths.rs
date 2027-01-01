@@ -18,7 +18,6 @@
 //! layout stays in use (`Paths::legacy`), so nothing looks lost for a session.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 /// The folder's name under `%LOCALAPPDATA%`.
 pub const ROOT_NAME: &str = "Aster";
@@ -128,17 +127,21 @@ impl Paths {
     }
 }
 
-static PATHS: OnceLock<Paths> = OnceLock::new();
+static PATHS: crate::eternal::paths_guard::Folders = crate::eternal::paths_guard::Folders::new(); // Core 4.0.1: an early read never takes their place (paths_guard.rs)
 
 /// Set once at startup, before anything reads or writes a file.
 pub fn init(paths: Paths) {
-    let _ = PATHS.set(paths);
+    if !PATHS.set(paths) { crate::log::warn("Aster's folders were set twice; the first stay"); } // Core 4.0.1
 }
 
 /// Aster's folders. Before `init` (unit tests), a throwaway folder in the temp directory.
+#[track_caller]
 pub fn get() -> &'static Paths {
-    PATHS.get_or_init(|| Paths::isolated(&std::env::temp_dir().join(format!("aster-paths-{}", std::process::id()))))
+    PATHS.get()
 }
+
+/// Core 4.0.1: an early read, if any, said in the log (paths_guard.rs).
+pub fn report_early_reads() { crate::eternal::paths_guard::report(&PATHS); }
 
 #[cfg(test)]
 mod tests {

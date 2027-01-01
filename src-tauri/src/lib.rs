@@ -4032,6 +4032,7 @@ pub fn run() {
                 for note in notes { log::info(&note); }
             }
             diagnostics::journal::open(folders.logs());
+            eternal::start(app.handle()); // Core 4.0.1: Core's own starts, once the folders are set (src/eternal)
             startup_trace::mark("data-folders-ready");
             // Request 106: Aster's own sounds for devices coming and going, while it runs.
             #[cfg(windows)]

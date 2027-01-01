@@ -8,7 +8,13 @@
 //! - at every start, the new version counts its starts before its screen came up; on the third start without one,
 //!   it rolls back the same way.
 //!
-//! The old version then says what happened in Activities, and the release that failed isn't offered again. Only
+//! Core 4.0.1 (his 4.0.0 was replaced while it ran fine: it kept its word in the wrong folder, paths_guard.rs): the new
+//! version's word counts from two places, its file here and its line in aster.log (`says_fine`), and the watcher never
+//! runs the kept setup under a new Core that answers but never wrote its id here, since that means its folders are off,
+//! not its start. A third start gets a minute to come up before it is given up on.
+//!
+//! The old version then says what happened in Activities, and the release that failed isn't offered again until he
+//! presses "Try this version again" in the updates window (`try_again`). Only
 //! updates made by Core 1.4.0 or later can roll back (1.3.0 doesn't keep its setup).
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +28,7 @@ struct Record {
     setup: Option<PathBuf>,
     /// Starts of `to` that never reached its screen.
     starts: u32,
-    /// "pending", "confirmed", "rolling-back", "rolled-back", "failed", "abandoned".
+    /// "pending", "confirmed", "rolling-back", "rolled-back", "failed", "abandoned", "try-again" (he asked for it back).
     state: String,
     at: i64,
 }
@@ -121,6 +127,7 @@ pub async fn before_update(from: &str, to: &str) {
     let setup = if kept.is_file() { Some(kept) } else { fetch_setup(from).await };
     if setup.is_none() { crate::log::warn(&format!("[core:update] rollback: no setup of {from} to go back to; this update can't roll back")); }
     let _ = std::fs::remove_file(started_file(to));
+    let _ = std::fs::remove_file(pid_file(to)); // Core 4.0.1: an id from an earlier try of the same version says nothing now
     let _ = std::fs::remove_file(result_file());
     write(&Record { from: from.into(), to: to.into(), setup, starts: 0, state: "pending".into(), at: crate::model::now() });
 }
@@ -131,7 +138,7 @@ pub async fn before_update(from: &str, to: &str) {
 // once that Core is gone), and if a later start of the new Core works meanwhile, nothing is rolled back. Every step
 // is a `[core:update]` line in aster.log. 2.5.0's watcher ended every process whose path read Core.exe, which took
 // the renamed sign-in launcher with it after an update and left a gray screen.
-const WATCHER: &str = r#"param([int]$OldPid, [string]$Started, [string]$Setup, [string]$Progress, [string]$Exe, [string]$Mode, [string]$Result, [int]$Seconds, [string]$PidFile, [string]$Log, [string]$TestList, [string]$Record, [string]$OnlyWhile)
+const WATCHER: &str = r#"param([int]$OldPid, [string]$Started, [string]$Setup, [string]$Progress, [string]$Exe, [string]$Mode, [string]$Result, [int]$Seconds, [string]$PidFile, [string]$Log, [string]$TestList, [string]$Record, [string]$OnlyWhile, [string]$To)
 # Core's rollback watcher (src-tauri/src/eternal/rollback.rs): waits for the updated Core to say it started, and puts
 # the previous version back if it never does.
 $ErrorActionPreference = 'SilentlyContinue'
@@ -158,6 +165,26 @@ function Test-StillOurs {
   if (-not $Record -or -not $OnlyWhile) { return $true }
   try { return ([string](Get-Content -LiteralPath $Record -Raw | ConvertFrom-Json).state -eq $OnlyWhile) } catch { return $true }
 }
+# Core 4.0.1: the new version's word that it works, from either place: its file, or its line in aster.log written since
+# this watcher began. The log's folder is found another way than the file's, so one of them being off isn't a failed start.
+$Began = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+function Test-Fine {
+  if (Test-Path -LiteralPath $Started) { return $true }
+  if (-not $Log -or -not $To) { return $false }
+  $said = '^(\d+) \S+\s+\[core:update\] rollback: Core ' + [regex]::Escape($To) + ' says it started fine'
+  foreach ($line in @(Get-Content -LiteralPath $Log -Tail 4000)) {
+    if ($line -match $said -and [long]$Matches[1] -ge $Began) { return $true }
+  }
+  return $false
+}
+# A Core from this path has a window, and the window answers.
+function Test-CoreAnswers($List) {
+  foreach ($one in @($List | Where-Object { $_.Path -and ($_.Path -ieq $Exe) -and ([string]$_.CommandLine) -notmatch $Helpers })) {
+    $process = Get-Process -Id $one.Id
+    if ($process -and $process.MainWindowHandle -ne [IntPtr]::Zero -and $process.Responding) { return $true }
+  }
+  return $false
+}
 function Get-Listed {
   Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | ForEach-Object {
     [pscustomobject]@{ Id = [int]$_.ProcessId; Path = [string]$_.ExecutablePath; CommandLine = [string]$_.CommandLine;
@@ -175,15 +202,28 @@ if ($TestList) {
 Add-Type -Namespace CoreRollback -Name Shell -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetShellWindow();'
 function Test-Desktop { try { [CoreRollback.Shell]::GetShellWindow() -ne [IntPtr]::Zero } catch { $false } }
 if ($OldPid -gt 0) { Wait-Process -Id $OldPid -Timeout 900 }
-$deadline = (Get-Date).AddSeconds($Seconds)
-while ((Get-Date) -lt $deadline) {
-  if (Test-Path -LiteralPath $Started) { exit 0 }
+# Counted in looks, not by the clock: a PC that sleeps meanwhile doesn't use the time up.
+for ($look = 0; $look -lt $Seconds; $look += 2) {
+  if (Test-Fine) { exit 0 }
   Start-Sleep -Seconds 2
 }
-if (Test-Path -LiteralPath $Started) { exit 0 }
+if (Test-Fine) { exit 0 }
 if (-not (Test-StillOurs)) { Note 'another start is handling this update; this watcher stops'; exit 0 }
 if (-not (Test-Path -LiteralPath $Setup)) { Set-Content -LiteralPath $Result -Value 'failed no-setup'; Note 'no setup to go back to'; exit 1 }
 Note "the new Core didn't say it started in $Seconds s"
+# Core 4.0.1: no id written down, though a start of the new Core writes it before its screen. One that runs and answers
+# keeps its files somewhere this watcher can't see; that isn't a failed start, and nothing is ever put back over it.
+if (-not (Test-Path -LiteralPath $PidFile)) {
+  for ($look = 0; $look -lt $Seconds -and (Test-CoreRunning (Get-Listed)); $look += 5) {
+    if (Test-Fine) { exit 0 }
+    if (Test-CoreAnswers (Get-Listed)) {
+      Set-Content -LiteralPath $Result -Value 'not-needed'
+      Note 'the new Core runs and answers, though it never wrote down its id here; nothing rolled back'
+      exit 0
+    }
+    Start-Sleep -Seconds 5
+  }
+}
 $wanted = $(if (Test-Path -LiteralPath $PidFile) { (Get-Content -LiteralPath $PidFile -Raw).Trim() -split '\s+' } else { @() })
 if ($wanted.Count -ge 2) {
   $targets = Select-Targets (Get-Listed) ([int]$wanted[0]) ([long]$wanted[1])
@@ -197,11 +237,11 @@ $screen = (Get-Date).AddMinutes(15)
 $waited = $false
 while (-not (Test-Desktop)) {
   if (-not $waited) { Note 'waiting for the desktop before asking to put the previous version back'; $waited = $true }
-  if (Test-Path -LiteralPath $Started) { Set-Content -LiteralPath $Result -Value 'not-needed'; Note 'a later start of the new Core worked; nothing rolled back'; exit 0 }
+  if (Test-Fine) { Set-Content -LiteralPath $Result -Value 'not-needed'; Note 'a later start of the new Core worked; nothing rolled back'; exit 0 }
   if ((Get-Date) -gt $screen) { Set-Content -LiteralPath $Result -Value 'failed no-screen'; Note 'no desktop came in 15 minutes; nothing rolled back'; exit 1 }
   Start-Sleep -Seconds 2
 }
-if (Test-Path -LiteralPath $Started) { Set-Content -LiteralPath $Result -Value 'not-needed'; Note 'a later start of the new Core worked; nothing rolled back'; exit 0 }
+if (Test-Fine) { Set-Content -LiteralPath $Result -Value 'not-needed'; Note 'a later start of the new Core worked; nothing rolled back'; exit 0 }
 if (-not (Test-StillOurs)) { Note 'another start is handling this update; this watcher stops'; exit 0 }
 Note 'the desktop is on screen: asking Windows to run the previous setup'
 Start-Sleep -Seconds 2
@@ -266,7 +306,8 @@ fn watch(record: &Record, old_pid: u32, seconds: u32, mode: &str) -> bool {
         .arg("-PidFile").arg(pid_file(&record.to))
         .arg("-Log").arg(crate::paths::get().logs().join("aster.log"))
         .arg("-Record").arg(record_path())
-        .arg("-OnlyWhile").arg(&record.state);
+        .arg("-OnlyWhile").arg(&record.state)
+        .arg("-To").arg(&record.to);
     // No window, and away from any job Core runs in, so the watcher outlives it.
     const NO_WINDOW: u32 = 0x0800_0000;
     const BREAKAWAY: u32 = 0x0100_0000;
@@ -318,7 +359,7 @@ pub fn on_start(version: &str) {
             } else if result == "ok" && version == record.from {
                 record.state = "rolled-back".into();
                 crate::log::warn(&format!("[core:update] rollback: Core {} didn't start, so {} was put back", record.to, record.from));
-                super::backup::note(format!("Core {} didn't start properly, so I put {} back. I won't offer {} again.", record.to, record.from, record.to));
+                super::backup::note(format!("Core {} didn't start properly, so I put {} back. To try {} again, open Settings › System › Core updates.", record.to, record.from, record.to));
             } else if result != "ok" {
                 record.state = "failed".into();
                 crate::log::warn(&format!("[core:update] rollback: couldn't put {} back ({result})", record.from));
@@ -341,25 +382,45 @@ pub fn on_start(version: &str) {
         // Written down before the watcher starts: it ends this very Core, maybe before a later write could land.
         record.state = "rolling-back".into();
         write(&record);
-        if !watch(&record, 0, 0, restart_mode()) { record.state = "pending".into(); write(&record); }
+        // Core 4.0.1: a minute for this start to come up after all; its word then ends the rollback (`confirm`).
+        if !watch(&record, 0, 60, restart_mode()) { record.state = "pending".into(); write(&record); }
     }
 }
 
-/// The screen is up and has stayed up: this version works.
+/// The line the watcher accepts as the new version's word (`Test-Fine` in WATCHER reads the same words).
+fn says_fine(version: &str) -> String { format!("[core:update] rollback: Core {version} says it started fine") }
+
+/// The screen is up and has stayed up: this version works. Said in the log at every start, whatever is on record here.
 pub fn confirm(version: &str) {
+    crate::log::info(&says_fine(version));
     let _ = std::fs::create_dir_all(folder());
-    let _ = std::fs::write(started_file(version), b"ok");
+    if let Err(error) = std::fs::write(started_file(version), b"ok") {
+        crate::log::warn(&format!("[core:update] rollback: couldn't write down that Core {version} started: {error}"));
+    }
     let Some(mut record) = read() else { return };
-    if record.state == "pending" && record.to == version {
+    if matches!(record.state.as_str(), "pending" | "rolling-back") && record.to == version {
         record.state = "confirmed".into();
         write(&record);
-        crate::log::info(&format!("[core:update] rollback: Core {version} started fine"));
+        crate::log::info(&format!("[core:update] rollback: the update from {} to {version} is done", record.from));
     }
 }
 
 /// A release that had to be rolled back isn't offered again (one line in aster_update.rs's `check`).
 pub fn refused(version: &str) -> bool {
     read().is_some_and(|record| record.state == "rolled-back" && record.to == version)
+}
+
+/// The version put aside, when it is newer than the one running (the updates window's "Try this version again").
+pub fn put_aside(current: &str) -> Option<String> {
+    read().filter(|record| record.state == "rolled-back" && crate::aster_update::newer(&record.to, current)).map(|record| record.to)
+}
+
+/// He asked for it: that version is offered again like any other. If it fails again, it's put aside again.
+pub fn try_again(version: &str) {
+    let Some(mut record) = read().filter(|record| record.state == "rolled-back" && record.to == version) else { return };
+    record.state = "try-again".into();
+    write(&record);
+    crate::log::info(&format!("[core:update] rollback: Core {version} is offered again (he asked)"));
 }
 
 /// Once this version works: keeps its own setup for the next update (fetched quietly, once), and lets the older
@@ -424,6 +485,77 @@ mod tests {
         assert_eq!(run(only_helpers, 200, 2000), ";False", "the launcher and helpers don't count as a running Core");
         let _ = std::fs::remove_dir_all(&folder);
     }
+
+    /// The false alarm of 4.0.0, run in Windows PowerShell: the watcher takes the new version's line in aster.log as its
+    /// word, never an old line or another version's. With no kept setup it stops right after that decision.
+    #[cfg(windows)]
+    #[test]
+    fn the_watcher_takes_the_logs_word_too() {
+        let folder = std::env::temp_dir().join(format!("core-rollback-log-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (script, log, result) = (folder.join("watch.ps1"), folder.join("aster.log"), folder.join("result.txt"));
+        std::fs::write(&script, super::WATCHER).unwrap();
+        let run = |line: String| -> Option<String> {
+            let _ = std::fs::remove_file(&result);
+            std::fs::write(&log, format!("1 INFO  first\n{line}\n")).unwrap();
+            std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script)
+                .arg("-OldPid").arg("0").arg("-Started").arg(folder.join("started.ok")).arg("-Setup").arg(folder.join("none.exe"))
+                .arg("-Exe").arg(folder.join("Core.exe")).arg("-Result").arg(&result).arg("-Seconds").arg("2")
+                .arg("-PidFile").arg(folder.join("core.pid")).arg("-Log").arg(&log).arg("-To").arg("4.0.1")
+                .status().unwrap();
+            std::fs::read_to_string(&result).ok().map(|text| text.trim().to_owned())
+        };
+        let later = crate::model::now() + 3600;
+        assert_eq!(run(format!("{later} INFO  {}", super::says_fine("4.0.1"))), None, "its own line, since the watcher began");
+        assert_eq!(run(format!("5 INFO  {}", super::says_fine("4.0.1"))).as_deref(), Some("failed no-setup"), "an old line isn't its word");
+        assert_eq!(run(format!("{later} INFO  {}", super::says_fine("4.0.10"))).as_deref(), Some("failed no-setup"), "another version's isn't either");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn nothing_is_put_back_over_a_core_that_answers() {
+        let leave = super::WATCHER.find("nothing rolled back'\n      exit 0").expect("the watcher leaves it be");
+        let answers = super::WATCHER.find("if (Test-CoreAnswers (Get-Listed))").unwrap();
+        let end = super::WATCHER.find("Stop-Process -Id $id").unwrap();
+        assert!(answers < leave && leave < end);
+        // Every check of the new version's word reads both places.
+        assert_eq!(super::WATCHER.matches("Test-Path -LiteralPath $Started").count(), 1, "only inside Test-Fine");
+    }
+
+    #[test]
+    fn a_version_put_aside_is_offered_again_only_when_he_asks() {
+        let _lock = RECORD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        super::write(&super::Record { from: "3.5.0".into(), to: "4.0.0".into(), state: "rolled-back".into(), ..Default::default() });
+        assert!(super::refused("4.0.0"));
+        assert!(!super::refused("4.0.1"), "a later release is offered as usual");
+        assert_eq!(super::put_aside("3.5.0").as_deref(), Some("4.0.0"));
+        assert_eq!(super::put_aside("4.0.1"), None, "an older version is never suggested");
+        super::try_again("3.9.9");
+        assert!(super::refused("4.0.0"), "only the version he pressed");
+        super::try_again("4.0.0");
+        assert!(!super::refused("4.0.0"));
+        assert_eq!(super::put_aside("3.5.0"), None);
+        let _ = std::fs::remove_file(super::record_path());
+    }
+
+    /// The path his PC takes from 3.5.0: 3.5.0 writes the record, its own watcher looks for the file `confirm` writes.
+    #[test]
+    fn a_start_that_works_says_so_where_the_old_version_looks() {
+        let _lock = RECORD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        for state in ["pending", "rolling-back"] {
+            super::write(&super::Record { from: "3.5.0".into(), to: "4.0.1".into(), state: state.into(), ..Default::default() });
+            let _ = std::fs::remove_file(super::started_file("4.0.1"));
+            super::confirm("4.0.1");
+            assert!(super::started_file("4.0.1").is_file());
+            assert_eq!(super::read().unwrap().state, "confirmed");
+        }
+        let _ = std::fs::remove_file(super::record_path());
+        let _ = std::fs::remove_file(super::started_file("4.0.1"));
+    }
+
+    /// The tests that write the one record take turns.
+    static RECORD: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn the_watcher_never_kills_by_path_alone() {

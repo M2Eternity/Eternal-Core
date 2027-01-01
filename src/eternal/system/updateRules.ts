@@ -15,3 +15,6 @@ export function noticePlan(input: { version: string | null; toldFor: string | nu
 
 /** Whether a tick came so late after the last one that the PC slept in between. Pure. */
 export const sleptBetween = (last: number, now: number) => now - last >= SLEPT_GAP_MS;
+
+/** Core 4.0.1: a version the rollback put aside is offered again only once the look found nothing else to install. Pure. */
+export const offersPutAside = (phase: string, version: string | null) => phase === "current" && !!version;

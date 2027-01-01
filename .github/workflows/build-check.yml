@@ -285,6 +285,27 @@ jobs:
           TMP: ${{ runner.temp }}
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      # Core 4.0.1: the built Core started for real, under the watcher of the release he updates from and under its own.
+      # 4.0.0 kept its files in Temp from its first line on, so every test passed and the version before was put back over
+      # it on his PC. A start that doesn't say it works, or leaves a folder of Core's in Temp, fails the check.
+      - name: Start Core as an update does
+        shell: pwsh
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $msi = (Get-ChildItem out/*.msi | Select-Object -First 1).FullName
+          $latest = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
+          if ($LASTEXITCODE -ne 0) { throw 'the latest release could not be read' }
+          $before = Join-Path $env:RUNNER_TEMP 'rollback-before.rs'
+          gh api "repos/$env:GITHUB_REPOSITORY/contents/src-tauri/src/eternal/rollback.rs?ref=$latest" -H 'Accept: application/vnd.github.raw' | Out-File $before -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw "the watcher of $latest could not be read" }
+          Write-Host "Watched by $latest"
+          ./scripts/eternal/start_check.ps1 -Msi $msi -Version $version -WatcherFrom $before
+          Write-Host 'Watched by its own watcher'
+          ./scripts/eternal/start_check.ps1 -Msi $msi -Version $version
+
       - name: Fail the check if a front-end test failed
         if: ${{ steps.frontend-tests.outcome == 'failure' }}
         shell: bash

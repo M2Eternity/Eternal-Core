@@ -67,5 +67,5 @@ if ((Get-Content $log -Raw) -match 'folders were read before they were set[^\r\n
 Write-Host "Core $Version, watched $took s, running at the end: $alive. aster.log's first lines and the update's:"
 Get-Content $log | Select-Object -First 25 | Write-Host
 Get-Content $log | Select-String 'core:update|before they were set|PANIC' | Select-Object -Last 30 | ForEach-Object { $_.Line } | Write-Host
-if ($faults) { $faults | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
+if ($faults) { $faults | ForEach-Object { Write-Host "::error::$_" }; throw "Core $Version didn't pass the start check" }
 Write-Host "Core $Version says it started in its own folder, and the watcher of the version before let it be."

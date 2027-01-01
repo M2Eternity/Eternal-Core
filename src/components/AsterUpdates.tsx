@@ -8,6 +8,7 @@ import { AccountCard, type AccountAction } from "./AccountCard";
 import { AsterProgress } from "./AsterProgress";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { SetupScroll } from "./SetupScroll";
+import { putAsideAction, putAsideWords, readPutAside, usePutAsideVersion } from "../eternal/system/putAside"; // Core 4.0.1
 import "./batch-dialog.css";
 import "./aster-updates.css";
 
@@ -17,9 +18,10 @@ export function AsterUpdates({ onClose }: { onClose: () => void }) {
   const { phase, release, current, share, installingFiles, asking, error } = useAsterUpdate();
   const gameOpen = useStore((state) => gamesRunning(state).length > 0);
   const notes = useRef<HTMLDivElement>(null);
+  const putAside = usePutAsideVersion(phase); // Core 4.0.1: a version the rollback put aside (src/eternal/system/putAside.ts)
 
   // Opening the popup is the check, unless an update is under way or done.
-  useEffect(() => { void checkAsterUpdate(); }, []);
+  useEffect(() => { void checkAsterUpdate(); void readPutAside(); }, []);
 
   // The right stick scrolls the notes at any time; Left/Right stay on the choices.
   useEffect(() => {
@@ -55,6 +57,8 @@ export function AsterUpdates({ onClose }: { onClose: () => void }) {
     actions.push({ id: "retry", icon: "sync", label: t("Retry"), run: release ? unlessPlaying(() => void installAsterUpdate()) : () => void checkAsterUpdate() }); // Core 3.4.0 (code check N0976)
   }
 
+  if (putAside) actions.push(putAsideAction(putAside)); // Core 4.0.1
+
   const status = checking ? t("Looking for Aster updates")
     : phase === "current" ? [t("Aster is up to date"), current && t("Version {version}", { version: current })].filter(Boolean).join(" · ")
     // The title already says an update is there: the line under it names the version and its date.
@@ -78,6 +82,7 @@ export function AsterUpdates({ onClose }: { onClose: () => void }) {
         total={installing ? 100 : undefined} value={installing ? Math.round(share * 100) : undefined} />}
       {installing && <p className="batch-dialog-summary">{asking ? t("Waiting for your permission in the Windows prompt…")
         : <>{installingFiles ? t("Installing") : t("Downloading…")} · {Math.round(share * 100)}%</>}</p>}
+      {putAside && <p className="batch-dialog-summary">{putAsideWords(putAside)}</p>}
       {blocked && <p className="batch-dialog-summary">{t("Close the game first, then update")}</p>}
     </div>
     {showNotes && <section className="aster-update-notes" aria-label={t("What’s new")}>

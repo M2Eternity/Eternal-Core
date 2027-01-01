@@ -1233,6 +1233,13 @@ fn core_started(app: AppHandle) {
     tauri::async_runtime::spawn(rollback::keep_current(version));
 }
 
+/// Core 4.0.1: a newer version the rollback put aside, for the updates window's "Try this version again".
+#[tauri::command]
+fn core_update_put_aside(app: AppHandle) -> Option<String> { rollback::put_aside(&app.package_info().version.to_string()) }
+
+#[tauri::command]
+fn core_update_try_again(version: String) { rollback::try_again(&version) }
+
 #[tauri::command]
 async fn ha_test(address: String) -> Result<home_assistant::Test, String> { home_assistant::test(&address).await }
 
@@ -1499,6 +1506,33 @@ async fn screen_probe(app: AppHandle, reason: String) -> Vec<screen_probe::Seen>
     seen
 }
 
+/// Everything of Core's that starts with it (one line in lib.rs's setup, right after `paths::init`). Core 4.0.1: no longer
+/// in the plugin's own setup, which Tauri runs before Core's folders are set: 4.0.0 lost its folders that way (paths_guard.rs).
+pub fn start(app: &AppHandle) {
+    crate::paths::report_early_reads();
+    adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
+    core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
+    boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report
+    gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
+    control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
+    resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
+    steam_silent::start(app); // Core 2.2.0: Steam's windows stay hidden unless the player asks for Steam
+    club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
+    power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
+    mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
+    voice::init(app); // Core 2.5.0: where Core's own ears are, and levels a previous run left lowered
+    home_keys::start(app); // Core 3.0.0: Steam's and Game Bar's own Home buttons off while Gaming Mode is on, back when it's off
+    steam_quiet::start(app); // Core 3.2.0 (P3, P4): Steam's overlay off and the quiet moment for Steam's files
+    shop_check::start(app); // Core 3.2.0 (T1): the shops' addresses checked once per build, a few minutes after start
+    screen_choice::start(app); // Core 3.3.0: the chosen screen is followed (off, back, renumbered)
+    direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
+    optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
+    two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
+    duck_pending::start(); // Core 3.4.0 (code check 54): levels lowered for a game that closed while lowered come back
+    hang_watch::start(app); // Core 4.0.0 (tour 27): holds over 2 s recorded, with the windows opened meanwhile
+    amd_driver::watch(app.clone(), None); // Core 4.0.0 (tour 22): a driver watch a restart interrupted carries on
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -1527,7 +1561,7 @@ pub fn init() -> TauriPlugin<Wry> {
             stream_mute_outputs,
             wiimote_pointer, emulator_hotkeys, emulator_action,
             sources_list, sources_test, sources_add, sources_remove, sources_search, sources_fetch, sources_jobs, sources_cancel, sources_clear_finished,
-            health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
+            health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started, core_update_put_aside, core_update_try_again,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
             captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
@@ -1628,29 +1662,5 @@ pub fn init() -> TauriPlugin<Wry> {
             tour_report::core_activities_picture,
             amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note,
             emulation_file_gone])
-        .setup(|app, _api| {
-            adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
-            core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
-            boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report
-            gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
-            control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
-            resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
-            steam_silent::start(app); // Core 2.2.0: Steam's windows stay hidden unless the player asks for Steam
-            club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
-            power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
-            mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
-            voice::init(app); // Core 2.5.0: where Core's own ears are, and levels a previous run left lowered
-            home_keys::start(app); // Core 3.0.0: Steam's and Game Bar's own Home buttons off while Gaming Mode is on, back when it's off
-            steam_quiet::start(app); // Core 3.2.0 (P3, P4): Steam's overlay off and the quiet moment for Steam's files
-            shop_check::start(app); // Core 3.2.0 (T1): the shops' addresses checked once per build, a few minutes after start
-            screen_choice::start(app); // Core 3.3.0: the chosen screen is followed (off, back, renumbered)
-            direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
-            optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
-            two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
-            duck_pending::start(); // Core 3.4.0 (code check 54): levels lowered for a game that closed while lowered come back
-            hang_watch::start(app); // Core 4.0.0 (tour 27): holds over 2 s recorded, with the windows opened meanwhile
-            amd_driver::watch(app.clone(), None); // Core 4.0.0 (tour 22): a driver watch a restart interrupted carries on
-            Ok(())
-        })
         .build()
 }
