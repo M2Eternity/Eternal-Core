@@ -25,8 +25,7 @@ import { artLine, artSourceOf, continueArt, continueList, knownMetas, leftText, 
   type WatchHistory, type WatchMeta } from "./continueRules";
 import "./continue.css";
 import { EpisodesLeft } from "../streams/EpisodesLeft";
-import { followShows, freshShow } from "../streams/showEpisodes";
-import { freshFirst } from "../streams/episodesLeftRules";
+import { followShows } from "../streams/showEpisodes";
 import { readSimklPlaces, refreshSimkl, useSimkl } from "../streams/simkl";
 import { cinemetaPoster, mergeSimkl, simklPageOf, type SimklPlace } from "../streams/simklRules";
 import { AsterIcon } from "../../components/AsterIcon";
@@ -57,9 +56,9 @@ function read(profile: string | null): { list: ContinueEntry[]; known: Record<st
   const places = useSimkl.getState().places;
   const withSimkl = places.length ? mergeSimkl(history, places, simklShell) : history;
   const byTime = continueList(withSimkl, readCinemaAccount(profile) as unknown as WatchAccount[]);
-  // Core 3.4.0 (tour 29): a show with new episodes since he last watched comes first, as in Streaming.
+  // Core 4.1.0 (item 22): strictly by what he watched last; a show with a new episode only carries its mark.
   followShows(byTime);
-  const list = freshFirst(byTime, (entry) => freshShow(entry.meta.id));
+  const list = byTime;
   // 3.1.0: what this PC knows of each title (its background and episodes), for the ones the account gives a poster only.
   const known = knownMetas([...history.map((item) => item.meta), ...readCinemaLibrary(profile).map((item) => item.meta as unknown as WatchMeta)]);
   return { list, known };

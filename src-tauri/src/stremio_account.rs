@@ -103,7 +103,7 @@ async fn read_json_bounded(request: RequestBuilder, max_response: usize) -> Resu
     json_response(response, max_response).await
 }
 
-async fn json_response(mut response: reqwest::Response, max_response: usize) -> Result<Value, String> {
+pub(crate) async fn json_response(mut response: reqwest::Response, max_response: usize) -> Result<Value, String> {
     let status = response.status();
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "Stremio response interrupted")? {
@@ -287,7 +287,12 @@ pub fn stremio_account_logout(app: State<'_, AppState>, link: State<'_, StremioL
     if let Some(session) = session.filter(|session| !session.is_empty()) { revoke(session); }
 }
 
-fn addon_url(raw: &str) -> Option<Url> {
+/// Core 4.1.0 (M41Nuvio): the account's add-ons with their addresses, for the sealed copy beside Nuvio's (eternal/nuvio.rs).
+pub(crate) fn kept_addons(link: &StremioLink) -> Vec<(String, String)> {
+    link.flow.lock().unwrap().addons.iter().map(|addon| (addon.info.name.clone(), addon.url.to_string())).collect()
+}
+
+pub(crate) fn addon_url(raw: &str) -> Option<Url> {
     let mut url = https_url(raw)?;
     url.set_fragment(None);
     if !url.path().ends_with("/manifest.json") {
@@ -549,7 +554,7 @@ mod library_tests {
     }
 }
 
-fn resource_url(mut url: Url, resource: &str, media_type: Option<&str>, media_id: Option<&str>, extra: Option<&str>) -> Result<Url, String> {
+pub(crate) fn resource_url(mut url: Url, resource: &str, media_type: Option<&str>, media_id: Option<&str>, extra: Option<&str>) -> Result<Url, String> {
     if resource == "manifest" { return Ok(url); }
     if !matches!(resource, "catalog" | "meta" | "stream" | "subtitles") { return Err("Unknown Stremio resource".into()); }
     let segment = |input: Option<&str>, limit: usize| input

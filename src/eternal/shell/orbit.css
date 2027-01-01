@@ -110,3 +110,10 @@
   animation: core-name-in var(--core-dur-3) var(--core-ease-out) 60ms backwards;
 }
 :root.core-anim-hold .section-navigation > .tab > .btn-label > span { animation: none; }
+
+/* 4.1.0 (4.0.1 tour, item 20: "The icon in Orbit is too big"): every mark is fitted to one height, so a wide solid one
+   carries far more white. Measured, as ink over a square of that height: YouTube 1.26 and Discord .93, where the other solid
+   marks are .49 to .68 (Xbox .53, Steam .57, Spotify .64, YouTube Music .68) and the line drawings .26 to .61. These two
+   come down to .68 (the square root of the share); the rest already match and stay as they are. */
+:root:not(.core-aster-mode) .section-icon[data-kind="youtube"] { --section-icon-height: 1.47rem; }
+:root:not(.core-aster-mode) .section-icon[data-kind="discord"] { --section-icon-height: 1.71rem; }

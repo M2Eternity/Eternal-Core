@@ -90,8 +90,8 @@ test("the page: Home's rows in the drawing's order, hidden videos left out, Keep
   const lists = { keep: [video("k1", { progress: 0.75 })], subscriptions: [video("k1"), video("s1"), video("s2")], later: [video("l1"), video("s2")] };
   const rows = homeRows(shown(lists, { s2: Date.now() }));
   assert.deepEqual(rows.map((row) => row.id), ["keep", "subscriptions", "later"]);
-  assert.deepEqual(rows[1].videos.map((v) => v.id), ["s1"]);
-  assert.deepEqual(rows[2].videos.map((v) => v.id), ["l1"]);
+  assert.deepEqual(rows[1].items.map((v) => v.id), ["s1"]);
+  assert.deepEqual(rows[2].items.map((v) => v.id), ["l1"]);
   assert.deepEqual(homeRows({ keep: [], subscriptions: [], later: [video("l1")] }).map((row) => row.id), ["later"]);
   assert.deepEqual(YT_TABS.map((tab) => tab.label), ["Home", "Subscriptions", "Watch later", "All of YouTube"]);
   assert.equal(minutesLeft({ seconds: 1865, progress: 0.75 }), 8);

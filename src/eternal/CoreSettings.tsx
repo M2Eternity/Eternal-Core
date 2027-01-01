@@ -37,6 +37,8 @@ import { MICS_FLOW } from "./system/micRows";
 import { AnimatePresence } from "motion/react";
 import { LIGHTS_FLOW, LightsPage } from "./lights/LightsPage"; // Core 3.2.0: Settings › Home Assistant › Lights that follow the game
 import { SIMKL_FLOW, SimklFlow } from "./streams/SimklSheet"; // Core 3.4.0
+import { NuvioSetup } from "./nuvio/NuvioSetup"; // Core 4.1.0 (M41Nuvio)
+import { refreshNuvio } from "./nuvio/nuvioLink";
 import { refreshSimkl } from "./streams/simkl"; // Core 3.4.0
 import { FOUR_K_FLOW, FourKGamesPage } from "./perf/FourKGamesPage"; // Core 3.4.0 (board M34FourKGames)
 
@@ -55,6 +57,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
   useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "cinema") void refreshSimkl(); }, [active, category]); // Core 3.4.0: Simkl's row
+  useEffect(() => { if (active && category === "accounts") void refreshNuvio(); }, [active, category]); // Core 4.1.0: Nuvio's rows
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
     if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); void refreshReadiness(); }
@@ -81,6 +84,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   if (flow && isLiveTvFlow(flow)) return <LiveTvFlow flow={flow} onClose={onClose} />; // Core 2.0.0: Live TV's providers
   if (flow === "core:lgtv-address") return <LgtvAddressFlow onClose={onClose} />; // Core 2.0.0: Settings › Video › LG TV
   if (flow === "core:stremio-sources") return <PreferredSourcesManager onClose={onClose} />; // Core 2.0.0
+  if (flow?.startsWith("core:nuvio")) return <NuvioSetup start={flow === "core:nuvio:profile" ? "profile" : undefined} onClose={onClose} />; // Core 4.1.0 (M41Nuvio)
   if (flow === SIMKL_FLOW) return <SimklFlow onClose={onClose} />; // Core 3.4.0: Settings › Stremio › Simkl
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;

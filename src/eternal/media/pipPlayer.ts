@@ -63,6 +63,8 @@ import { togglePodcast, usePodcastPlayer } from "../music/podcastPlayer"; // 3.3
 import { createSeeker } from "./seekLine"; // 3.5.0 (tour 20)
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, XBOX_BIG_LABELS, type BigButton, type BigPadLabels, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
+import { holdAt, mayShrinkAgain, refusalTitle, SHRINK_MS, swapPlan, youtubeRefusal, type Refusal } from "./pipHandover"; // 4.1.0
+import { REFUSED_ROW, type RefusedButton } from "./pipBigRow";
 import { COUNTDOWN_SECONDS, PRESS_COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the pressed countdown
 import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
@@ -76,8 +78,9 @@ export type PipSubtitle = { url: string; lang?: string; title?: string;
   vtt?: string };
 export type PipWish = { sub?: { lang?: string; title?: string } | null; audio?: { lang?: string; title?: string } };
 export type PipSource =
-  | { kind: "html"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
-  | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
+  | { kind: "html"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish; hold?: boolean }
+  | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish;
+    /** 4.1.0 (M41Pip): it waits at its first frame for the film in Core's window to get there ("go"). */ hold?: boolean }
   /** 3.0.0 (L10): the window up at once with the picture's art while its address is still being looked up (fillPip). */
   | { kind: "waiting"; at: number; title: string; art?: string | null; subtitles?: undefined; wish?: undefined }
   /** 3.4.0 (his 3.3.0 tour 6): a podcast's video Core's own player couldn't get, in Core's signed-in YouTube page inside
@@ -116,6 +119,8 @@ type Active = {
   /** 3.4.0 (N1360): false while a next episode's source is being tried and hasn't been taken yet (its report is not the
    *  episode's place). */
   accepted?: boolean;
+  /** 4.1.0 (M41Pip): when its YouTube page opened, and how YouTube refused it. */
+  openedAt?: number; refused?: Refusal;
 };
 let active: Active | null = null;
 /** 2.4.0: the corner before 2.4.0, from the page's own storage; only read as the starting point of both contexts. */
@@ -140,7 +145,9 @@ const homeSpot = () => pipContext() === "home" ? validSpot(eternalSettings().pip
 const placeArgs = () => ({ ...place, spot: homeSpot() ?? undefined });
 
 /** "game" while a game's window is in front of Core (shell/hold.ts), "home" otherwise. */
-const pipContext = (): Context => useCoreHold.getState().game ? "game" : "home";
+/** 4.1.0 (M41Pip): while a video opens over a game Core is still in front; its place is the game's from the start. */
+let openingOverGame = 0;
+const pipContext = (): Context => useCoreHold.getState().game || performance.now() < openingOverGame ? "game" : "home";
 /** Core 4.0.0 (tour 19): the game running (the first that isn't suspended), and its name for the card (null for one Core
  *  never names, such as an adult game). */
 function runningGame(): { id: string; name: string | null } | null {
@@ -149,6 +156,22 @@ function runningGame(): { id: string; name: string | null } | null {
   if (!entry) return null;
   const game = state.games.find((candidate) => candidate.id === entry.id);
   return { id: entry.id, name: game && !isAdult(game) ? game.name : null };
+}
+/** 4.1.0 (M41Pip, item 23): the corner with the least on it in a game he hasn't moved it in, looked for once (Rust
+ *  pip_corner.rs: a few low-resolution looks at the game; never with anti-cheat). Kept while Core runs; moving it once makes
+ *  the place his own (pipPlaces) and this is never asked again. */
+const quiet = new Map<string, PipCorner>();
+const looking = new Map<string, number>();
+const SHARES: Record<PipSize, number> = { small: .24, medium: .33, large: .45 };
+function lookForQuiet(game: string) {
+  const tries = looking.get(game) ?? 0;
+  if (!isTauri || tries > 1 || quiet.has(game) || !active) return;
+  looking.set(game, tries + 1); // the first look can find the game still loading: one more, the next time it's asked for
+  void core<PipCorner | null>("pip_quiet_corner", { game, usual: place.corner, share: SHARES[place.size] }).then((corner) => {
+    if (!corner || !CORNERS.includes(corner)) return;
+    quiet.set(game, corner);
+    syncCorner("the corner with the least on it");
+  }).catch(() => undefined);
 }
 /** Core 4.0.0 (tour 19): over a game, its place is its own (or the one used last, for a new game). */
 let placeKept = false;
@@ -164,6 +187,7 @@ function syncCorner(why: string, contextChanged = false) {
     corner = kept.corner;
     size = kept.size;
     placeKept = kept.kept;
+    if (!kept.kept) { if (quiet.has(game.id)) corner = quiet.get(game.id)!; else lookForQuiet(game.id); } // 4.1.0 (M41Pip)
   } else placeKept = false;
   if (size !== place.size) {
     place = { ...place, size };
@@ -232,7 +256,7 @@ function publish() {
         source: active.detail, ...upNextState(),
         // 2.2.0: what the Player's Subtitles and Audio buttons show (undefined: nothing to switch, null: subtitles off).
         subtitles: active.report.tracks?.subtitles, audio: active.report.tracks?.audio, overVideo: overVideo || undefined,
-        episode: active.episode, monitor: monitorOn(), onMonitor, ...gameState() }
+        episode: active.episode, monitor: monitorOn(), onMonitor, refused: active.refused && refusalTitle(active.refused), ...gameState() }
     : { active: false };
   window.dispatchEvent(new CustomEvent("core:pip-state", { detail }));
 }
@@ -399,15 +423,19 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
     const next = pipUpNext();
     const fromStreaming = raw.kind === "mpv" || !!element?.classList.contains("aster-native-video");
     const series = !!next && fromStreaming;
-    const source: PipSource = { ...raw, title: element?.dataset.corePipTitle || cleanVideoTitle(raw.title, series ? next?.show : undefined) };
+    // 4.1.0 (M41Pip, item 23): over a game the film plays on in Core's window while the small one loads it a little ahead, and the
+    // big picture itself shrinks into the corner; they swap at the same second (pipHandover.ts, Rust pip_stage.rs).
+    const overGame = how === "chord" && gamesRunning(useStore.getState()).length > 0 && !reducedMotion();
+    if (how === "chord" && gamesRunning(useStore.getState()).length > 0) openingOverGame = performance.now() + 3000;
+    const length = overGame ? element ? element.duration || 0 : Number(await import("../../cinemaMpv").then((mpv) => mpv.getText("duration")).catch(() => null)) || 0 : 0;
+    const source: PipSource = { ...raw, ...(overGame && "url" in raw ? { at: holdAt(raw.at, length), hold: true } : {}), title: element?.dataset.corePipTitle || cleanVideoTitle(raw.title, series ? next?.show : undefined) };
     const origin: Origin = element ? { kind: "html", element } : { kind: "mpv" };
-    if (element) element.pause();
-    else await import("../../cinemaMpv").then((mpv) => mpv.setProperty("pause", true)).catch(() => {});
+    if (!overGame) await pauseOrigin(origin);
     // 2.2.0: its own copy of the series, so the next episode needs no Streaming player.
     let own: PipSeriesCopy | undefined;
     try { const copy = series ? next?.series?.() : undefined; own = copy ? new PipSeriesCopy(copy) : undefined; } catch { own = undefined; }
     active = { source, origin, report: { position: source.at, duration: 0, playing: true }, series, own, detail: detailFor(raw, raw.kind === "mpv" || series) };
-    awaitReveal(); // 3.3.0 (W1)
+    awaitReveal(overGame); // 3.3.0 (W1)
     resetNext();
     active.resumeMusic = await pauseMusic();
     stages = {};
@@ -448,6 +476,11 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
     }
     // 3.4.0 (tour 7): a window kept from an earlier video gets this one too (its page asked only once, when it loaded).
     if (active) void emitToPip("core-pip-source", active.source).catch(() => {});
+    // 4.1.0 (M41Pip): the big picture is over everything now and shrinks into the small window's place; the game comes back behind it.
+    if (overGame && !await core<boolean>("pip_shrink", { ms: SHRINK_MS }).catch(() => false)) {
+      await pauseOrigin(origin);
+      api.log("info", "[core:pip] handed over the way it was before 4.1.0");
+    }
     // The game the player was in goes back in front; the video stays above it.
     const running = gamesRunning(useStore.getState())[0];
     if (running) void api.switchToGame(running.id).catch(() => {});
@@ -476,6 +509,35 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
   }
 }
 
+async function pauseOrigin(origin: Origin) {
+  if (origin.kind === "html") origin.element.pause();
+  else if (origin.kind === "mpv") await import("../../cinemaMpv").then((mpv) => mpv.setProperty("pause", true)).catch(() => {});
+}
+/** 4.1.0 (M41Pip): where the film in Core's window is now. */
+async function originAt(origin: Origin): Promise<number | null> {
+  if (origin.kind === "html") return origin.element.currentTime;
+  if (origin.kind !== "mpv") return null;
+  const at = await import("../../cinemaMpv").then((mpv) => mpv.getText("time-pos")).catch(() => null);
+  return at === null ? null : Number(at) || 0;
+}
+/** 4.1.0 (M41Pip): the swap: the small window has its first frame (or has waited long enough), so once the film gets to its second the
+ *  film in Core's window stops and the small one starts. */
+async function swapHeld(was: Active) {
+  if (!("hold" in was.source) || !was.source.hold) return;
+  const held = was.source.at;
+  for (let turn = 0; turn < 3; turn++) {
+    const film = await originAt(was.origin);
+    if (active !== was) return;
+    const plan = film === null ? { go: true as const, at: undefined } : swapPlan(film, held);
+    if ("wait" in plan && turn < 2) { await new Promise((resolve) => window.setTimeout(resolve, plan.wait)); continue; }
+    was.source = { ...was.source, hold: false };
+    await pauseOrigin(was.origin);
+    await emitToPip("core-pip-command", { cmd: "go", at: "at" in plan ? plan.at : film ?? undefined }).catch(() => {});
+    api.log("info", `[core:pip] the small window took over at ${Math.round(film ?? held)} s, ${turn} wait${turn === 1 ? "" : "s"}`);
+    return;
+  }
+}
+
 /** 3.4.0 (N0446): the video the window took over plays on where it was (a failed opening). */
 function resumeOrigin(was: Active) {
   if (was.origin.kind === "html") { if (was.origin.element.isConnected) void was.origin.element.play().catch(() => {}); }
@@ -487,11 +549,12 @@ function resumeOrigin(was: Active) {
 let revealed = true;
 let shaping: Promise<void> = Promise.resolve();
 let revealTimer = 0;
-function awaitReveal() {
+function awaitReveal(shrinking = false) {
   revealed = false;
   shaping = Promise.resolve();
   window.clearTimeout(revealTimer);
-  revealTimer = window.setTimeout(() => { revealed = true; }, 2600); // Rust shows it by then anyway
+  // Rust shows it by then anyway; 4.1.0: later while the big picture still plays in its place (pip_stage.rs).
+  revealTimer = window.setTimeout(() => { revealed = true; if (active) void swapHeld(active); }, shrinking ? 6100 : 2600);
 }
 
 /** 3.0.0 (Q1): Core was opened over this video while it played full screen: "card" when that was the Control Center (the
@@ -1352,6 +1415,8 @@ function command(cmd: string, level?: number, id?: string) {
     case "corner": return void move({ corner: CORNERS[(CORNERS.indexOf(place.corner) + 1) % CORNERS.length] });
     case "size": return void move({ size: SIZES[(SIZES.indexOf(place.size) + 1) % SIZES.length] });
     case "close": return void closePip();
+    case "open-page": if (active?.refused) pressRefused("open"); return; // 4.1.0 (M41Pip)
+    case "just-listen": if (active?.refused) pressRefused("listen"); return;
     case "full": return void backToFullScreen();
     case "big": return void setBig(!big);
     // 3.4.0: the Player card's "Second screen" / "Move to the TV".
@@ -1394,8 +1459,70 @@ function rowState(): BigRowState {
     monitor: monitorOn() };
 }
 
+// ---- 4.1.0 (M41Pip): YouTube won't show it: said in words, the sound goes on, two ways from there -------------------------
+
+let refusedFocus: RefusedButton = "open";
+let shrinkAgain: { source: Extract<PipSource, { kind: "youtube" }>; detail?: string; extra?: { episode?: PipEpisode; closed?: Active["closed"] }; openedAt: number; playing?: number } | null = null;
+
+/** The page is taken away, the window says it in Core's words, and what he was listening to carries on. With no game in front the
+ *  two answers come up at once; over a game they wait for the big view, so the controller stays with the game. */
+function refuse(was: Active, why: Refusal) {
+  was.refused = why;
+  refusedFocus = "open";
+  api.log("info", `[core:pip] YouTube won't show the video in the small window (${why}); the sound goes on`);
+  void core("pip_youtube_refusal", { hide: true }).catch(() => undefined);
+  void core("pip_reveal", { why: "YouTube's answer" }).catch(() => undefined);
+  const resume = was.resumeMusic;
+  was.resumeMusic = undefined;
+  void core("pip_duck", { on: false, dirs: [] }).catch(() => undefined);
+  // The sound: what was playing carries on (the episode as audio); with nothing behind it, YouTube Music's player plays it.
+  if (resume) resume();
+  else if (was.source.kind === "youtube") {
+    const { id, at } = was.source;
+    void import("../../youtubeMusic").then(({ youtubeMusicOpen }) => youtubeMusicOpen(`/watch?v=${id}`, [], false, at)).catch((error) => console.warn("[core:pip] sound only", error));
+  }
+  sendRefusal();
+  publish();
+  if (pipContext() === "home" && !document.hidden) void setBig(true);
+}
+function sendRefusal() {
+  if (!active?.refused) return;
+  void emitToPip("core-pip-command", { cmd: "refused", title: refusalTitle(active.refused), button: refusedFocus, accent: accent() }).catch(() => {});
+}
+/** "Open the page": YouTube's own page, full screen, for its check; once the video has played there a moment it shrinks again. */
+async function openRefusedPage() {
+  const was = active;
+  if (!was || was.source.kind !== "youtube") return;
+  const { source } = was;
+  const again = { source: { ...source, at: was.report.position || source.at }, detail: was.detail, extra: { episode: was.episode, closed: was.closed }, openedAt: performance.now() };
+  await closePip();
+  useStore.setState({ youtubeSiteOpen: true, youtubeSiteBackground: false, youtubeSiteVideo: source.id, overlay: null, gameMenu: null });
+  shrinkAgain = again;
+  api.log("info", "[core:pip] YouTube's page opened for its check; the video shrinks again once it plays");
+}
+function watchRefusedPage() {
+  void import("@tauri-apps/api/event").then(({ listen }) => listen<{ event?: string }>("core-youtube-page", ({ payload }) => {
+    const wanted = shrinkAgain;
+    if (!wanted || payload?.event !== "video" || wanted.playing) return;
+    wanted.playing = performance.now();
+    window.setTimeout(() => {
+      if (shrinkAgain !== wanted) return;
+      shrinkAgain = null;
+      const state = useStore.getState();
+      if (!state.youtubeSiteOpen || state.youtubeSiteVideo !== wanted.source.id || active || !mayShrinkAgain(wanted.openedAt, performance.now())) return;
+      useStore.setState({ youtubeSiteOpen: false, youtubeSiteBackground: false, youtubeSiteVideo: undefined, youtubeSiteSearch: undefined });
+      void openInPip({ ...wanted.source, at: wanted.source.at + 2 }, "youtube-check", wanted.detail, wanted.extra);
+    }, 2500);
+  })).catch(() => undefined);
+  useStore.subscribe((state, before) => { if (before.youtubeSiteOpen && !state.youtubeSiteOpen && shrinkAgain) shrinkAgain = null; });
+}
+function pressRefused(button: RefusedButton) {
+  if (button === "open") void openRefusedPage(); else { api.log("info", "[core:pip] just listening"); void closePip(); }
+}
+
 /** Tells the window which button has the focus and which can be pressed (drawn greyed out otherwise). */
 function sendFocus() {
+  if (active?.refused) { sendRefusal(); return; } // 4.1.0
   const state = rowState();
   bigFocus = settleBigFocus(bigFocus, state);
   const enabled = BIG_ROW.filter((button) => bigRowEnabled(button, state));
@@ -1483,6 +1610,11 @@ export function pipBigButton(button: string) {
   if (bigFaded && !pressActsWhileFaded(button)) { wakeBig(); return; }
   if (button === "b-down" && bigFaded) bWoke = true;
   wakeBig();
+  if (active.refused && ["a", "left", "right", "up", "down", "x", "lb", "rb", "lt", "rt"].includes(button)) { // 4.1.0 (M41Pip)
+    if (button === "a") return pressRefused(refusedFocus);
+    if (button === "left" || button === "right") { refusedFocus = REFUSED_ROW[button === "left" ? 0 : 1]; sendRefusal(); }
+    return;
+  }
   switch (button) {
     case "a": return pressBig(bigFocus);
     case "left": case "right": {
@@ -1514,13 +1646,20 @@ function youtubeClock() {
   let reading = false;
   let at = 0;
   window.setInterval(() => {
-    if (reading || active?.source.kind !== "youtube") return;
+    if (reading || active?.source.kind !== "youtube" || active.refused) return;
     const now = performance.now();
     if (now - at < (big ? 450 : 950)) return;
     at = now;
     reading = true;
     const was = active;
-    void core<[number, number, boolean] | null>("pip_youtube_time").then((answer) => {
+    was.openedAt ??= now;
+    void core<[number, number, boolean] | null>("pip_youtube_time").then(async (answer) => {
+      // 4.1.0 (M41Pip): nothing has played yet: does YouTube refuse it here?
+      if (!answer || answer[0] <= 0.5) {
+        const said = now - was.openedAt! > 2500 ? await core<string | null>("pip_youtube_refusal", {}).catch(() => null) : null;
+        const why = active === was ? youtubeRefusal(said, now - was.openedAt!, answer) : null;
+        if (why) { refuse(was, why); return; }
+      }
       if (!answer || active !== was || !active) return;
       const [position, duration, playing] = answer;
       active.report = { ...active.report, position, duration: duration || active.report.duration, playing };
@@ -1543,6 +1682,7 @@ export function watchPip() {
   watchDock();
   youtubeClock(); // 3.5.0 (tour 20)
   watchOverVideo(); // 3.0.0 (Q1)
+  watchRefusedPage(); // 4.1.0 (M41Pip)
   // A game that starts while the video plays (behind Warp) gets its sound lowered too.
   useStore.subscribe((state, previous) => { if (active && state.running !== previous.running) duck(); });
   void import("@tauri-apps/api/event").then(({ listen }) => {
@@ -1555,6 +1695,7 @@ export function watchPip() {
       if (!active) return;
       void emitToPip("core-pip-source", active.source).catch(() => {});
       if (big) void emitToPip("core-pip-command", { cmd: "big", on: true, accent: accent(), corner: place.corner, pad: padLabels }).catch(() => {});
+      sendRefusal(); // 4.1.0
     }, { target: "main" });
     // Its page found the picture's shape: the window takes it.
     void listen<{ aspect?: number; crop?: string }>("core-pip-shape", ({ payload }) => {
@@ -1590,6 +1731,8 @@ export function watchPip() {
       if (!active || revealed) return;
       const how = String(payload?.how ?? "first frame ready");
       void shaping.then(() => new Promise((resolve) => window.setTimeout(resolve, 34))).then(async () => {
+        if (!active || revealed) return;
+        await swapHeld(active); // 4.1.0 (M41Pip): at the same second
         if (!active || revealed) return;
         revealed = true;
         await core("pip_reveal", { why: `first frame ready: ${how}` }).catch(() => {});

@@ -27,6 +27,7 @@ const KEEP: Duration = Duration::from_secs(300);
 const MAX_ITEMS: usize = 40;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Video {
     pub id: String,
     pub title: String,
@@ -40,6 +41,10 @@ pub struct Video {
     pub thumb: Option<String>,
     /// The history page's day heading ("Today", "Yesterday", "Monday"), for Keep watching's order.
     pub section: String,
+    /// 4.1.0 (M41Tube): the channel's own id ("UC…", empty when the page didn't give it), so a channel opens in Core.
+    pub channel_id: String,
+    /// 4.1.0: on air now.
+    pub live: bool,
 }
 
 /// The two commands YouTube's own menu carries for a video (never sent to the front end, never logged).
@@ -64,7 +69,7 @@ pub fn page_for(kind: Kind, query: &str) -> String {
 
 // ---- Pure: reading a page's data ----
 
-fn text(value: &Value) -> String {
+pub(super) fn text(value: &Value) -> String {
     if let Some(simple) = value.get("simpleText").and_then(Value::as_str) { return simple.trim().to_owned(); }
     if let Some(content) = value.get("content").and_then(Value::as_str) { return content.trim().to_owned(); }
     if let Some(runs) = value.get("runs").and_then(Value::as_array) {
@@ -73,7 +78,7 @@ fn text(value: &Value) -> String {
     value.as_str().map(|text| text.trim().to_owned()).unwrap_or_default()
 }
 
-fn clip(text: String, size: usize) -> String { text.chars().take(size).collect() }
+pub(super) fn clip(text: String, size: usize) -> String { text.chars().take(size).collect() }
 
 /// "12:36" or "1:02:03" in seconds.
 pub fn clock_seconds(text: &str) -> u32 {
@@ -96,7 +101,7 @@ fn best_picture(list: Option<&Value>) -> Option<String> {
 }
 
 /// Depth-first search for the first object holding `key`.
-fn find<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub(super) fn find<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     match value {
         Value::Object(map) => map.get(key).or_else(|| map.values().find_map(|item| find(item, key))),
         Value::Array(list) => list.iter().find_map(|item| find(item, key)),
@@ -147,6 +152,21 @@ fn published_of(parts: &[String]) -> String {
         .or_else(|| parts.last()).cloned().unwrap_or_default()
 }
 
+/// 4.1.0: a channel's id, as YouTube writes it.
+pub fn channel_ok(id: &str) -> bool {
+    id.len() == 24 && id.starts_with("UC") && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The first channel a piece of the page links to.
+pub(super) fn channel_id_in(value: &Value) -> Option<String> {
+    match value {
+        Value::Object(map) => map.get("browseId").and_then(Value::as_str).filter(|id| channel_ok(id)).map(str::to_owned)
+            .or_else(|| map.values().find_map(channel_id_in)),
+        Value::Array(list) => list.iter().find_map(channel_id_in),
+        _ => None,
+    }
+}
+
 /// A classic renderer (videoRenderer, gridVideoRenderer, playlistVideoRenderer, compactVideoRenderer).
 fn classic(r: &Value, section: &str) -> Option<(Video, Commands)> {
     let id = r["videoId"].as_str().filter(|id| id_ok(id))?.to_owned();
@@ -167,8 +187,11 @@ fn classic(r: &Value, section: &str) -> Option<(Video, Commands)> {
         let parts: Vec<String> = r["videoInfo"]["runs"].as_array().into_iter().flatten().map(text).filter(|part| !part.is_empty() && part != "•").collect();
         published = published_of(&parts);
     }
+    let channel_id = [&r["ownerText"], &r["shortBylineText"], &r["longBylineText"]].iter().find_map(|value| channel_id_in(value)).unwrap_or_default();
+    let live = overlays.iter().any(|overlay| overlay["thumbnailOverlayTimeStatusRenderer"]["style"].as_str() == Some("LIVE"))
+        || r["badges"].as_array().is_some_and(|badges| badges.iter().any(|badge| badge["metadataBadgeRenderer"]["style"].as_str() == Some("BADGE_STYLE_TYPE_LIVE_NOW")));
     let commands = Commands { later: later_command(&r["menu"], &id), not_interested: not_interested_command(&r["menu"]) };
-    Some((Video { id, title, channel: clip(channel, 120), seconds, published: clip(published, 60), progress, thumb: best_picture(r["thumbnail"].get("thumbnails")), section: section.to_owned() }, commands))
+    Some((Video { id, title, channel: clip(channel, 120), seconds, published: clip(published, 60), progress, thumb: best_picture(r["thumbnail"].get("thumbnails")), section: section.to_owned(), channel_id, live }, commands))
 }
 
 /// YouTube's newer card (lockupViewModel).
@@ -186,8 +209,10 @@ fn lockup(l: &Value, section: &str) -> Option<(Video, Commands)> {
     let seconds = find(image, "thumbnailBadgeViewModel").map(|badge| clock_seconds(&text(&badge["text"]))).unwrap_or(0);
     let progress = find(image, "thumbnailOverlayProgressBarViewModel").and_then(|bar| bar["startPercent"].as_f64()).map(|percent| (percent / 100.0).clamp(0.0, 1.0));
     let thumb = find(image, "thumbnailViewModel").and_then(|view| best_picture(view["image"].get("sources")));
+    let channel_id = channel_id_in(meta).unwrap_or_default();
+    let live = find(image, "thumbnailBadgeViewModel").and_then(|badge| badge["badgeStyle"].as_str()).is_some_and(|style| style.contains("LIVE"));
     let commands = Commands { later: later_command(l, &id), not_interested: not_interested_command(l) };
-    Some((Video { id, title, channel: clip(channel, 120), seconds, published: clip(published_of(&rest), 60), progress, thumb, section: section.to_owned() }, commands))
+    Some((Video { id, title, channel: clip(channel, 120), seconds, published: clip(published_of(&rest), 60), progress, thumb, section: section.to_owned(), channel_id, live }, commands))
 }
 
 /// Every video a page's data shows, in page order, once each; Shorts, ads, playlists and channels left out.
@@ -226,7 +251,7 @@ pub fn keep_watching(history: Vec<(Video, Commands)>) -> Vec<(Video, Commands)> 
 
 // ---- The hidden window ----
 
-static LOCK: Mutex<()> = Mutex::new(());
+pub(super) static LOCK: Mutex<()> = Mutex::new(());
 static COMMANDS: LazyLock<Mutex<HashMap<String, Commands>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static READ: LazyLock<Mutex<HashMap<String, (Instant, Value)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -240,7 +265,7 @@ fn allowed(url: &tauri::Url) -> bool {
 const QUIET: &str = "(()=>{const q=(v)=>{try{v.muted=true;v.pause();}catch{}};document.addEventListener('play',(e)=>q(e.target),true);\
 document.addEventListener('loadeddata',(e)=>{if(e.target&&e.target.tagName==='VIDEO')q(e.target);},true);})()";
 
-fn window(app: &AppHandle, first: &str) -> Option<WebviewWindow> {
+pub(super) fn window(app: &AppHandle, first: &str) -> Option<WebviewWindow> {
     if let Some(window) = app.get_webview_window(LABEL) { return Some(window); }
     crate::eternal::window_lookup::main_window(app)?;
     let profile = crate::paths::get().webview(crate::eternal::youtube_tv::SHARED_PROFILE);
@@ -267,13 +292,19 @@ fn window(app: &AppHandle, first: &str) -> Option<WebviewWindow> {
 }
 
 /// What the page at `url` was given to show, once it has loaded (20 s at most). Blocking.
-fn read_page(window: &WebviewWindow, url: &str) -> Result<(bool, Value), String> {
+pub(super) fn read_page(window: &WebviewWindow, url: &str) -> Result<(bool, Value), String> {
+    let target = reqwest::Url::parse(url).map_err(|_| "address")?;
+    let want = format!("{}{}", target.path(), target.query().map(|query| format!("?{query}")).unwrap_or_default());
+    read_when(window, url, &format!("here==={}", serde_json::to_string(&want).map_err(|_| "address")?))
+}
+
+/// The same, with the page's own test for "this is the page" (a channel's address becomes its @name). `here` is its path.
+pub(super) fn read_when(window: &WebviewWindow, url: &str, test: &str) -> Result<(bool, Value), String> {
     let target = reqwest::Url::parse(url).map_err(|_| "address")?;
     if window.url().ok().as_ref().map(|now| now.as_str()) != Some(url) { window.navigate(target.clone()).map_err(|_| "navigate")?; }
-    let want = format!("{}{}", target.path(), target.query().map(|query| format!("?{query}")).unwrap_or_default());
-    let probe = format!("(()=>{{const here=location.pathname+location.search;if(here!=={}||document.readyState==='loading')return null;\
+    let probe = format!("(()=>{{const here=location.pathname+location.search;if(!({test})||document.readyState==='loading')return null;\
 const d=window.ytInitialData;if(!d)return null;let s=0;try{{s=JSON.stringify(d).length;}}catch{{return {{bad:true}};}}\
-return s>8000000?{{bad:true}}:{{signedIn:window.ytcfg?.get?.('LOGGED_IN')===true,data:d}};}})()", serde_json::to_string(&want).map_err(|_| "address")?);
+return s>8000000?{{bad:true}}:{{signedIn:window.ytcfg?.get?.('LOGGED_IN')===true,data:d}};}})()");
     let until = Instant::now() + Duration::from_secs(20);
     std::thread::sleep(Duration::from_millis(600));
     while Instant::now() < until {
@@ -293,12 +324,12 @@ fn remember(found: &[(Video, Commands)]) {
     }
 }
 
-fn trimmed(found: Vec<(Video, Commands)>) -> Vec<Video> {
+pub(super) fn trimmed(found: Vec<(Video, Commands)>) -> Vec<Video> {
     remember(&found);
     found.into_iter().take(MAX_ITEMS).map(|(video, _)| video).collect()
 }
 
-fn close(app: &AppHandle) {
+pub(super) fn close(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) { let _ = window.close(); }
 }
 
@@ -312,11 +343,13 @@ fn read_lists(app: &AppHandle, fresh: bool) -> Value {
     let mut signed_in = false;
     let mut missing = Vec::new();
     let mut lists = serde_json::Map::new();
+    let mut more = super::youtube_more::Gathered::default(); // 4.1.0 (M41Tube): channels, live, the last one watched
     for (name, kind) in [("keep", Kind::History), ("subscriptions", Kind::Subscriptions), ("later", Kind::Later)] {
         match read_page(&window, &page_for(kind, "")) {
             Ok((signed, data)) => {
                 signed_in |= signed;
                 let found = videos(&data);
+                more.page(kind == Kind::History, kind == Kind::Subscriptions, &data, &found);
                 let found = if kind == Kind::History { keep_watching(found) } else { found };
                 lists.insert(name.into(), json!(trimmed(found)));
             }
@@ -327,7 +360,7 @@ fn read_lists(app: &AppHandle, fresh: bool) -> Value {
     let count = |name: &str| lists.get(name).and_then(Value::as_array).map_or(0, Vec::len);
     crate::log::info(&format!("[core:youtube] lists read in {} ms: keep watching {}, subscriptions {}, watch later {}{}", began.elapsed().as_millis(),
         count("keep"), count("subscriptions"), count("later"), if signed_in { "" } else { " (not signed in)" }));
-    let value = json!({ "signedIn": signed_in, "lists": lists, "missing": missing });
+    let value = json!({ "signedIn": signed_in, "lists": lists, "missing": missing, "channels": more.channels(), "live": more.live(), "last": more.last() });
     if missing.len() < 3 { if let Ok(mut read) = READ.lock() { read.insert("lists".into(), (Instant::now(), value.clone())); } }
     value
 }

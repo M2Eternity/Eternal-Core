@@ -1,7 +1,7 @@
 // Core 3.4.0 (drawing 29, tour 29). Run with: node --test src/eternal/streams/episodesLeftRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardLine, cardMark, countable, due, episodeCounts, freshFirst, RECHECK_MS } from "./episodesLeftRules.ts";
+import { cardLine, cardMark, countable, due, episodeCounts, RECHECK_MS, splitFresh } from "./episodesLeftRules.ts";
 
 const now = Date.parse("2027-01-09T12:00:00Z");
 const ep = (s, e, released) => ({ id: `tt1:${s}:${e}`, season: s, episode: e, released });
@@ -39,8 +39,14 @@ test("a card says New episode, 2 left or 1 left, and nothing else (drawing 56, n
   assert.equal(cardMark(null), null);
 });
 
-test("shows with new episodes move to the front, the rest keep their order", () => {
-  assert.deepEqual(freshFirst(["a", "b", "c", "d"], (x) => x === "c"), ["c", "a", "b", "d"]);
+test("Continue watching goes by what he watched last; only a show left for two weeks gets the New episodes row (4.1.0, item 22)", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const entry = (id, days) => ({ id, updated: days === null ? 0 : now - days * day });
+  const list = [entry("last night", 0.5), entry("fresh yesterday", 1), entry("old film", 20), entry("fresh, two weeks", 14), entry("fresh, no date", null)];
+  const fresh = (item) => item.id.startsWith("fresh");
+  const { recent, resting } = splitFresh(list, fresh, now);
+  assert.deepEqual(recent.map((i) => i.id), ["last night", "fresh yesterday", "old film", "fresh, no date"], "the order never changes");
+  assert.deepEqual(resting.map((i) => i.id), ["fresh, two weeks"]);
 });
 
 test("one look a day", () => {

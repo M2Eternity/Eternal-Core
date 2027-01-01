@@ -16,7 +16,7 @@ import { setYtPicture, ytPicture } from "../perf/ytPicture";
 import { setEternal, useEternal } from "../settings";
 import { OptionsSheet, SHEET_ICONS, sheetIcon } from "../ui/OptionsSheet";
 import { besideSheet, pictureLines, skippedLine } from "./rules";
-import { skipChanged } from "./youtube";
+import { leftVideo, skipChanged } from "./youtube";
 
 type Part = { category: string; seconds: number };
 export const useYouTubeSheet = create<{ open: boolean; height: number; parts: Part[] }>(() => ({ open: false, height: 0, parts: [] }));
@@ -39,8 +39,9 @@ let listening = false;
 export function watchYouTubePage() {
   if (listening || !isTauri) return;
   listening = true;
-  void import("@tauri-apps/api/event").then(({ listen }) => listen<{ event: string; height?: number; category?: string; seconds?: number }>("core-youtube-page", ({ payload }) => {
+  void import("@tauri-apps/api/event").then(({ listen }) => listen<{ event: string; height?: number; category?: string; seconds?: number; at?: number; duration?: number; first?: boolean }>("core-youtube-page", ({ payload }) => {
     if (payload.event === "video") useYouTubeSheet.setState({ height: payload.height ?? 0, parts: [] });
+    else if (payload.event === "left") leftVideo(payload.at ?? 0, payload.duration ?? 0, payload.first === true); // 4.1.0 (review item 18)
     else if (payload.event === "skipped" && payload.category && payload.seconds) {
       useYouTubeSheet.setState((state) => ({ parts: [...state.parts, { category: payload.category!, seconds: payload.seconds! }] }));
     } else if (payload.event === "back") useYouTubeSheet.setState((state) => ({ parts: state.parts.slice(0, -1) }));

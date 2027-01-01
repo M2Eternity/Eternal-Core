@@ -26,6 +26,7 @@ import { cinemaMpvMock } from "../cinemaMpv";
 import { MpvPlayback } from "./MpvPlayback";
 import { CinemaLoadingError, CinemaLoadingScreen, type LoadingSample } from "./CinemaLoadingScreen";
 import { CinemaOptions, type CinemaOption, type CinemaOptionSection } from "./CinemaOptions";
+import { IntroSkip } from "../eternal/streams/IntroSkip"; // Core 4.1.0 (M35Skip)
 import { NextEpisodeCard, type UpNext } from "../eternal/streams/NextEpisodeCard"; // Core 2.0.0: play the next episode
 
 export type CinemaArtwork = { background?: string; poster?: string; logo?: string; local?: { background?: string; poster?: string; logo?: string } | null };
@@ -44,6 +45,7 @@ type PlayerProps = {
   /** Core 2.0.0: the Next episode card (src/eternal/streams), and word that this stream couldn't play, so the next
    *  source can be tried. */
   upNext?: UpNext;
+  runtime?: number; // Core 4.1.0 (M35Skip): the title's own length, in seconds
   onFailed?: (reason: string) => void | boolean; // Core 3.4.0 (M34Steady): true, the caller takes over (mpv only)
   /** Core 2.0.0: the first picture is on screen. */
   onStarted?: () => void;
@@ -277,7 +279,7 @@ const mediaProblems = {
 } as const;
 type MediaProblem = keyof typeof mediaProblems;
 
-function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onRetry, upNext, onFailed, onStarted, onLength }: PlayerProps) {
+function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onRetry, upNext, runtime, onFailed, onStarted, onLength }: PlayerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
@@ -1038,6 +1040,7 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
         jobId={data.torrentJobId} sample={data.openingSample} leaving={enteredMovie} continued={continued}
         phase={c(waiting ? "Opening stream" : "Waiting for the first video frame")} />}
     {enteredMovie && waiting && !preservingFrame && !failure && <span className="cinema-player-buffering" role="status">{c("Buffering")}</span>}
+    {enteredMovie && !failure && <IntroSkip id={data.id} elapsed={elapsed} duration={duration} ended={ended} playing={playing} blocked={options} runtime={runtime} upNext={upNext} seek={seekTo} />}{/* Core 4.1.0 */}
     {enteredMovie && !failure && <NextEpisodeCard upNext={upNext} elapsed={elapsed} duration={duration} ended={ended} playing={playing} blocked={options} />}
     {options && <CinemaOptions sections={sections} priority={optionsPriority} active={active} onClose={closeOptions} initial={optionsAt}
       preview={(option, choice) => option.startsWith("caption-") && option !== "caption-position"

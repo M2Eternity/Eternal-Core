@@ -85,3 +85,9 @@ export function placeWords(place: Place, kept: boolean, gameName: string | null)
   const size = place.size;
   return { title: kept ? (gameName ? `Kept for ${gameName}` : "Kept for this game") : "The place you used last", value: `${corner}, ${size}` };
 }
+
+/** 4.1.0 (M41Pip): "Which is louder" as one row of the video's options: the film, both the same, the game, and round again. */
+export function nextBalance(value: number): number {
+  const zone = balanceZone(value);
+  return zone === "film" ? 50 : zone === "both" ? 75 : 25;
+}

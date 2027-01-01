@@ -92,7 +92,7 @@ export function SectionIcon({ kind }: { kind: string }) {
     changes?.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["d", "stroke", "stroke-width"] });
     return () => { changes?.disconnect(); visibility?.disconnect(); };
   }, [kind, mask]);
-  return <span className="section-icon" ref={frame} style={mask && maskStyle(mask)} aria-hidden="true">
+  return <span className="section-icon" ref={frame} data-kind={kind} style={mask && maskStyle(mask)} aria-hidden="true">{/* data-kind: Core 4.1.0, its marks' optical size (eternal/shell/orbit.css) */}
     <HomeMediaIcon key={kind} kind={kind} />
   </span>;
 }

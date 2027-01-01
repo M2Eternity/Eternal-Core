@@ -114,6 +114,11 @@ pub fn begin(app: &tauri::AppHandle, title: &str, pids: Vec<u32>) {
     }
 }
 
+/// Core 4.1.0 (M41Pip): the game's biggest window, for the looks at its corners (pip_corner.rs).
+pub(super) fn biggest_window(pids: &[u32]) -> Option<isize> {
+    platform::game_windows(pids).into_iter().max_by_key(|seen| i64::from(seen.rect.2 - seen.rect.0) * i64::from(seen.rect.3 - seen.rect.1)).map(|seen| seen.hwnd)
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(not(windows), allow(dead_code))]
 struct Seen { hwnd: isize, pid: u32, class: String, exe: String, rect: (i32, i32, i32, i32), topmost: bool }

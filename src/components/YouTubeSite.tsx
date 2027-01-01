@@ -7,6 +7,7 @@ import { finishAfterYouTubeBackRelease, Layer, useInput, type Action } from "../
 import { closeYouTubeSite, useStore } from "../store";
 import { AsterLoader } from "./AsterLoader";
 import { youtubeX } from "../eternal/youtube/YouTubeSheet"; // Core 4.0.0
+import { beforeYouTube } from "../eternal/youtube/youtube"; // Core 4.1.0
 import "./youtube-site.css";
 
 const priority = Layer.modal + 6;
@@ -76,6 +77,7 @@ export function YouTubeSite({ suspended, preview }: { suspended: boolean; previe
       }
       if (!active) return;
       created = true;
+      await beforeYouTube(!!videoId); // Core 4.1.0 (review item 18): a page opened on one video closes when he leaves it
       await invoke("open_youtube_site", { videoId, search });
     }).catch((error) => {
       window.clearTimeout(timeout);

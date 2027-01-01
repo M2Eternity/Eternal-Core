@@ -107,6 +107,31 @@ pub(crate) async fn time(app: &AppHandle) -> Option<(f64, f64, bool)> {
     parse_time(&text)
 }
 
+/// Core 4.1.0 (M41Pip, review item 23): what the page shows when YouTube won't play the video here: the player's own status
+/// and, when it has none, YouTube's check on the page. A word for which, never the page's text. Nothing else is read.
+const REFUSAL_SCRIPT: &str = "(()=>{try{const p=document.getElementById('movie_player');const s=p&&p.getPlayerResponse&&p.getPlayerResponse();\
+const w=s&&s.playabilityStatus&&s.playabilityStatus.status;if(w&&w!=='OK'&&w!=='LIVE_STREAM_OFFLINE')return String(w);\
+const v=document.querySelector('video');if(v&&(v.currentTime>0||v.readyState>2))return null;\
+return /not a bot|confirm you.re not|unusual traffic/i.test((document.body&&document.body.innerText||'').slice(0,6000))?'CHECK':null;}catch{return null}})()";
+
+/// Pure: a status as one of Core's own words.
+pub(crate) fn parse_refusal(answer: &str) -> Option<&'static str> {
+    Some(match serde_json::from_str::<Option<String>>(answer).ok().flatten()?.as_str() {
+        "CHECK" | "LOGIN_REQUIRED" | "CONTENT_CHECK_REQUIRED" | "AGE_CHECK_REQUIRED" | "AGE_VERIFICATION_REQUIRED" => "check",
+        "UNPLAYABLE" | "ERROR" => "unplayable",
+        _ => return None,
+    })
+}
+
+/// Whether YouTube refuses the video in the small window, and how.
+pub(crate) async fn refusal(app: &AppHandle) -> Option<&'static str> {
+    let view = app.get_webview(CHILD)?;
+    let (send, mut answer) = tokio::sync::mpsc::channel::<String>(1);
+    view.eval_with_callback(REFUSAL_SCRIPT, move |text| { let _ = send.try_send(text); }).ok()?;
+    let text = tokio::time::timeout(std::time::Duration::from_millis(1500), answer.recv()).await.ok()??;
+    parse_refusal(&text)
+}
+
 /// The big view draws its row under the page: the page leaves `bottom` CSS pixels free at the window's foot (None: it
 /// fills the window again).
 pub(crate) fn fit(app: &AppHandle, bottom: Option<f64>) -> Result<(), String> {

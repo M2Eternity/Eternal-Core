@@ -98,6 +98,7 @@ type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?
   ms?: number; enabled?: string[]; pad?: BigPadLabels;
   /** 3.5.0 (tour 20): "clock" (Core's YouTube page's time) and "seek-preview" (where the big view's line is moving to). */
   position?: number; duration?: number; playing?: boolean; at?: number | null;
+  /** 4.1.0 (M41Pip): "refused", YouTube's refusal in words. */
   /** 4.0.0 (tour 19): "balance", the film's share of his level. */
   film?: number } & Partial<NextCard>;
 
@@ -133,6 +134,7 @@ export function PipWindow() {
   const [seekAt, setSeekAt] = useState<number | null>(null); // 3.5.0 (drawing 62)
   const [crop, setCrop] = useState<Crop>(NO_CROP);
   const [big, setBig] = useState(false);
+  const [refused, setRefused] = useState<{ title: string; button: string } | null>(null); // 4.1.0 (M41Pip)
   const [accent, setAccent] = useState("#E0314A");
   const [lit, setLit] = useState<string | null>(null);
   const [cornerNote, setCornerNote] = useState<string | null>(null);
@@ -201,6 +203,7 @@ export function PipWindow() {
         lastPosition.current = payload.at || 0;
         lastReal.current = false;
         tracksAt.current = null;
+        setRefused(null);
         setSource(payload);
       });
       // 3.3.0 (W1): the window showed after waiting for its first frame; the entrance plays once.
@@ -239,6 +242,7 @@ export function PipWindow() {
         volume: String(heard(volumeRef.current)) }, observedProperties: [] }); // 3.4.0 (N0441): the level he chose, for every episode
       if (!alive) { mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); return; }
       mpv.current = api;
+      if (source.hold) await api.setProperty("pause", true).catch(() => {}); // 4.1.0 (M41Pip): held at its first frame until "go"
       await api.setProperty("start", source.at > 0 ? String(Math.floor(source.at)) : "none").catch(() => {});
       await api.command("loadfile", [source.url]);
       const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
@@ -466,6 +470,14 @@ export function PipWindow() {
           if (player) { if (player.paused) void player.play().catch(() => {}); else player.pause(); }
           else if (api) await api.command("cycle", ["pause"]).catch(() => {});
           setStatus((now) => ({ ...now, playing: !now.playing }));
+        } else if (payload.cmd === "go") {
+          // 4.1.0 (M41Pip): the film in Core's window got here: this one carries on, at the same second.
+          if (player) { if (typeof payload.at === "number") player.currentTime = payload.at; void player.play().catch(() => {}); }
+          else if (api) {
+            if (typeof payload.at === "number") await api.command("seek", [payload.at, "absolute+exact"]).catch(() => {});
+            await api.setProperty("pause", false).catch(() => {});
+          }
+          setStatus((now) => ({ ...now, playing: true }));
         } else if (payload.cmd === "seek" && payload.by) {
           const by = payload.by;
           if (player) player.currentTime = Math.max(0, Math.min(player.duration || 0, player.currentTime + by));
@@ -501,6 +513,9 @@ export function PipWindow() {
           if (payload.pad) setPadLabels(payload.pad);
           setIdle(false);
           setRing({ on: false, ms: 1000 });
+        } else if (payload.cmd === "refused" && payload.title) { // 4.1.0 (M41Pip)
+          setRefused({ title: payload.title, button: payload.button ?? "open" });
+          if (payload.accent) setAccent(payload.accent);
         } else if (payload.cmd === "pad" && payload.pad) {
           setPadLabels(payload.pad);
         } else if (payload.cmd === "focus" && payload.button) {
@@ -595,13 +610,14 @@ export function PipWindow() {
   const style = { "--core-pip-accent": accent } as CSSProperties;
   return <div className={`core-pip${source.kind === "html" || source.kind === "waiting" ? " is-html" : ""}${status.playing || big ? "" : " is-paused"}${big ? " is-big" : ""}${entering ? " is-entering" : ""}${moving ? " is-moving" : ""}`}
     style={style} aria-label={t("Picture in picture")}>
-    {source.kind === "html" && <video key={source.url} ref={video} src={source.url} autoPlay playsInline style={videoStyle}
+    {source.kind === "html" && <video key={source.url} ref={video} src={source.url} autoPlay={!source.hold} playsInline style={videoStyle}
       onLoadedMetadata={(event) => {
         const element = event.currentTarget;
         element.volume = heard(volumeRef.current) / 100; // 3.4.0 (N0441); 4.0.0: with "Which is louder"
         if (source.at > 0) element.currentTime = source.at;
         void tellShape(shapeOf(element.videoWidth, element.videoHeight));
       }}
+      onSeeked={() => { if (source.hold) void tellFirstFrame("held at its first frame"); }}
       onPlaying={(event) => { lookForBars(event.currentTarget); void tellFirstFrame("the video is playing"); }}
       onEnded={() => { ended.current = true; }}>
       {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={vttUrls[index] ?? sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
@@ -609,11 +625,21 @@ export function PipWindow() {
     </video>}
     {/* 3.4.0 (tour 6): Core's signed-in YouTube page plays over this, inside the same window (Rust pip_youtube.rs). */}
     {source.kind === "youtube" && <div className="core-pip-waiting" aria-hidden="true">{source.art && <img src={source.art} alt="" />}</div>}
+    {/* 4.1.0 (M41Pip, drawing 109): YouTube won't show it here; the sound goes on, and two ways from there. */}
+    {refused && <div className={`core-pip-refused${big ? " is-big" : ""}`} role="alert">
+      <span className="core-pip-refused-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z" /><path d="M12 10v4.6M12 17v.2" /></svg></span>
+      <strong>{t(refused.title)}</strong>
+      <span>{t("The sound keeps playing.")}</span>
+      {big && <div className="core-pip-refused-row">
+        <span className={refused.button === "open" ? "is-focus" : ""}>{t("Open the page")}</span>
+        <span className={refused.button === "listen" ? "is-focus" : ""}>{t("Just listen")}</span>
+      </div>}
+    </div>}
     {source.kind === "waiting" && <div className="core-pip-waiting" role="status" aria-label={t("Getting the video ready")}>
       {source.art && <img src={source.art} alt="" />}
       <span className="core-pip-waiting-ring" aria-hidden="true" />
     </div>}
-    {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
+    {big && !refused && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
       <div className="core-pip-big-hint">{bigHintLine(padLabels, (phrase, vars) => t(phrase, vars))}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />
       <div className={`core-pip-big-seek${seekAt !== null ? " is-seeking" : ""}`}>
@@ -681,7 +707,7 @@ export function PipWindow() {
       <span className="core-pip-next-line">{nextCardLine(next, (key, vars) => t(key, vars))}</span>
       {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${nextCardFill(next)})` }} /></span>}
     </div>}
-    {!big && status.duration > 0 && <div className={`core-pip-line${!status.playing || nudged ? " is-shown" : ""}`} aria-hidden="true">
+    {!big && !refused && status.duration > 0 && <div className={`core-pip-line${!status.playing || nudged ? " is-shown" : ""}`} aria-hidden="true">
       <b style={{ width: `${share * 100}%` }} />
     </div>}
     <div className="core-pip-dark" aria-hidden="true" style={{ opacity: dark.on ? 1 : 0, transition: `opacity ${dark.on ? dark.ms : 0}ms ease` }} />

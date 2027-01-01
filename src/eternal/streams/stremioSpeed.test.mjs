@@ -86,7 +86,7 @@ test("the screen after the credits comes only for a film or a show's last episod
 });
 
 test("the new rows sit under Continue watching, only in Core's look, and stay away when there's nothing to show", () => {
-  const home = between(tab, '{viewing.length > 0 && rail(c("Continue watching")', "{homeRows.map(");
+  const home = between(tab, '{recent.length > 0 && rail(c("Continue watching")', "{homeRows.map(");
   assert.match(home, /\{core && fitItems\.length > 0 && <TimeFitRow /);
   assert.match(home, /\{core && baseTitle && likeItems\.length > 0 && rail\(likeHeading\(baseTitle\.name\), LIKE_ROW/);
 });

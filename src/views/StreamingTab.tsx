@@ -62,8 +62,8 @@ import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
 import { markPosterOpen, neighbours, usePosterOpen, warmWide } from "../eternal/streams/posterOpen";
 import "../eternal/streams/poster-open.css";
 import type { TopMark } from "../eternal/streams/top10Rules";
-import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
-import { freshFirst } from "../eternal/streams/episodesLeftRules";
+import { followShows, freshShow, NEW_EPISODES_ROW, newEpisodesTitle, useShowEpisodes } from "../eternal/streams/showEpisodes";
+import { splitFresh } from "../eternal/streams/episodesLeftRules";
 import { backClears, didYouMean } from "../eternal/streams/searchRules";
 import { carryOnPick } from "../eternal/streams/busyRules";
 import { qualityWord } from "../eternal/streams/WaysHero";
@@ -1122,12 +1122,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     })].sort((a, b) => (b.updated || 0) - (a.updated || 0))) as CinemaHistory[];
     return simklPlaces.length ? mergeSimkl(both, simklPlaces, simklShell) : both;
   }, [history, account, simklPlaces]);
-  // Core 3.4.0 (tour 29, drawing 29): the shows here get their episode lists read once a day; one with new episodes since
-  // he last watched moves to the front of Continue watching.
+  // Core 3.4.0 (tour 29, drawing 29): the shows here get their episode lists read once a day.
+  // Core 4.1.0 (review item 22): the row goes by what he watched last, always; a show he hasn't touched for two weeks
+  // that has a new episode sits in a row of its own below, New episodes.
   useEffect(() => { if (core) followShows(viewingByTime); }, [core, viewingByTime]);
   const freshKey = useShowEpisodes((state) => Object.keys(state.known).length + ":" + Object.keys(state.watched).length);
-  const viewing = useMemo(() => core ? freshFirst(viewingByTime, (entry) => freshShow(entry.meta.id)) : viewingByTime,
-    [core, viewingByTime, freshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const viewing = viewingByTime;
+  const { recent, resting } = useMemo(() => core ? splitFresh(viewing, (entry) => freshShow(entry.meta.id), Date.now()) : { recent: viewing, resting: [] },
+    [core, viewing, freshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Core 4.0.0 (drawing 71, tour item 17): "How long have you got?" and "More like …" under Continue watching (fitRules.ts,
   // FitRows.tsx). Finished titles (finished.ts, and films his Stremio account counts as watched) never come back in them.
   useEffect(() => { loadFinished(profile); }, [profile]);
@@ -1238,7 +1240,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       setAccount((previous) => previous.map((item) => cinemaId({ meta: item }) === id ? {
         ...item, videoId: complete ? undefined : data.id, position: complete ? 0 : position, duration: complete ? 0 : duration,
       } : item));
-      void cinemaAccountProgress(remoteItem(current), complete ? 0 : position, complete ? 0 : duration, complete ? undefined : data.id).catch(() => {});
+      void cinemaAccountProgress(remoteItem(current), complete ? 0 : position, complete ? 0 : duration, complete ? undefined : data.id, complete ? { id: data.id, duration } : undefined /* Core 4.1.0: Nuvio */).catch(() => {});
     }
   };
 
@@ -1748,13 +1750,13 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     }).finally(() => { if (live()) sourceRequest.current = undefined; });
   }, [active, route, isSeries, addonsReady, addons, sourceKey, sourceType, sourceId, matchingSources]);
 
-  const highlighted = viewing.find((item) => focused === `history:${cinemaId(item)}`);
+  const highlighted = viewing.find((item) => focused === `history:${cinemaId(item)}` || focused === `${NEW_EPISODES_ROW}|${cinemaId(item)}`); // Core 4.1.0
   const catalogFocus = homeRows.find(({ group }) => focused.startsWith(`${group}|`));
   const fitFocus = focused.startsWith(`${FIT_ROW}|`) ? fitShown.items.find((entry) => focused === `${FIT_ROW}|${entry.id}`)?.item : undefined;
   const likeFocus = focused.startsWith(`${LIKE_ROW}|`) ? likeItems.find((item) => focused === `${LIKE_ROW}|${cinemaId(item)}`) : undefined;
   const homeFocus = highlighted ?? catalogFocus?.items.find((item) => focused === `${catalogFocus.group}|${cinemaId(item)}`) ?? fitFocus ?? likeFocus;
   const homeItem = section === "home" && !route
-    ? hoveredHomeItem ?? homeFocus ?? viewing[0] ?? shelvesContent[0]?.items[0] : undefined;
+    ? hoveredHomeItem ?? homeFocus ?? recent[0] ?? shelvesContent[0]?.items[0] : undefined;
   const homeMeta = homeItem?.meta;
   const homeOrigin = homeItem?.addon ?? defaultMetaOrigin;
   const homeMetaKey = homeMeta && JSON.stringify([homeOrigin, homeMeta.type, homeMeta.id]);
@@ -1779,7 +1781,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   }, [active, homeMeta, homeMetaKey, homeOrigin]);
   useEffect(() => {
     if (!active || !homeItem) return;
-    const rows = [viewing, ...shelvesContent.map(({ items }) => items)].filter((row) => row.length);
+    const rows = [recent, ...shelvesContent.map(({ items }) => items)].filter((row) => row.length);
     const rowIndex = rows.findIndex((row) => row.includes(homeItem));
     const row = rows[rowIndex];
     if (!row) return;
@@ -1814,7 +1816,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       }
     }, 90);
     return () => { live = false; window.clearTimeout(timer); preloadArtwork([], "logos"); };
-  }, [active, defaultMetaOrigin, homeItem, shelvesContent, viewing]);
+  }, [active, defaultMetaOrigin, homeItem, shelvesContent, recent]);
   const itemFromFocus = route === "detail" || route === "sources" ? current : section === "home" ? homeFocus :
     [...saved, ...searchResults, ...(discovered?.items ?? []), ...preset.items].find((item) => focused.endsWith(`|${cinemaId(item)}`)); // Core: quick filters
   const selectedJob = jobs.find((job) => focused === `job:${job.id}`);
@@ -1943,12 +1945,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     const pixels = sample ? artworkPixels(sample.offsetWidth) : posterPixels.current;
     if (!pixels) return;
     posterPixels.current = pixels;
-    const rows = [{ id: "history", items: viewing as CinemaItem[] }, ...shelvesContent.map(({ shelf, items }) => ({ id: shelfId(shelf), items }))]
+    const rows = [{ id: "history", items: recent as CinemaItem[] }, { id: NEW_EPISODES_ROW, items: resting as CinemaItem[] }, ...shelvesContent.map(({ shelf, items }) => ({ id: shelfId(shelf), items }))]
       .filter((row) => row.items.length);
     const at = Math.max(0, rows.findIndex((row) => row.id === homeRail));
     const order = rows.map((_, index) => index).sort((a, b) => Math.abs(a - at) - Math.abs(b - at) || b - a);
     preloadArtwork(order.flatMap((index) => rows[index].items.map(({ meta }) => stremioArtwork(meta.poster, "poster", pixels) ?? safeMediaUrl(meta.poster))));
-  }, [active, scene, homeRail, viewing, shelvesContent]);
+  }, [active, scene, homeRail, recent, resting, shelvesContent]);
   useEffect(() => {
     if (!active || scene !== "home" || !boardReady) return;
     const upcoming = homePlan.filter((shelf) => !homeByKey.has(shelfResourceId(shelf))).slice(0, homeBatchSize);
@@ -2660,7 +2662,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           nextUp.started(playing.url); carriedOn();
           if (scrobbler.current?.id !== playing.id) { scrobbler.current?.stop(); scrobbler.current = simklScrobbler(playing.id, current?.meta.type ?? "movie"); }
         }}
-        onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext}
+        onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext} runtime={nextUp.runtimeOf(playing.id)} /* Core 4.1.0: intros */
         onLength={(duration) => nextUp.length(playing.url, duration)}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
           const progress = lastProgress.current;
@@ -2686,7 +2688,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
             {/* Core 3.5.0 (note 25): no count of titles beside Continue watching. */}
-            {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, undefined, true)}
+            {recent.length > 0 && rail(c("Continue watching"), "history", recent, undefined, true)}
+            {resting.length > 0 && rail(newEpisodesTitle(), NEW_EPISODES_ROW, resting)}{/* Core 4.1.0 (item 22) */}
             {/* Core 4.0.0 (drawing 71): the two new rows under Continue watching */}
             {core && fitItems.length > 0 && <TimeFitRow row={fitShown} chipFocus={rowFocus(active, focused, FIT_CHIPS, homeRailId)}
               cardFocus={rowFocus(active, focused, FIT_ROW, homeRailId)} onPick={pickFit} onFocusId={focusCard} onOpen={openCard} />}

@@ -374,5 +374,7 @@ export function useNextEpisodePlayback(host: NextHost) {
       } });
   }, [upNext?.title, upNext?.code, upNext?.auto, next, show, api$]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => publishPipUpNext(undefined), []);
-  return { ...api$, upNext, canPlayNext: !!upNext };
+  /** Core 4.1.0 (M35Skip): how long the title playing is known to be, in seconds (`id`: "tt…:1:3"). */
+  const runtimeOf = (id: string) => titleRuntime((host.meta?.videos ?? []).find((video) => video.id === id), host.meta?.runtime);
+  return { ...api$, upNext, canPlayNext: !!upNext, runtimeOf };
 }

@@ -10,6 +10,7 @@
 // Aster's input lets Core set them: the microphone light, idle switch-off and player lights.
 // Core 2.0.0: the player order, vibration strength and the DualSense's trigger resistance in games come with
 // Core Control (src/eternal/control): its rows here, the rest on its page.
+import { useNuvio } from "../nuvio/nuvioLink"; // Core 4.1.0
 import { AnimatePresence } from "motion/react";
 import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
@@ -151,6 +152,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useAmdDriver((s) => s.watch); // Core 4.0.0 (tour 22): the row follows AMD Software
   useCoreDrivers((s) => s.own); useCoreDrivers((s) => s.removing); // Core 3.3.0: Controller drivers
   useStore((s) => s.settings?.aster?.eternal);
+  useNuvio(); // Core 4.1.0 (M41Nuvio): Settings, Accounts
   useXboxAgain((s) => s.busy); // Core 3.3.0: Settings › Accounts
   useDirectStores(); // Core 3.3.0: Settings › Library's two direct download switches
   useMotionSettings(active, category); // 1.4.0: the LG TV's rows (motion/settingsRows.ts)

@@ -26,6 +26,10 @@ export function bigRowEnabled(button: BigButton, state: BigRowState): boolean {
   }
 }
 
+/** 4.1.0 (M41Pip): what the row holds when YouTube won't show the video: two answers, nothing else. */
+export const REFUSED_ROW = ["open", "listen"] as const;
+export type RefusedButton = (typeof REFUSED_ROW)[number];
+
 /** Left or right from `from` to the next button that can be pressed; stays put at either end (the row doesn't wrap). */
 export function stepBigFocus(from: BigButton, direction: -1 | 1, state: BigRowState): BigButton {
   let at = BIG_ROW.indexOf(from);
