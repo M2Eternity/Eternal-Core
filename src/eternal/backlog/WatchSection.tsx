@@ -33,6 +33,7 @@ export function whyWords(why: PickWhy): string {
     case "because": return t("Because you finished {name}", { name: why.name });
     case "row": return t("From {row}", { row: why.row });
     case "watchlist": return t("On your watchlist");
+    case "new": return t("Well liked, and new to you");
     case "surprise": return t("Something different, for once");
   }
 }

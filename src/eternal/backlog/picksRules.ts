@@ -7,7 +7,7 @@ import { QUIET_MS, titleKey, type Backlog, type Kind, type Seen, type SeenFilm, 
 export type NewTitle = { id: string; type: string; name: string; poster?: string; background?: string; genres?: readonly string[]; seconds: number | null;
   /** The row it came from, as its add-on names it ("Because you watched Dark"). */ row?: string; rating?: number };
 export type Ended = { id: string; type: string; name: string; at: number; genres?: readonly string[] };
-export type PickWhy = { kind: "left"; n: number } | { kind: "minutes"; n: number } | { kind: "fresh" } | { kind: "going" } | { kind: "because"; name: string } | { kind: "row"; row: string } | { kind: "surprise" } | { kind: "watchlist" };
+export type PickWhy = { kind: "left"; n: number } | { kind: "minutes"; n: number } | { kind: "fresh" } | { kind: "going" } | { kind: "because"; name: string } | { kind: "row"; row: string } | { kind: "surprise" } | { kind: "new" } | { kind: "watchlist" };
 export type Pick = { key: string; kind: Kind; id: string; type: "movie" | "series"; name: string; started: boolean; surprise?: boolean; /** 0 to 1 */ part: number | null; why: PickWhy;
   seconds: number | null; videoId?: string; poster?: string; background?: string };
 
@@ -72,7 +72,7 @@ export function newPicks(titles: readonly NewTitle[], ended: readonly Ended[], b
     }
     const row = BECAUSE.exec(title.row ?? "")?.[1]?.trim();
     const against = [...mine].reduce((sum, genre) => sum + (droppedKinds.get(genre) ?? 0), 0);
-    const why: PickWhy = row ? { kind: "because", name: row } : like && best >= 1.3 ? { kind: "because", name: like.name } : title.row ? title.row === "watchlist" ? { kind: "watchlist" } : { kind: "row", row: title.row } : { kind: "surprise" };
+    const why: PickWhy = row ? { kind: "because", name: row } : like && best >= 1.3 ? { kind: "because", name: like.name } : title.row ? title.row === "watchlist" ? { kind: "watchlist" } : { kind: "row", row: title.row } : { kind: "new" };
     scored.push({ usual: !!row || best >= .9, score: best * 3 + (row ? 4 : 0) + (title.row === "watchlist" ? 2.5 : 0) + (title.rating ? (title.rating - 6) * .6 : 0) - against * 1.5,
       pick: { key, kind: title.type === "movie" ? "film" : "show", id: title.id, type: title.type === "movie" ? "movie" : "series", name: title.name, started: false, part: null, why, seconds: title.seconds, poster: title.poster, background: title.background } });
   }

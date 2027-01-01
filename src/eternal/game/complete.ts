@@ -40,6 +40,9 @@ export async function toggleComplete(game: Pick<Game, "id" | "name">) {
   else delete marks[game.id];
   try {
     await setGamePrefs({ completed: marks });
+    // 4.1.0 (M41Backlog): finished here is finished in the backlog, with its moment; taken back, its mark goes too.
+    const { backlogFromMark } = await import("../backlog/fromMark");
+    if (await backlogFromMark(game, marking)) return;
     const lines = marking ? MARKED : UNMARKED;
     toast(t(lines[turn++ % lines.length], { name: game.name }), "good");
   } catch (error) {

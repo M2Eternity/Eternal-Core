@@ -62,3 +62,5 @@
 .core-ask-about > span { flex: none; display: inline-flex; align-items: center; gap: .6rem; height: 2.6rem; padding: 0 1.1rem; border-radius: 999px; box-shadow: inset 0 0 0 1.4px rgb(244 244 241 / .18); font-size: 1.25rem; font-weight: 650; }
 .core-ask-about > span svg { width: 1.2rem; height: 1.2rem; }
 .core-ask-none { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 24rem; font-size: 1.5rem; line-height: 1.45; font-weight: 550; color: rgb(244 244 241 / .7); }
+
+.core-pk-quiet { width: 50rem; }

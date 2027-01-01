@@ -70,7 +70,7 @@ fn data_of(launcher: &Path, roaming: Option<PathBuf>) -> Option<PathBuf> {
 
 /// Where library.json is; the watcher follows it.
 #[cfg(windows)]
-pub(crate) fn data_folder() -> Option<PathBuf> {
+pub(crate) fn data_folder() -> Option<PathBuf> { // Core 4.1.0: eternal/pc_versions.rs
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
     match launcher() {
         Some(launcher) => data_of(&launcher, roaming),

@@ -9,6 +9,7 @@ import { useHints } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
+import { useMeanings } from "../controls/useMeanings";
 import type { Game } from "../../types";
 import { CoreStarfield } from "../Starfield";
 import { CURVE, SEC } from "../look/motion";
@@ -51,7 +52,6 @@ export function JournalPage({ game, story, active }: { game: Game; story?: boole
       return "silent";
     }
     if (action === "b") return picture !== null ? setPicture(null) : close();
-    if (action === "x") return day ? setEditing(true) : "edge"; // meaning: options (the note is this page's one option)
     if (picture !== null) {
       if (action === "left") return picture === 0 ? setPicture(null) : setPicture(0);
       if (action === "right") return picture === 0 && shown[1] ? setPicture(1) : "edge";
@@ -65,6 +65,8 @@ export function JournalPage({ game, story, active }: { game: Game; story?: boole
     if (action === "a") return shown.length ? setOpen(0) : day ? setEditing(true) : undefined;
     return false;
   }, PRIORITY, active && !editing);
+  // X: the note is this page's one option.
+  useMeanings("screen", { options: () => day ? setEditing(true) : "edge" }, PRIORITY, active && !editing && open === null);
   useHints([["dpady", "Day"], ...(shown.length ? [["a", "Open"]] as [string, string][] : []), ["x", day?.note ? "Change the note" : "Add a note"], ["b", "Back"]] as Parameters<typeof useHints>[0], PRIORITY, active && !editing);
   const minutes = Math.max(game.playtimeMinutes, (played ?? []).reduce((sum, item) => sum + item.minutes, 0));
   const facts: [string, string][] = [

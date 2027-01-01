@@ -50,6 +50,7 @@ import { clearAsk, useAsk } from "../backlog/ask";
 import { BacklogSection } from "../backlog/BacklogSection"; // Core 4.1.0 (drawing 115)
 import { WatchSection } from "../backlog/WatchSection"; // Core 4.1.0 (drawing 116)
 import { useHubFocus } from "./hubFocus";
+import { useTopBarFree } from "./topBarFree";
 import { jarvisSpeak } from "./speak";
 import { publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
 import { useTalkList } from "./talk";
@@ -444,6 +445,7 @@ export function JarvisTab({ active }: { active: boolean }) {
   const [die, setDie] = useState(false); // 4.1.0: Surprise me's die, over the ask page (Play.tsx)
   const surpriseAsked = useJarvisState((state) => state.surpriseAsked);
   const configured = useHaConfigured();
+  const barFree = useTopBarFree(); // 4.1.0
   // Today opens first, every time; the widget's Surprise me opens Play.
   useEffect(() => {
     if (!active) { setTyping(false); setSheet(false); setDie(false); clearAsk(); return; } // 4.1.0: what he asked for is never kept
@@ -492,7 +494,7 @@ export function JarvisTab({ active }: { active: boolean }) {
   const tabDir = useTabDirection(section, HUB_SECTIONS, "jarvis"); // 3.0.0 (M3): sections slide toward L1/R1, never a cut
   return <main className="core-hub" aria-label={t("Jarvis")} data-section={section} data-plain={plain || undefined} data-core-tab-dir={tabDir}>
     {!plain && <HubHeader />}
-    <SectionBar section={section} quiet={!active} />
+    <SectionBar section={section} quiet={!active || !barFree} />
     <div className="core-hub-body" data-core-tab-swap="">
       {section === "today" && <TodaySection active={free} go={setSection} rows={setRows} />}
       {section === "home" && <HomeSection active={free} rows={setRows} />}

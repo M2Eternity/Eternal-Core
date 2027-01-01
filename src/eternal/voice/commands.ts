@@ -54,7 +54,7 @@ export const COMMAND_LABELS: Record<Command["kind"], string> = {
   openGame: "open game", resumeGame: "resume game", closeGame: "close game (asks first)", music: "music", volume: "volume",
   mic: "mic", screenshot: "screenshot", search: "search", settings: "settings page", refused: "refused (security)",
   chooseGame: "three close matches", screens: "tv or monitor", guide: "the open guide",
-  page: "open a page", forge: "open Forge",
+  page: "open a page", forge: "open the mods page",
 };
 
 // ——— Words into a plain form ———

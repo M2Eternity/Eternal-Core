@@ -18,6 +18,7 @@ import { size } from "../../../util";
 import { CardButton, CoreCard, Ico } from "../../backlog/Card";
 import { useMeanings } from "../../controls/useMeanings";
 import { useHubFocus } from "../../jarvis/hubFocus";
+import { useTopBarFree } from "../../jarvis/topBarFree";
 import { CURVE, SEC, useTabDirection } from "../../look/motion";
 import { portOpen } from "../../newgames/api";
 import { CoreStarfield } from "../../Starfield";
@@ -39,6 +40,7 @@ export function ForgeHub({ active }: { active: boolean }) {
   const tab = useForgeHub((state) => state.tab);
   const box = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
+  const barFree = useTopBarFree();
   const games = useStore((state) => state.games);
   const tiles = useForgeTiles((state) => state.byId);
   const updates = useStoreUpdates((state) => state.list);
@@ -89,7 +91,7 @@ export function ForgeHub({ active }: { active: boolean }) {
   const versions: SheetRow[] = sheet && sheet.versions.length > 1 && sheet.romId ? sheet.versions.map((version, n) => ({ id: `v:${version.name}`, label: version.name, chosen: n === sheet.at, run: () => chooseVersion(sheet.romId!, version.name) })) : [];
   return <motion.section ref={box} className="core-fh" aria-label={t("Forge")} data-core-tab-dir={dir} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     <CoreStarfield />
-    <nav className="core-hub-sections" data-quiet={!active || undefined} aria-label={t("Sections")}><Glyph b="lb" />
+    <nav className="core-hub-sections" data-quiet={!active || !barFree || undefined} aria-label={t("Sections")}><Glyph b="lb" />
       {TABS.map((item) => <button key={item.id} type="button" tabIndex={-1} className={`core-pill core-hub-section${item.id === tab ? " is-active" : ""}`} aria-current={item.id === tab ? "page" : undefined} onClick={() => useForgeHub.setState({ tab: item.id })}>{t(item.label)}</button>)}<Glyph b="rb" /></nav>
     <div className="core-fh-body" data-core-tab-swap="" key={tab}>
       {tab !== "pc" ? list.length ? <div className="core-fh-grid">
@@ -132,13 +134,12 @@ function AddCard({ item, launcher, looking, look, close }: { item: Could; launch
   const [looked, setLooked] = useState(false);
   const ready = item.file === "fits" || item.file === "unsaid";
   const press = (id: string) => {
-    if (id === "close") return close();
     if (id === "add") { void addVersion(item.key, item.offer, true); return close(); }
     if (id === "about") { void addVersion(item.key, item.offer, false); return close(); }
     if (id === "look" && !looking) void look().then(() => setLooked(true));
     if (id === "server") { close(); closeForgeHub(); useStore.setState({ view: "emulation", detailsId: null }); }
   };
-  const [focused] = useHubFocus(box, true, press, ready && launcher ? "add" : item.file === "server" ? "server" : ready ? "close" : "look", Layer.modal + 1);
+  const [focused] = useHubFocus(box, true, press, ready && launcher ? "add" : item.file === "server" ? "server" : "look", Layer.modal + 1);
   const button = (id: string, label: string, primary = false) => <CardButton key={id} id={id} primary={primary} focused={focused === id} onClick={() => press(id)}>{label}</CardButton>;
   return <CoreCard label={item.title} box={box} onBack={close} className="core-fh-card">
     <h3>{item.title}</h3>
@@ -154,9 +155,9 @@ function AddCard({ item, launcher, looking, look, close }: { item: Could; launch
     : <><p className="core-fh-step is-warn"><Ico name="warn" />{item.have && item.file === "wrong" ? t("Yours is the {region} version", { region: t(REGION[item.have]) }) : t("You don't have this game yet")}</p>
       <p>{looking ? t("Looking on your server…") : `${item.needs === "us" ? t("This one needs the US version.") : t("This one is made from the original game's file.")} ${looked ? t("Your server doesn't have it either.") : ""} ${t("Core can't get it for you.")}`}</p></>}
     <div className="core-bl-actions">
-      {item.file === "server" ? [button("server", t("Show me in Emulation"), true), button("close", t("Close"))]
-        : ready ? [...(launcher ? [button("add", t("Add it"), true), ...(item.offer ? [button("about", t("About it"))] : [])] : []), button("close", t("Close"), !launcher)]
-        : [...(looked ? [] : [button("look", t("Look on your server"), true)]), button("close", t("Close"), looked)]}
+      {item.file === "server" ? [button("server", t("Show me in Emulation"), true)]
+        : ready ? [...(launcher ? [button("add", t("Add it"), true), ...(item.offer ? [button("about", t("About it"))] : [])] : [])]
+        : looked ? [] : [button("look", t("Look on your server"), true)]}
     </div>
   </CoreCard>;
 }

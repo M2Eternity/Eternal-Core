@@ -13,7 +13,7 @@ export function CoreCard({ label, box, onBack, active = true, className = "", ch
     if (action === "b") { onBack(); return; }
     return SHELL_PASS.has(action) ? false : "silent";
   }, priority, active);
-  return <motion.div className="core-bl-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease: CURVE.out }}>
+  return <motion.div className="core-bl-layer" onClick={(event) => { if (event.target === event.currentTarget) onBack(); }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease: CURVE.out }}>
     <motion.div ref={box} role="dialog" aria-label={label} className={`core-bl-card ${className}`}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 40, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={reduced ? { opacity: 0 } : { opacity: 0, y: 20, scale: .98 }} transition={reduced ? { duration: SEC.fast } : SPRING_POP}>

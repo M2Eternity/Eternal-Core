@@ -27,6 +27,7 @@ import { simklPageOf } from "./simklRules";
 import { setShowPrefs, useShowPrefs } from "./showPrefs";
 import { nextSource, showAutoplay } from "./showRules";
 import { loadStreamAddons, useSourceRanker, useStreamAddons } from "./sourcePrefs";
+import { openMove } from "../backlog/open"; // Core 4.1.0
 import { code, seasonOf, titleRows, type TitleRowId } from "./titleSheetRules";
 
 type Addon = { url: string; manifest: Manifest };
@@ -157,7 +158,11 @@ export function TitleSheet({ open, host, onClose }: { open: boolean; host: Title
     { rows: rows.watch.map(row).map(finishing) },
     { title: t("Download"), rows: rows.download.map(row).map(finishing) },
     { title: t("Watching"), rows: rows.watching.map(row).map(finishing) },
-    { rows: rows.library.map(row).map(finishing) },
+    { rows: [
+      // 4.1.0 (M41Backlog): on the go, waiting, finished or dropped.
+      { id: "backlog", label: t("Backlog"), sub: t("Playing, waiting, finished or dropped"), icon: SHEET_ICONS.list, chevron: true,
+        run: () => { openMove({ key: `${series ? "show" : "film"}:${host.meta.id}`, kind: series ? "show" : "film", name: meta.name, poster: meta.poster, background: meta.background }); } } as SheetRow,
+      ...rows.library.map(row)].map(finishing) },
     // Core 3.4.0 (Simkl's rule): a title Core shows from Simkl's data links to its Simkl page.
     ...(simklPage ? [{ rows: [{ id: "simkl", label: t("See it on Simkl"), sub: t("Its page at Simkl, where your Nuvio place came from"), icon: SHEET_ICONS.external,
       run: () => { void api.openUrl(simklPage).catch(() => undefined); } }] }] : []),
