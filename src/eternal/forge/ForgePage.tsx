@@ -45,6 +45,7 @@ import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, use
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
 import { useForgeJobs, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
+import { followRow, uniqueKeys, type Followed } from "./followRow"; // Core 4.1.0
 import { openForgeHub } from "./hubOpen"; // Core 4.1.0
 import { runLegacyImport } from "./legacyImport";
 import { quiet } from "../notices/problem";
@@ -376,17 +377,16 @@ export function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const focusedRow = tab === "installed" ? installedRows[at] : undefined;
   // Core 3.4.0 (code check 19): the focus follows its row by id, so a download finishing above it doesn't move it to
   // another mod.
-  const rowKey = (row: (typeof installedRows)[number] | undefined) => !row ? "" : row.kind + ":" + ("job" in row ? row.job.id
-    : "mod" in row ? row.mod.id : "entry" in row ? row.entry.id : "choice" in row ? row.choice.key : "id" in row ? row.id : "");
-  const focusedKey = useRef("");
-  const rowKeys = tab === "installed" ? installedRows.map(rowKey).join("|") : "";
+  const rowKey = (row: (typeof installedRows)[number]) => row.kind + ":" + ("job" in row ? row.job.id
+    : "mod" in row ? row.mod.id : "entry" in row ? row.entry.id : "choice" in row ? `${row.choice.key}/${row.choice.category}` : "item" in row ? row.item.id : "id" in row ? row.id : "");
+  const followed = useRef<Followed>({ key: "", keys: "", focus: 0 });
+  const rowKeys = tab === "installed" ? uniqueKeys(installedRows.map(rowKey)).join("\n") : "";
   useEffect(() => {
-    if (tab !== "installed") { focusedKey.current = ""; return; }
-    const keys = rowKeys.split("|");
-    const moved = focusedKey.current ? keys.indexOf(focusedKey.current) : -1;
-    if (moved >= 0 && moved !== at) { setFocus(moved); return; }
-    focusedKey.current = keys[at] ?? "";
-  }, [rowKeys, at, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (tab !== "installed") { followed.current = { key: "", keys: "", focus: 0 }; return; }
+    const { now, move } = followRow(followed.current, rowKeys.split("\n"), focus);
+    followed.current = now;
+    if (move !== undefined) setFocus(move);
+  }, [rowKeys, focus, tab]);
   const focusedMod = focusedRow?.kind === "mod" ? focusedRow.mod : undefined;
   const focusedCheat = focusedRow && (focusedRow.kind === "cheat" || focusedRow.kind === "patch" || focusedRow.kind === "pack") ? focusedRow.entry : undefined;
   const onCheats = !!focusedCheat || focusedRow?.kind === "all" || focusedRow?.kind === "choice" || (allCheats && listed);
