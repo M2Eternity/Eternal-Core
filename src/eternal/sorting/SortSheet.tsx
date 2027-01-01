@@ -70,6 +70,7 @@ export function SortSheet({ id, entry, games, view, options, stored, initial, on
   initial: "sort" | "filter"; onClose: () => void;
 }) {
   const [page, setPage] = useState<Page | null>(null);
+  const below = useConsolePage((state) => state.step && state.options !== null); // the console's own options, one step down: B there comes back here
   const [from, setFrom] = useState<string>(initial === "filter" ? "source" : "sort");
   const core = stored?.core ?? {};
   const console = consoleOf(id);
@@ -82,6 +83,7 @@ export function SortSheet({ id, entry, games, view, options, stored, initial, on
   const filter = (patch: CoreFilters) => { setCoreFilter(id, patch); return "stay" as const; };
   const word = (on: boolean) => t(on ? "On" : "Off");
 
+  const unknown = core.beat ? hoursUnknown(games) : 0;
   const stores = coreStoreChoices(entry);
   const sources: [string, string][] = id === OTHER_STORES ? stores.filter((choice) => choice.id !== ALL_STORES).map((choice) => [choice.id, t(choice.label)])
     : console ? [] : [...new Set(games.map(sourceKey))].map((key): [string, string] => [key, sourceName(key, entry)]).sort((a, b) => a[1].localeCompare(b[1]));
@@ -105,7 +107,7 @@ export function SortSheet({ id, entry, games, view, options, stored, initial, on
         return "stay" as const;
       } }] : []),
     { id: "beat", icon: ICONS.beat, label: t("Time to beat"), value: core.beat ? t(BEAT_WORDS[core.beat]) : t("Any"), chevron: true,
-      sub: core.beat && hoursUnknown(games) > 0 ? t("{n} games still being looked up", { n: hoursUnknown(games) }) : undefined, run: () => go("beat") },
+      sub: core.beat && unknown > 0 ? t(unknown === 1 ? "1 game still being looked up" : "{n} games still being looked up", { n: unknown }) : undefined, run: () => go("beat") },
     { id: "fresh", icon: ICONS.fresh, label: t("Not started"), value: word(!!core.fresh), run: () => filter({ fresh: !core.fresh }) },
     ...(emulation ? [] : [{ id: "pad", icon: ICONS.pad, label: t("Plays with a controller"), value: word(!!core.pad), run: () => filter({ pad: !core.pad }) }]),
     ...(options.shows.includes("favorites") ? [{ id: "favorites", icon: ICONS.favorite, label: t("Favorites only"), value: word(view.show.favorites),
@@ -115,7 +117,7 @@ export function SortSheet({ id, entry, games, view, options, stored, initial, on
   ];
   const more: SheetRow[] = [
     ...(console ? [{ id: "console", icon: ICONS.options, label: t("Console options"), sub: t("Emulator, picture, saves and your server"), chevron: true,
-      run: () => { useConsolePage.setState({ options: console }); } }] : []),
+      run: () => { setFrom("console"); useConsolePage.setState({ options: console, step: true }); return "stay" as const; } }] : []),
     ...(tab ? [{ id: "move", icon: ICONS.move, label: t("Move this tab"), run: tab.run }] : []),
     { id: "reset", icon: ICONS.reset, label: t("Back to how it was"), disabled: !changed, run: () => { resetLibraryView(id); resetCoreView(id); return "stay" as const; } },
   ];
@@ -132,7 +134,7 @@ export function SortSheet({ id, entry, games, view, options, stored, initial, on
       core.beat ?? "", (key) => { filter({ beat: (key || undefined) as Beat | undefined }); }) },
   };
   const shown = page ? pages[page] : null;
-  return <OptionsSheet open title={t(shown?.title ?? "Sort and filter")} page={page ?? "root"} context={shown ? undefined : t("For this page")}
+  return <OptionsSheet open={!below} title={t(shown?.title ?? "Sort and filter")} page={page ?? "root"} context={shown ? undefined : t("For this page")}
     sections={shown ? [{ rows: shown.rows }] : [{ rows }, { title: t("Show"), rows: filters }, { rows: more }]}
     initialId={shown ? shown.chosen : from === "source" && !filters.some((row) => row.id === "source") ? filters[0]?.id : from}
     onClose={() => page ? setPage(null) : onClose()} />;

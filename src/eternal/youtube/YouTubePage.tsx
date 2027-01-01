@@ -22,6 +22,7 @@ import { channelLine, channelRows, clock, findCard, freshHidden, gridRows, homeR
   type YtRow, type YtTab, type YtVideo } from "./rules";
 import { rowName, RowsSheet } from "./RowsSheet";
 import { notInterested, openAllOfYouTube, playYouTube, readChannel, readPlaylist, refreshYouTube, saveForLater, useYouTube, type YtChannelPage } from "./youtube";
+import { useCoreShell } from "../controls/state";
 import "./youtube.css";
 
 /** A page on top of the tabs: a channel's, or a playlist's. `from` is where B goes back to. */
@@ -71,6 +72,7 @@ function PlaylistCard({ list, focused, onPick }: { list: YtPlaylist; focused: bo
 }
 
 function YouTubePageInner({ active }: { active: boolean }) {
+  const away = useCoreShell((state) => state.navigationBusy); // 4.1.0: Orbit is on the line
   const { lists, more, likeOf, signedIn, missing, loading, failed } = useYouTube();
   const savedTab = useEternal("youtubeTab");
   const hiddenSaved = useEternal("youtubeHidden");
@@ -178,7 +180,7 @@ function YouTubePageInner({ active }: { active: boolean }) {
       {sub.kind === "channel" && <span className="core-yt-face"><Face channel={sub.channel} /></span>}
       <span><h1>{sub.kind === "channel" ? sub.channel.name : sub.list.title}</h1>
         <small>{sub.kind === "channel" ? t(startedLine(channelPage?.started ?? 0)) : sub.list.count}</small></span>
-    </header> : <nav className="core-yt-tabs" aria-label={t("YouTube")}>
+    </header> : <nav className="core-yt-tabs" data-away={away || undefined} aria-label={t("YouTube")}>
       <span className="core-yt-shoulder" aria-hidden="true">L1</span>
       {YT_TABS.map((entry) => <span key={entry.id} className={`core-yt-tab${entry.id === tab ? " is-active" : ""}`}>{t(entry.label)}</span>)}
       <span className="core-yt-shoulder" aria-hidden="true">R1</span>

@@ -22,6 +22,9 @@
 :root[data-core-bar-right="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar :is(.core-chip-line, .core-clock-progress) { background: rgb(12 12 14 / .24); }
 :root[data-core-bar-right="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .core-chip-line > i { background: #0c0c0e; }
 :root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .section-navigation > .tab:not(.is-focused) { color: var(--core-bar-ink-2); }
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .section-navigation > .tab.core-pill.is-active { color: var(--core-bar-ink); }
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .section-navigation > .core-orbit-glide { background: rgb(255 255 255 / .42); }
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .section-navigation .cj-bezel { stroke: #14171b; } /* Jarvis's ring, as the logo's */
 
 /* The logo: its platinum ring turns gunmetal, the crimson heart stays. */
 .core-brand-orb stop { transition: stop-color .6s var(--core-ease-std, ease); }

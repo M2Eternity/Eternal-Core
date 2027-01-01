@@ -38,7 +38,7 @@ const PATHS: Record<string, ReactNode> = {
 const ICON_OF: Record<string, string> = {
   lossless: "layers", optiscaler: "layers", "frame-limit": "bolt", "frame-room": "bolt", "four-k": "picture", hdr: "picture", overlay: "performance",
   "power-mode": "chip", "aster-vision": "eye", "steam-way": "play", program: "file", "launch-options": "file", "skip-launcher": "skip", "mouse-on-open": "mouse",
-  "controller-layout": "controller", "controller-sees": "controller", "controller-buttons": "controller", emulation: "chip", emulator: "chip", hardcore: "cup", "files-move": "folder", "files-check": "check", "files-language": "words",
+  "controller-layout": "controller", "controller-sees": "eye", "controller-pin": "controller", "controller-buttons": "controller", emulation: "chip", emulator: "chip", hardcore: "cup", "files-move": "folder", "files-check": "check", "files-language": "words",
   "files-wiki": "link", "saves-none": "saves",
 };
 const NAMES: Record<CoreSectionId, string> = {

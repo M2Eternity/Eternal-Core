@@ -6,6 +6,7 @@ import { SettingsServiceIcon } from "./SettingsServiceIcons";
 import type { ReactNode } from "react";
 
 const settingsIcons: Record<string, string> = {
+  "core-nuvio": "movie", // Core 4.1.0
   "category-artwork": "library-photo",
   "category-gameThemes": "vinyl",
   "category-emulation": "pacman",

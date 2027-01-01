@@ -287,7 +287,7 @@ export function SectionNavigation({ slot, tabs, current, onSelect, onClose, cont
     </div>
     <motion.div className="section-navigation-hints" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       inert={!present} transition={{ duration: .16 }}>
-      <HintBar controlCenterShortcut={controlCenterShortcut} />
+      {!coreMarksOn() && <HintBar controlCenterShortcut={controlCenterShortcut} />}{/* Core 4.1.0: no button hints at the foot of Orbit */}
     </motion.div>
   </dialog>;
 }

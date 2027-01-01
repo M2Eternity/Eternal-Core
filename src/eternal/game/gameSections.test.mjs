@@ -10,8 +10,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").repl
 const CORE_BEFORE = ["lossless", "optiscaler", "frame-limit", "frame-room", "four-k", "hdr", "overlay", "power-mode", "aster-vision", "steam-way", "program",
   "launch-options", "skip-launcher", "mouse-on-open", "controller-layout", "emulation", "emulator", "hardcore", "files-move", "files-check", "files-language",
   "files-wiki", "sort-as", "tag"];
-/** What 4.1.0 added: two rows into Core Control. */
-const CORE_NEW = ["controller-sees", "controller-buttons"];
+/** What 4.1.0 added: two rows into Core Control, and the pinned controller. */
+const CORE_NEW = ["controller-sees", "controller-pin", "controller-buttons"];
 /** Aster's Properties, read from its own list, so a row a later Aster adds is missed here first. */
 const menu = read("../../components/GameQuickMenu.tsx");
 const list = menu.slice(menu.indexOf("const SECTIONS = ["), menu.indexOf("] as const;", menu.indexOf("const SECTIONS = [")));

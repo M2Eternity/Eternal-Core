@@ -70,6 +70,8 @@ const CHECK = <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>;
 const TRASH = <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
 const MOON = <path d="M17 3.5A8.5 8.5 0 1 0 20.5 15 7 7 0 0 1 17 3.5z" />;
 const SAVES = <><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4h9.4L19 7.1v11.4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5z" /><path d="M8 4v4.5h7V4M8.5 20v-5.5h7V20" /></>;
+const BOOK = <path d="M12 6.5C10 5 7.3 4.5 4 4.5v13c3.3 0 6 .5 8 2 2-1.5 4.7-2 8-2v-13c-3.3 0-6 .5-8 2zM12 6.5v13" />; // 4.1.0: the journal
+const LATER = <><path d="M10 6h10M10 12h10M10 18h10" /><path d="m3.5 6 1.2 1.2L7 4.8M3.5 12l1.2 1.2L7 10.8M4.5 18h1" /></>; // 4.1.0: the backlog
 const IMAGE = <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="m21 16-5-5-8.5 8.5" /></>;
 
 const GONE = ["{name} is in the Recycle Bin. Install brings it back from RomM.", "{name} is off this PC, in the Recycle Bin if you change your mind."];
@@ -174,8 +176,8 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
       sub: t("Jarvis brings it up as close to finishing"), run: () => void setEternal({ jarvisNearEnd: nearEnd.includes(finishKey(game))
         ? nearEnd.filter((key) => key !== finishKey(game)) : [...nearEnd.filter((key) => key !== finishKey(game)), finishKey(game)].slice(-300) }) }] : []),
     // 4.1.0 (M41Backlog, M41Journal): where it stands in the backlog, and its journal.
-    ...(!isTool(game) ? [{ id: "core-backlog", label: t("Backlog"), icon: FLAG, sub: t(backlogWord ?? "Playing, waiting, finished or dropped"), chevron: true, run: () => { close(); openMove({ key: `game:${game.id}`, kind: "game", name: game.name }); } },
-      { id: "core-journal", label: t("Journal"), icon: SAVES, sub: t("The days you played, in your words"), chevron: true, run: () => { close(); openJournal(game); } }] : []),
+    ...(!isTool(game) ? [{ id: "core-backlog", label: t("Backlog"), icon: LATER, sub: t(backlogWord ?? "Playing, waiting, finished or dropped"), chevron: true, run: () => { close(); openMove({ key: `game:${game.id}`, kind: "game", name: game.name }); } },
+      { id: "core-journal", label: t("Journal"), icon: BOOK, sub: t("The days you played, in your words"), chevron: true, run: () => { close(); openJournal(game); } }] : []),
     ...playTogether,
   ] : [];
   const end: Item[] = [];

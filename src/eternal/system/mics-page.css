@@ -1,6 +1,6 @@
 /* Core 3.2.0 (board M32Mics, signed off 24 Dec): Settings › Audio › Microphones. Board px at 1080p (1rem = 16px). Black page,
    the stars behind, no filled boxes (hairlines and the focus ring mark the rows); the "In use" panel is one outlined group. */
-.core-mics { position: fixed; inset: 0; z-index: 70; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
+.core-mics { position: fixed; inset: 0; z-index: 24; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
 .core-mics-sky { position: absolute; inset: 0; z-index: 0; }
 /* 4.1.0: no position here: it won over each part's own, and the page came apart (the pill off the edge, words in the middle). */
 .core-mics > :not(.core-mics-sky) { z-index: 1; }
@@ -20,7 +20,7 @@
 .core-mics-row::after { content: ""; position: absolute; left: .375rem; right: .375rem; bottom: -.4rem; height: 1.4px; background: rgb(244 244 241 / .11); }
 .core-mics-row.is-focused::after { display: none; }
 .core-mics-row.is-focused { box-shadow: 0 0 0 .1875rem var(--accent, #E0314A); }
-.core-mics-row.is-focused::before { content: ""; position: absolute; left: 50%; bottom: -.75rem; width: 1.5rem; height: .1875rem; margin-left: -.75rem;
+.core-mics-row.is-focused::before { content: ""; position: absolute; left: 1.875rem; bottom: .375rem; width: 2.1875rem; height: .1875rem;
   border-radius: .125rem; background: #f4f4f1; }
 .core-mics-row.is-moving { transform: scale(1.02); box-shadow: 0 0 0 .1875rem var(--accent, #E0314A), 0 1.25rem 3rem rgb(0 0 0 / .6);
   transition: transform var(--core-dur-2, 200ms) var(--core-ease-pop, ease-out); }

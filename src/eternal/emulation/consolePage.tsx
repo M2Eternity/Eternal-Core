@@ -68,8 +68,10 @@ type PageState = {
   /** The console page on screen and its rows, for Library's Up. */
   shown: { console: string; rows: HeadRow[] } | null;
   options: string | null;
+  /** 4.1.0: those options were opened from Sort and filter, which waits behind them. */
+  step: boolean;
 };
-export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null }));
+export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null, step: false }));
 
 const log = (line: string) => quiet("emulation", line);
 
@@ -360,6 +362,6 @@ export function CoreConsolePage({ console, index, active, collection }: {
     </div>
     {console && options === console && <ConsoleOptions console={console} games={all} chips={collectionChips(all, server, collections ?? [])}
       chosen={pick[console] ?? null} onPick={(id) => useConsolePage.setState((state) => ({ pick: { ...state.pick, [console]: id } }))}
-      onClose={() => useConsolePage.setState({ options: null })} />}
+      onClose={() => useConsolePage.setState({ options: null, step: false })} />}
   </div>;
 }

@@ -63,7 +63,7 @@ export function SeesPage({ active, options }: { active: boolean; options: Contro
     ...shown.gains.map((gain) => ({ text: GAINS[gain] ?? gain })),
     ...(standIn && printed !== "A" ? [{ text: t("It says A where you have {button}", { button: printed }).replace(` ${printed}`, `\u00a0${printed}`), warn: true }] : []),
   ];
-  const words = !shown ? "" : shown.choice === "xbox" ? t("Every controller reaches this game as an Xbox controller.")
+  const words = !shown ? "" : shown.choice === "xbox" ? t("Every controller reaches this game as an Xbox controller.").replace("XBOX", "Xbox")
     : t("Automatic picks the best one this game knows. Today: {name}.", { name: inGame ? named(inGame.label) : t("no controller") });
   const grow = (delay: number) => ({ initial: { opacity: 0, scale: reduced ? 1 : .9 }, animate: { opacity: 1, scale: 1, transition: { duration: .45, delay, ease: CURVE.out } } });
   return <MenuPage over={`${options.game?.name ?? ""} · ${t("Core Control")}`} title={t("What the game sees")} className="core-cm-sees">

@@ -47,6 +47,15 @@ export function openGameCustomizationPage(page: "artwork" | "theme" | "curtain")
   openGameMenu(current);
 }
 
+/** 4.1.0: back on a game's settings, on the row that opened a page of Core Control (B goes back the way he came). */
+let pendingRow: string | null = null;
+export function reopenGameSettings(game: Game, row: string) {
+  pendingPage = { id: game.id, page: "properties" };
+  pendingRow = row;
+  openGameMenu(gameById(game.id) ?? game);
+}
+export function takeCoreMenuRow(): string | null { const row = pendingRow; pendingRow = null; return row; }
+
 /** GameQuickMenu's first page: the one Settings › Customization asked for, once. */
 export function takeCoreMenuPage(gameId: string): string | null {
   if (!pendingPage || pendingPage.id !== gameId) return null;
