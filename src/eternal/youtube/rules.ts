@@ -5,8 +5,14 @@
 export type YtVideo = {
   id: string; title: string; channel: string; seconds: number; published: string;
   progress: number | null; thumb: string | null; section: string;
+  /** 4.1.0 (M41Tube): the channel's id, when the page gave it, and whether it is on air now. */
+  channelId?: string; live?: boolean;
 };
 export type YtLists = { keep: YtVideo[]; subscriptions: YtVideo[]; later: YtVideo[] };
+export type YtChannel = { id: string; name: string; thumb: string | null; live: boolean };
+export type YtPlaylist = { id: string; title: string; count: string; thumb: string | null };
+/** 4.1.0: what the other rows are made of. A list YouTube didn't hand over is null, and its row is left out. */
+export type YtMore = { forYou: YtVideo[] | null; live: YtVideo[] | null; channels: YtChannel[] | null; like: YtVideo[] | null; playlists: YtPlaylist[] | null };
 export type YtTab = "home" | "subscriptions" | "later" | "all";
 export const YT_TABS: { id: YtTab; label: string }[] = [
   { id: "home", label: "Home" }, { id: "subscriptions", label: "Subscriptions" }, { id: "later", label: "Watch later" }, { id: "all", label: "All of YouTube" },
@@ -52,18 +58,113 @@ export function shown(lists: YtLists, hidden: Readonly<Record<string, number>>):
     later: lists.later.filter((video) => !hidden[video.id]) };
 }
 
-/** Home's rows, in the drawing's order: unfinished first, then what's new, then Watch later. Empty rows are left out. */
-export function homeRows(lists: YtLists, max = 12): { id: keyof YtLists; title: string; videos: YtVideo[]; big: boolean }[] {
-  return ([
-    { id: "keep", title: "Keep watching", videos: lists.keep.slice(0, max), big: true },
-    { id: "subscriptions", title: "New from your subscriptions", videos: lists.subscriptions.slice(0, max), big: false },
-    { id: "later", title: "Watch later", videos: lists.later.slice(0, max), big: false },
-  ] as const).filter((row) => row.videos.length > 0).map((row) => ({ ...row, videos: [...row.videos] }));
+/** 4.1.0 (M41Tube): Home's rows, in the drawing's order. Keep watching, New and Watch later stay on top until he moves them. */
+export const YT_ROWS = [
+  { id: "keep", title: "Keep watching" }, { id: "subscriptions", title: "New from your subscriptions" }, { id: "later", title: "Watch later" },
+  { id: "forYou", title: "For you", note: "YouTube's own picks" }, { id: "live", title: "Live now" }, { id: "channels", title: "The channels you watch most" },
+  { id: "ten", title: "Ten minutes", note: "Short ones, for a short evening" }, { id: "like", title: "More like what you just watched" }, { id: "playlists", title: "Your playlists" },
+] as const;
+export type YtRowId = (typeof YT_ROWS)[number]["id"];
+export type YtRowPrefs = { order: readonly string[]; off: readonly string[] };
+export type YtRow = { id: string; title: string; note?: string; big: boolean }
+  & ({ kind: "video"; items: YtVideo[] } | { kind: "channel"; items: YtChannel[] } | { kind: "playlist"; items: YtPlaylist[] });
+
+/** Every row in his order: the ones he moved as he left them, then any he never placed (a row added later), as drawn. */
+export function rowOrder(saved: readonly string[] | undefined): YtRowId[] {
+  const known = YT_ROWS.map((row) => row.id);
+  const placed = [...new Set(saved ?? [])].filter((id): id is YtRowId => (known as string[]).includes(id));
+  return [...placed, ...known.filter((id) => !placed.includes(id))];
 }
 
-/** How far a row slides so the card in focus stays in view (the cards a row shows at once: 3 big, 4 small). */
-export function rowShift(index: number, big: boolean): number {
-  const visible = big ? 3 : 4;
+/** One row moved a step. */
+export function moveRow(order: readonly YtRowId[], id: string, step: -1 | 1): YtRowId[] {
+  const from = order.indexOf(id as YtRowId), to = from + step;
+  if (from < 0 || to < 0 || to >= order.length) return [...order];
+  const out = [...order];
+  [out[from], out[to]] = [out[to], out[from]];
+  return out;
+}
+
+/** Ten minutes: four to eleven minutes long, not started, from what YouTube already offered him. */
+export function tenMinutes(lists: YtLists, more: YtMore): YtVideo[] {
+  const seen = new Set<string>();
+  return [...lists.subscriptions, ...(more.forYou ?? []), ...lists.later].filter((video) =>
+    video.seconds >= 240 && video.seconds <= 660 && !video.progress && !video.live && !seen.has(video.id) && !!seen.add(video.id));
+}
+
+/** Home's rows as they show: his order, the ones turned off and the empty ones left out. */
+export function homeRows(lists: YtLists, more: YtMore = NO_MORE, prefs: YtRowPrefs = { order: [], off: [] }, likeOf?: string, max = 12): YtRow[] {
+  const started = new Set(lists.keep.map((video) => video.id));
+  const fresh = (list: YtVideo[] | null) => (list ?? []).filter((video) => !started.has(video.id));
+  const videos: Partial<Record<YtRowId, YtVideo[]>> = { keep: lists.keep, subscriptions: lists.subscriptions, later: lists.later, forYou: fresh(more.forYou),
+    live: more.live ?? [], ten: fresh(tenMinutes(lists, more)), like: fresh(more.like) };
+  return rowOrder(prefs.order).filter((id) => !prefs.off.includes(id)).map((id): YtRow => {
+    const { title, note } = YT_ROWS.find((row) => row.id === id) as { title: string; note?: string };
+    if (id === "channels") return { id, title, note, big: false, kind: "channel", items: more.channels ?? [] };
+    if (id === "playlists") return { id, title, note, big: false, kind: "playlist", items: (more.playlists ?? []).slice(0, max) };
+    return { id, title, note: id === "like" ? likeOf : note, big: id === "keep", kind: "video", items: (videos[id] ?? []).slice(0, max) };
+  }).filter((row) => row.items.length > 0);
+}
+export const NO_MORE: YtMore = { forYou: null, live: null, channels: null, like: null, playlists: null };
+
+/** What he hid is left out of the other rows too. */
+export function shownMore(more: YtMore, hidden: Readonly<Record<string, number>>): YtMore {
+  const keep = (list: YtVideo[] | null) => list && list.filter((video) => !hidden[video.id]);
+  return { ...more, forYou: keep(more.forYou), live: keep(more.live), like: keep(more.like) };
+}
+
+/** Core 4.1.0 (review item 18): he left a video at `at` of `duration` seconds: every row that holds it shows where he is now, at
+ *  once. One he finished leaves Keep watching; one he started joins it, first. YouTube's own lists follow when they are read again. */
+export function afterVideo<T extends { lists: YtLists; more: YtMore }>(state: T, id: string, at: number, duration: number): T {
+  if (!(duration > 0)) return state;
+  const progress = Math.min(1, at / duration);
+  const everywhere = [...state.lists.keep, ...state.lists.subscriptions, ...state.lists.later, ...(state.more.forYou ?? []), ...(state.more.like ?? [])];
+  const known = everywhere.find((video) => video.id === id);
+  const mark = (list: YtVideo[]) => list.map((video) => video.id === id ? { ...video, progress } : video);
+  const maybe = (list: YtVideo[] | null) => list && mark(list);
+  const started = progress > 0.02 && progress < 0.95 && duration >= 60;
+  const rest = state.lists.keep.filter((video) => video.id !== id);
+  const keep = started && known ? [{ ...known, progress, seconds: known.seconds || Math.round(duration), section: "Today" }, ...rest]
+    : progress >= 0.95 ? rest : mark(state.lists.keep);
+  return { ...state, lists: { keep, subscriptions: mark(state.lists.subscriptions), later: mark(state.lists.later) },
+    more: { ...state.more, forYou: maybe(state.more.forYou), like: maybe(state.more.like) } };
+}
+
+/** Where the focus goes back to: the same card in the same row; the card where it now is when it moved rows; else the same spot. */
+export function findCard(rows: readonly { id: string; items: readonly { id: string }[] }[], want: { row: string; item: string } | null, fallback: { row: number; col: number }): { row: number; col: number } {
+  if (want) {
+    const same = rows.findIndex((row) => row.id === want.row);
+    const col = same < 0 ? -1 : rows[same].items.findIndex((item) => item.id === want.item);
+    if (col >= 0) return { row: same, col };
+    for (let row = 0; row < rows.length; row++) {
+      const at = rows[row].items.findIndex((item) => item.id === want.item);
+      if (at >= 0) return { row, col: at };
+    }
+    if (same >= 0) return { row: same, col: Math.min(fallback.col, rows[same].items.length - 1) };
+  }
+  const row = Math.max(0, Math.min(fallback.row, rows.length - 1));
+  return { row, col: Math.max(0, Math.min(fallback.col, (rows[row]?.items.length ?? 1) - 1)) };
+}
+
+/** A channel's page (M41Tube): what he started there first, then its newest, then its most watched. */
+export function channelRows(id: string, page: { newest: YtVideo[]; popular: YtVideo[] }, keep: readonly YtVideo[]): { rows: YtRow[]; started: number } {
+  const unfinished = (video: YtVideo) => !!video.progress && video.progress > 0.02 && video.progress < 0.95;
+  const mine = [...keep.filter((video) => video.channelId === id), ...page.newest.filter((video) => unfinished(video) && !keep.some((other) => other.id === video.id))];
+  const row = (rowId: string, title: string, items: YtVideo[]): YtRow => ({ id: rowId, title, big: false, kind: "video", items });
+  return { started: mine.length, rows: [row("started", "What you started", mine), row("new", "New", page.newest), row("popular", "Most watched", page.popular)].filter((one) => one.items.length > 0) };
+}
+
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** "Two videos you haven't finished". */
+export function startedLine(count: number): string {
+  if (count <= 0) return "";
+  const word = WORDS[count] ?? String(count);
+  return `${word[0].toUpperCase()}${word.slice(1)} video${count === 1 ? "" : "s"} you haven't finished`;
+}
+
+/** How far a row slides so the card in focus stays in view (the cards a row shows at once: 3 big, 4 small, 7 channels). */
+export function rowShift(index: number, big: boolean, channels = false): number {
+  const visible = channels ? 7 : big ? 3 : 4;
   return Math.max(0, index - (visible - 1));
 }
 

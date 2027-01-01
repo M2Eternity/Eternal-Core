@@ -18,6 +18,8 @@ use tauri::{AppHandle, Emitter, Manager};
 const VIEW: &str = "youtube-site";
 /// The next video to start at a place: (id, seconds), taken when that video starts.
 static RESUME: Mutex<Option<(String, u32)>> = Mutex::new(None);
+/// 4.1.0 (review item 18): the page was opened on one video, so leaving that video leaves the page too.
+static COME_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Core's scripts in its YouTube page, in order. One line per script, each owned by the part of Core that adds it.
 pub(crate) fn scripts(app: &AppHandle) -> Vec<String> {
@@ -30,7 +32,7 @@ pub(crate) fn scripts(app: &AppHandle) -> Vec<String> {
 
 fn skip_script(app: &AppHandle) -> String {
     let (skip, also) = crate::eternal::sponsorblock::saved_choice(app);
-    format!("({})({})", include_str!("yt_skip.js"), serde_json::json!({ "on": skip || also }))
+    format!("({})({})", include_str!("yt_skip.js"), serde_json::json!({ "on": skip || also, "comeBack": COME_BACK.load(std::sync::atomic::Ordering::Relaxed) }))
 }
 
 /// Hooks the page's messages (the HDR trial's reports and the skip messages).
@@ -41,7 +43,9 @@ pub(crate) fn attach(view: &tauri::Webview) {
 
 /// Pure: a message from the page, kept only when it is one of ours and only with plain numbers and short words.
 #[derive(Debug, PartialEq)]
-pub enum PageMessage { Video { id: String, duration: f64, height: u32 }, Skipped { category: String, seconds: f64 }, Back }
+pub enum PageMessage { Video { id: String, duration: f64, height: u32 }, Skipped { category: String, seconds: f64 }, Back,
+    /// 4.1.0: he left the video (B): where he was, how long it is, and whether it was still the one Core opened.
+    Left { at: f64, duration: f64, first: bool } }
 
 pub fn read_message(text: &str) -> Option<PageMessage> {
     let body = text.strip_prefix("core-skip:")?;
@@ -59,6 +63,10 @@ pub fn read_message(text: &str) -> Option<PageMessage> {
             Some(PageMessage::Skipped { category, seconds })
         }
         "back" => Some(PageMessage::Back),
+        "left" => {
+            let number = |key: &str| value[key].as_f64().filter(|n| n.is_finite() && (0.0..86_400.0).contains(n)).unwrap_or(0.0);
+            Some(PageMessage::Left { at: number("at"), duration: number("duration"), first: value["first"].as_bool().unwrap_or(false) })
+        }
         _ => None,
     }
 }
@@ -84,6 +92,12 @@ fn handle(app: &AppHandle, message: PageMessage) {
         PageMessage::Skipped { category, seconds } => {
             crate::log::info(&format!("[core:sponsorblock] skipped a {category} part ({} s)", seconds.round()));
             let _ = app.emit_to("main", "core-youtube-page", serde_json::json!({ "event": "skipped", "category": category, "seconds": seconds }));
+        }
+        PageMessage::Left { at, duration, first } => {
+            crate::log::info("[core:youtube] left the video: back to Core");
+            let _ = app.emit_to("main", "core-youtube-page", serde_json::json!({ "event": "left", "at": at, "duration": duration, "first": first }));
+            // Aster's own way out of the page: it waits for B to be let go, so the same press can't reach the page behind.
+            let _ = app.emit_to("main", "youtube-viewer-exit", ());
         }
         PageMessage::Back => {
             crate::log::info("[core:sponsorblock] went back to a skipped part");
@@ -125,6 +139,13 @@ pub fn youtube_resume_next(id: String, at: u32) -> bool {
     RESUME.lock().map(|mut slot| *slot = Some((id, at))).is_ok()
 }
 
+/// 4.1.0 (review item 18): the page is about to open on one video (`on`), or as YouTube itself (All of YouTube). Told before it opens.
+#[tauri::command]
+pub fn youtube_come_back(app: AppHandle, on: bool) -> bool {
+    COME_BACK.store(on, std::sync::atomic::Ordering::Relaxed);
+    app.get_webview(VIEW).map(|view| view.eval(format!("window.__coreSkip && window.__coreSkip.comeBack({on})")).is_ok()).unwrap_or(true)
+}
+
 /// The skip settings changed: the open page asks again for the video it shows (a page that isn't open reads them when
 /// its next video starts).
 #[tauri::command]
@@ -144,6 +165,8 @@ mod tests {
         assert_eq!(read_message(r#"core-skip:{"event":"skipped","category":"sponsor","seconds":67}"#),
             Some(PageMessage::Skipped { category: "sponsor".into(), seconds: 67.0 }));
         assert_eq!(read_message(r#"core-skip:{"event":"back"}"#), Some(PageMessage::Back));
+        assert_eq!(read_message(r#"core-skip:{"event":"left","at":120,"duration":600,"first":true}"#), Some(PageMessage::Left { at: 120.0, duration: 600.0, first: true }));
+        assert_eq!(read_message(r#"core-skip:{"event":"left","at":-5,"duration":"x"}"#), Some(PageMessage::Left { at: 0.0, duration: 0.0, first: false }));
         assert!(read_message(r#"core-skip:{"event":"video","id":"../etc","duration":10}"#).is_none());
         assert!(read_message(r#"core-skip:{"event":"skipped","category":"<b>","seconds":3}"#).is_none());
         assert!(read_message(r#"core-picture:{"event":"cost"}"#).is_none());
@@ -154,7 +177,7 @@ mod tests {
         let code = include_str!("youtube_page.rs");
         let code = code.split("#[cfg(test)]").next().unwrap();
         let emits: Vec<&str> = code.lines().filter(|line| line.contains("emit_to(")).collect();
-        assert_eq!(emits.len(), 3);
+        assert_eq!(emits.len(), 5);
         assert!(emits.iter().all(|line| !line.contains("\"id\"") && !line.contains("title")));
         assert!(!code.contains("{id}"), "no id in a log line");
     }

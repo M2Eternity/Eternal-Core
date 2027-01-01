@@ -10,6 +10,8 @@
 //   A in that time puts him back at the part's start and that part then plays; it is never skipped again in this video.
 // - One notice at a time: a later skip replaces it.
 // - A video opened at a place (Keep watching) starts there, unless YouTube's own place is further on.
+// - 4.1.0 (review item 18): a video Core opened ends where it began. When B takes him out of it, the page goes dark and tells
+//   Core (with the second he left at), and Core closes it; he is never left on YouTube's own front. All of YouTube stays.
 // Nothing here reads a cookie, the address bar's history or anything about the account.
 (settings) => {
   // ---- Pure rules (node tests call this with { rulesOnly: true }) ----
@@ -40,6 +42,13 @@
     },
     /** Where to start: the place asked for, unless YouTube's own is already further (or close to it). */
     resumeTo(now, at) { return at > 10 && now < at - 5 ? at : null; },
+    /** Is this the page of a video? */
+    watching(hash) { return /^#?\/watch\b/.test(hash || ""); },
+    /** He left the video: with B just before, or onto YouTube's own front. A page he opened from the video (its channel) isn't leaving. */
+    leaves(hash, sinceBack) {
+      if (this.watching(hash)) return false;
+      return sinceBack < 1500 || ["", "#", "#/", "#/feed/home"].includes(String(hash || "").split("?")[0]);
+    },
     NOTICE_MS: 8000,
   };
   if (settings && settings.rulesOnly) return RULES;
@@ -53,6 +62,11 @@
   let notice = null;        // { part, until, element }
   let swallowEnter = false;
   let pendingResume = null;
+  let home = !!settings?.comeBack; // 4.1.0: opened on one video, so leaving it leaves the page
+  let opened = null;        // that video
+  let place = { at: 0, duration: 0, id: null };
+  let backAt = -Infinity;
+  let left = false;
   const reduced = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
   const player = () => document.getElementById("movie_player");
   const video = () => document.querySelector("video");
@@ -123,10 +137,33 @@
     event.stopImmediatePropagation();
   }, true);
 
+  // ---- Leaving the video Core opened (4.1.0) ----
+  addEventListener("keydown", (event) => { if (event.key === "Escape") backAt = Date.now(); }, true);
+  const dark = (on) => { const root = document.documentElement; if (root) root.style.visibility = on ? "hidden" : ""; };
+  function leaving() {
+    const back = Date.now() - backAt;
+    // Until the video has run, only B counts: the TV page rewrites its own address while it starts.
+    if (!home || !opened || left || !place.id && back >= 1500 || !RULES.leaves(location.hash, back)) return;
+    left = true;
+    dark(true);
+    const item = video();
+    if (item) { try { item.pause(); } catch {} }
+    hide();
+    post({ event: "left", at: place.at, duration: place.duration, first: place.id === opened });
+  }
+  addEventListener("hashchange", leaving);
+
   // ---- Watching the video ----
   function tick() {
     const item = video();
     const id = RULES.videoId(location.hash, player()?.getVideoData?.()?.video_id);
+    if (home && !left) {
+      if (!RULES.watching(location.hash)) leaving(); // the address can change without an event
+      else if (id) {
+        opened ??= id;
+        if (item && Number.isFinite(item.duration) && item.duration > 0 && !inAd()) place = { at: item.currentTime, duration: item.duration, id };
+      }
+    }
     if (item && id && id !== current && Number.isFinite(item.duration) && item.duration > 0 && !inAd()) {
       current = id;
       segments = [];
@@ -155,6 +192,7 @@
 
   window.__coreSkip = {
     segments(id, list) { if (id === current && Array.isArray(list)) segments = list.filter((part) => Number.isFinite(part?.start) && Number.isFinite(part?.end)); },
+    comeBack(on) { home = !!on; opened = null; left = false; backAt = -Infinity; place = { at: 0, duration: 0, id: null }; dark(false); },
     resume(at) { pendingResume = Number(at) || null; },
     set(next) { on = !!next?.on; if (!on) { segments = []; hide(); } current = null; },
   };

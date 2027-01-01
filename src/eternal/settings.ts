@@ -456,6 +456,8 @@ export interface EternalSettings {
   /** Core 4.0.0 (drawing 43): the YouTube page's last tab, and videos he said aren't of interest (id → when, kept 30 days at most). */
   youtubeTab?: "home" | "subscriptions" | "later" | "all";
   youtubeHidden?: Record<string, number>;
+  /** Core 4.1.0 (M41Tube): Home's rows on the YouTube page, in his order, and the ones he turned off. */
+  youtubeRows?: { order: string[]; off: string[] };
   /** Core 4.0.0 (his 3.5.0 tour 8, "Messages not integrated"): he chose about Xbox messages (turned them on or off, or "Not
    *  now" on the Xbox page's first row), so the page stops offering "Turn on messages". */
   xboxMessagesAsked?: boolean;
@@ -684,6 +686,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   appsInOrbit: false,
   youtubeTab: "home",
   youtubeHidden: {},
+  youtubeRows: { order: [], off: [] },
   xboxMessagesAsked: false,
   healthForgotten: [],
 };

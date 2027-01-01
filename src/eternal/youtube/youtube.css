@@ -1,7 +1,7 @@
 /* Core 4.0.0 (drawing 43 M35YouTube): Core's own YouTube page. Sizes from the drawing at 1920x1080 (1rem = 16 px); black page,
    no filled boxes, the focus ring and the short white line as everywhere in Core. Motion: transform and opacity only, on the
    shared tokens (look/motion.css); Reduce Motion fades instead. */
-.core-yt { position: absolute; inset: 0; overflow: hidden; --core-yt-step-big: 36.5rem; --core-yt-step: 27.375rem; }
+.core-yt { position: absolute; inset: 0; overflow: hidden; --core-yt-step-big: 36.5rem; --core-yt-step: 27.375rem; --core-yt-step-channel: 15.625rem; }
 
 /* The tabs, in the top line beside Orbit's mark: L1, Home, Subscriptions, Watch later, All of YouTube, R1. */
 .core-yt-tabs { position: absolute; z-index: 2; left: 18.75rem; top: 2.125rem; height: 2.875rem; display: flex; align-items: center; gap: .25rem; }
@@ -24,7 +24,7 @@
 @keyframes core-yt-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .core-yt-rows { animation-name: core-yt-fade; } .core-yt-track { transition: none; } }
 :root.core-reduced-motion .core-yt-rows { animation-name: core-yt-fade; }
-.core-yt-row { margin-bottom: 4.375rem; }
+.core-yt-row { margin-bottom: 4.375rem; scroll-margin: .75rem 0 2.5rem; }
 .core-yt-row.is-untitled { margin-top: -2.25rem; }
 .core-yt-head { margin: 0 0 .9375rem; font-size: 1.75rem; line-height: 1.25; font-weight: 650; color: rgb(244 244 241 / .72); }
 .core-yt-track { display: flex; gap: 2.5rem; padding: .375rem; margin: -.375rem; transition: translate var(--core-dur-3, 320ms) var(--core-ease-std, cubic-bezier(.2, 0, 0, 1)); }
@@ -64,3 +64,23 @@
 .core-yt-mark svg { width: 100%; height: 100%; fill: currentColor; }
 .core-yt-all-title { font-size: 2rem; font-weight: 700; color: #f4f4f1; }
 .core-yt-all-sub { font-size: 1.25rem; font-weight: 550; line-height: 1.45; color: rgb(244 244 241 / .66); }
+
+/* Core 4.1.0 (drawing 107 M41Tube): the small words beside a row's name, a live badge, the channels' rounds and a channel's page. */
+.core-yt-head small { margin-left: 1rem; font-size: 1.25rem; font-weight: 550; color: rgb(244 244 241 / .5); }
+.core-yt-badge.is-live { background: var(--core-crimson, #E0314A); }
+.core-yt-channel { all: unset; position: relative; flex: none; display: grid; justify-items: center; width: 13.125rem; cursor: pointer; }
+.core-yt-face { position: relative; display: block; width: 8.25rem; height: 8.25rem; border-radius: 50%; overflow: hidden; background: #000; }
+.core-yt-face img.core-yt-img { width: 100%; height: 100%; object-fit: cover; }
+.core-yt-letter { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3.25rem; font-weight: 700; color: #f4f4f1; }
+.core-yt-channel.is-focused .core-yt-face { box-shadow: 0 0 0 .25rem #000, 0 0 0 .4375rem var(--accent, #E0314A), 0 0 1.75rem var(--ui-accent-glow, rgb(224 49 74 / .35)); }
+.core-yt-live { position: absolute; top: 7.1rem; padding: 0 .85rem; height: 1.75rem; line-height: 1.75rem; border-radius: 999px; background: var(--core-crimson, #E0314A);
+  box-shadow: 0 0 0 .25rem #000; font-size: 1.0625rem; font-weight: 700; color: #f4f4f1; }
+.core-yt-channel-name { max-width: 100%; margin-top: 1rem; font-size: 1.3125rem; line-height: 1.25; font-weight: 650; color: #f4f4f1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-yt-sub-head { position: absolute; z-index: 2; left: 6.5rem; top: 7.5rem; display: flex; align-items: center; gap: 1.75rem;
+  animation: core-yt-in var(--core-dur-3, 320ms) var(--core-ease-out, cubic-bezier(.16, 1, .3, 1)) both; }
+.core-yt-sub-head h1 { margin: 0; font-size: 3rem; line-height: 1.15; font-weight: 700; color: #f4f4f1; max-width: 80rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-yt-sub-head small { display: block; margin-top: .35rem; min-height: 1.6rem; font-size: 1.3125rem; font-weight: 550; color: rgb(244 244 241 / .62); }
+.core-yt-rows.is-sub { top: 17.5rem; }
+.core-yt-empty.is-sub { top: 18rem; }
+@media (prefers-reduced-motion: reduce) { .core-yt-sub-head { animation-name: core-yt-fade; } }
+:root.core-reduced-motion .core-yt-sub-head { animation-name: core-yt-fade; }

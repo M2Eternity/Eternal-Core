@@ -102,10 +102,12 @@ const flat = (sections: SheetSection[]) => sections.flatMap((section) => section
  * The sheet. Mount it while open (`open`), or always with `open` false so it can slide out. `priority` defaults to the
  * modal layer, so it sits over the page that opened it.
  */
-export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed, lead, fit, page }: {
+export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed, lead, fit, page, onRow }: {
   open: boolean;
   /** 4.1.0 (board M41Sort): which step of the sheet this is; a new one starts on its own `initialId` without the sheet sliding again. */
   page?: string;
+  /** 4.1.0 (M41Tube): told which row is in focus, for a sheet whose rows can be held and moved (youtube/RowsSheet.tsx). */
+  onRow?: (id: string) => void;
   /** 3.5.0 (board T34Activities, "X opens a menu only as tall as its choices"): the sheet ends under its last row. */
   fit?: boolean;
   title?: string;
@@ -130,12 +132,13 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease }}>
     <div className="core-sheet-scrim" onClick={onClose} aria-hidden="true" />
     <motion.section className={`core-sheet${fit ? " is-fit" : ""}`} role="dialog" aria-label={title ?? t("Options")} {...sheetSlide(reduced)}>
-      <SheetBody key={page} title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} />
+      <SheetBody key={page} title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} onRow={onRow} />
     </motion.section>
   </motion.div>}</AnimatePresence>, (host ?? document).body);
 }
 
-function SheetBody({ title, context, sections, onClose, note, priority, initialId, lead }: {
+function SheetBody({ title, context, sections, onClose, note, priority, initialId, lead, onRow }: {
+  onRow?: (id: string) => void;
   title?: string; context?: string; sections: SheetSection[]; onClose: () => void; note?: ReactNode; priority: number; initialId?: string; lead?: ReactNode;
 }) {
   const rows = flat(sections);
@@ -143,6 +146,8 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
   const [focus, setFocus] = useState(() => (rows[startAt]?.disabled ? rows.findIndex((row) => !row.disabled) : startAt));
   const at = Math.max(0, Math.min(focus, rows.length - 1));
   const current = rows[at];
+  const rowId = current?.id;
+  useEffect(() => { if (rowId) onRow?.(rowId); }, [rowId]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useRef<HTMLDivElement>(null);
   // Core 3.4.0 (code check N0563): a sheet sliding out answers nothing, so a quick second A can't run a row twice
   // (a toggle would undo itself); the press stops at the sheet instead of reaching the page under it.
