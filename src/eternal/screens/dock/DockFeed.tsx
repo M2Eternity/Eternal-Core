@@ -27,9 +27,11 @@ import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
 import { useDockHands, useDockKept, useDockPage, useDockReady } from "./dockPage";
 import { DOCK_FEEDERS } from "./feeders.ts"; // Core 4.0.0: every slice's feeder for the monitor's pages
+import { playerMoving } from "../../../accentFade";
+import { partSender, waitsForHim } from "./feedParts.ts"; // Core 4.1.0
 import { DockHands } from "./DockHands"; // Core 3.4.0 (tour 10 to 12, M34Dock)
 import { isAdult } from "../../adult/adult"; // Core 3.5.0
-import { dockDraws, dockRefusal, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
+import { dockDraws, dockRefusal, dockShows, dockWord, endsAt, idleStage, pickPage, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null;
   /** Core 4.0.0 (tour 23): a check that couldn't measure will be tried once more in the next game (dock.rs). */
@@ -54,6 +56,12 @@ export async function measureDock(autoSession?: string): Promise<DockGate> {
 }
 
 const SEND_MS = 1000;
+// Core 4.1.0 (4.0.1 tour, item 28): asked once, not at every look; only the parts that changed are sent.
+const HOUR12 = !/^h2[34]$/.test(new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle ?? "h12");
+const REDUCED = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+const toMonitor = () => partSender((message) => {
+  void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-feed", message)).catch(() => {});
+});
 const NO_YTM_LYRICS = { state: "idle", lines: [] as string[], source: null };
 
 /** Mounted once in the main window (CoreViews.tsx). */
@@ -92,7 +100,7 @@ function DockLive() {
   const gate = useDock((state) => state.gate);
   const running = useStore((state) => state.running);
   const games = useStore((state) => state.games);
-  const hour12 = !/^h2[34]$/.test(new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle ?? "h12");
+  const hour12 = HOUR12;
   const playing = gamesRunning({ running, games });
   const session = playing[0];
   const game = session ? games.find((entry) => entry.id === session.id) : undefined;
@@ -123,7 +131,8 @@ function DockLive() {
   const { reading } = useFps(draws && beside);
   const trouble = useSecond((state) => state.trouble);
   const [tick, setTick] = useState(0);
-  const sent = useRef<Feed | null>(null);
+  const sent = useRef<ReturnType<typeof partSender>>(undefined);
+  sent.current ??= toMonitor();
   const songPlayedAt = useRef(0); // Core 3.5.0 (media slice, tour 19)
   const lastSent = useRef(0);
   const slept = useRef(false);
@@ -154,7 +163,7 @@ function DockLive() {
       listen<DockGate>("core-dock-gate", ({ payload }) => useDock.setState({ gate: payload })),
       listen<{ shown: boolean }>("core-dock", ({ payload }) => useDock.setState({ shown: !!payload?.shown })),
       // Core 4.0.0 (code check N1413): the dock's window listens now; what was sent before it did is sent again at once.
-      listen("core-dock-ready", () => { sent.current = null; useDockReady.setState({ at: Date.now() }); setTick((value) => value + 1); }),
+      listen("core-dock-ready", () => { sent.current?.reset(); lastSent.current = 0; useDockReady.setState({ at: Date.now() }); setTick((value) => value + 1); }),
     ])).then((stops) => { const stop = () => stops.forEach((each) => each()); if (live) off = stop; else stop(); }, () => {});
     return () => { live = false; off(); };
   }, []);
@@ -182,6 +191,8 @@ function DockLive() {
 
   useEffect(() => {
     if (!draws) { useSecond.setState({ dockWord: null }); useDockPage.setState({ page: null }); return; }
+    // Core 4.1.0 (item 28): while he moves on the TV the monitor waits (the next second's look sends it).
+    if (!hands && waitsForHim(playerMoving(), lastSent.current, Date.now())) return;
     const song = player.current;
     const at = song && lyrics.synced ? lineAt(lyrics.lines, song.position * 1000) : -1;
     const line = at >= 0 ? lyrics.lines[at]?.text ?? null : null;
@@ -198,7 +209,7 @@ function DockLive() {
     const now = new Date();
     const art = (list: string[] | undefined) => list?.find(Boolean) ?? null;
     const feed: Feed = {
-      page, look, besideGame: beside, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, hour12,
+      page, look, besideGame: beside, reduced: !!REDUCED?.matches, hour12,
       idle: idleStage(page, quiet),
       weather: weather ? { temp: weather.temperature, sky: t(weatherConditionName(weather.code)) } : null,
       resume: suspended.filter((entry) => !isAdult(entry.id)).slice(0, 3).map((entry) => ({ name: games.find((g) => g.id === entry.id)?.name ?? entry.title, ago: agoText(entry.suspendedAt) })), // 3.5.0: never an adult game
@@ -226,10 +237,8 @@ function DockLive() {
       void monitorDo("sleep").then(() => { slept.current = true; asking.current = false; },
         () => { asking.current = false; sleepAgainAt.current = Date.now() + 60_000; });
     } else if (feed.idle !== "black" && slept.current) wakeMonitor("the dock woke");
-    if (sameFeed(sent.current, feed) && Date.now() - lastSent.current < 10_000) return;
-    sent.current = feed;
+    sent.current!.push(feed);
     lastSent.current = Date.now();
-    void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-feed", feed)).catch(() => {});
   }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics, mpvFull, hands, scale, news, chat, firstPage, lastPages, kept]);
   return null;
 }

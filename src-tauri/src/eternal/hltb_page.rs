@@ -123,6 +123,7 @@ fn hidden_window(app: &AppHandle, url: Url) -> Result<tauri::WebviewWindow, Stri
         .initialization_script(CAPTURE)
         .on_navigation(allowed).on_new_window(|_, _| NewWindowResponse::Deny);
     if let Some(args) = crate::login_window::browser_args(app) { builder = builder.additional_browser_args(args); }
+    let _making = crate::eternal::hidden_view::making("HowLongToBeat's hidden page"); // Core 4.1.0 (item 27): named for the watch
     let window = builder.build().map_err(|error| format!("couldn't open the page ({error})"))?;
     #[cfg(target_os = "windows")]
     if let Ok(hwnd) = window.hwnd() {

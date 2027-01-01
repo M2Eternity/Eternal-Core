@@ -210,7 +210,7 @@ pub(crate) async fn read_collection(
     if interactive {
         builder = crate::login_window::configure(app, builder);
     }
-    let view = builder.build().map_err(|_| ERROR)?;
+    let view = { let _making = crate::eternal::hidden_view::making("a store's library page"); builder.build().map_err(|_| ERROR)? }; // Core 4.1.0 (item 27): named for the watch
     if interactive {
         crate::login_window::track(&view);
     }

@@ -2615,6 +2615,7 @@ mod native {
                     // Core 2.4.0: a Steam Controller's "…" button arrives as bit 26 (eternal::pads::QUICK_ACCESS_BIT), not MISC1.
                     let buttons = crate::eternal::pads::report_buttons(pad.identity.steam_controller(), buttons);
                     let axes = std::array::from_fn(|index| axis(pad.handle, index as c_int));
+                    crate::eternal::hidden_view::pad_seen(buttons, &axes); // Core 4.1.0 (item 27): no hidden page is made while he moves
                     // A PlayStation pad in enhanced Bluetooth mode can be absent in WebView2.
                     // SDL already reads it here. It keeps ownership of the Home gesture below.
                     // The TV also reads the raw pad. Do not queue its Back for the main view,

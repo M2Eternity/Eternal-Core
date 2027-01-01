@@ -4919,6 +4919,8 @@ pub fn run() {
                     news_article::close_window(window.app_handle());
                     eternal::hltb_page::close_window(window.app_handle()); // Core: HowLongToBeat's hidden page
                     steam_update_client::chat::web::close_window(window.app_handle());
+                    eternal::steam_reader::close_window(window.app_handle()); // Core 4.1.0: the kept hidden pages
+                    eternal::steam_web_read::close_window(window.app_handle()); // Core 4.1.0
                     if let Some(spotify) = window.try_state::<spotify_connect::SpotifyConnect>() { spotify.stop(); }
                 }
                 runtime_icon::clear();

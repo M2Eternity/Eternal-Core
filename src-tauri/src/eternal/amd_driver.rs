@@ -197,20 +197,33 @@ pub struct Watch {
     pub boot: u64,
     /// A restart happened during the watch.
     pub restarted: bool,
+    /// Core 4.1.0 (4.0.1 tour, item 31): when AMD Software's window was last up (0: not seen yet).
+    pub app_seen: u64,
 }
 
 /// What the three signs say now.
 #[derive(Clone, Debug, Default)]
-pub struct Signs { pub installer: bool, pub log_written: bool, pub version: Option<String>, pub now: u64, pub boot: u64 }
+pub struct Signs { pub installer: bool, pub log_written: bool, pub version: Option<String>, pub now: u64, pub boot: u64,
+    /// AMD Software's own window is open.
+    pub app: bool }
 
 /// After the installer and its log go quiet this long with the version unchanged, it's waiting for a restart.
 pub const QUIET_S: u64 = 90;
-/// AMD Software opened but nothing installs this long: the watch ends quietly.
-pub const WAITING_S: u64 = 30 * 60;
+/// AMD Software opened but nothing installs this long: the watch ends quietly. Core 4.1.0 (4.0.1 tour, item 31: 190 looks, one
+/// every 3 seconds, and still going): ten minutes, half an hour before.
+pub const WAITING_S: u64 = 10 * 60;
+/// Core 4.1.0: AMD Software was closed and nothing installs this long after (it can close itself as its installer starts).
+pub const CLOSED_S: u64 = 30;
 /// After a restart, the installer may go on (a factory reset): this long without a sign and the version unchanged, it ends.
-pub const AFTER_RESTART_S: u64 = 15 * 60;
+pub const AFTER_RESTART_S: u64 = 10 * 60;
 /// "Restart to finish" is said for at most a day.
 pub const RESTART_S: u64 = 24 * 3600;
+
+/// Core 4.1.0 (item 31): whether Core still looks. "Restart to finish" stays on the row for its day, but after ten quiet
+/// minutes nothing more can change before the restart, so the looking stops there; Core's next start looks again.
+pub fn looks(watch: &Watch, now: u64) -> bool {
+    live(watch) && (watch.phase != "restart" || now.saturating_sub(watch.last_sign.max(watch.started)) < WAITING_S)
+}
 
 pub fn live(watch: &Watch) -> bool { matches!(watch.phase.as_str(), "waiting" | "installing" | "restart") }
 
@@ -233,11 +246,13 @@ pub fn step(watch: &Watch, signs: &Signs) -> Watch {
         next.last_sign = signs.now;
         return next;
     }
+    if signs.app { next.app_seen = signs.now; }
     let quiet = signs.now.saturating_sub(next.last_sign.max(watch.started));
+    let closed = !signs.app && watch.app_seen != 0 && signs.now.saturating_sub(watch.app_seen) >= CLOSED_S;
     match watch.phase.as_str() {
         _ if next.restarted && quiet >= AFTER_RESTART_S => next.phase = "idle".into(),
         "installing" if !next.restarted && quiet >= QUIET_S => next.phase = "restart".into(),
-        "waiting" if quiet >= WAITING_S => next.phase = "idle".into(),
+        "waiting" if quiet >= WAITING_S || (closed && !next.restarted) => next.phase = "idle".into(),
         "restart" if signs.now.saturating_sub(watch.started) >= RESTART_S => next.phase = "idle".into(),
         _ => {}
     }
@@ -288,6 +303,12 @@ fn installer_running(signers: &mut std::collections::HashMap<String, Option<Stri
 #[cfg(not(windows))]
 fn installer_running(_signers: &mut std::collections::HashMap<String, Option<String>>) -> bool { false }
 
+/// AMD Software's window is open (its program stays behind in the tray once closed, so the window is what counts).
+#[cfg(windows)]
+fn app_open() -> bool { !crate::launcher::main_windows(&crate::eternal::procs::pids_named("RadeonSoftware.exe")).is_empty() }
+#[cfg(not(windows))]
+fn app_open() -> bool { false }
+
 /// Windows' Authenticode signer of a file, when the signature is valid (asked of PowerShell, with no window).
 #[cfg(windows)]
 fn signer_of(path: &str) -> Option<String> {
@@ -332,15 +353,16 @@ pub fn watch(app: tauri::AppHandle, fresh: Option<(Option<String>, Option<String
         loop {
             std::thread::sleep(std::time::Duration::from_secs(3));
             let signs = Signs { installer: installer_running(&mut signers), log_written: log_written(&mut log_size),
-                version: installed().and_then(|driver| driver.version), now: now_s(), boot: boot_s() };
+                version: installed().and_then(|driver| driver.version), now: now_s(), boot: boot_s(), app: app_open() };
             let next = step(&current, &signs);
-            if next != current {
+            let seen_only = Watch { app_seen: current.app_seen, ..next.clone() } == current; // 4.1.0: nothing to keep or tell
+            if seen_only { current = next; } else {
                 if next.phase != current.phase { crate::log::info(&format!("[core:driver] AMD Software: {} -> {}", current.phase, next.phase)); }
                 keep(&next);
                 let _ = app.emit(WATCH_EVENT, &next);
                 current = next;
             }
-            if !live(&current) { break; }
+            if !looks(&current, now_s()) { crate::log::info(&format!("[core:driver] stopped following AMD Software ({})", current.phase)); break; }
         }
         WATCHING.store(false, std::sync::atomic::Ordering::Release);
     });
@@ -386,6 +408,22 @@ mod tests {
     fn opening_amd_software_and_doing_nothing_ends_quietly() {
         assert_eq!(step(&at("waiting"), &signs(1_000 + WAITING_S - 1)).phase, "waiting");
         assert_eq!(step(&at("waiting"), &signs(1_000 + WAITING_S)).phase, "idle");
+    }
+
+    #[test]
+    fn the_looking_stops_when_amds_app_closes_or_after_ten_minutes() {
+        let open = step(&at("waiting"), &Signs { app: true, ..signs(1_060) });
+        assert_eq!((open.phase.as_str(), open.app_seen), ("waiting", 1_060));
+        assert_eq!(step(&open, &signs(1_060 + CLOSED_S - 1)).phase, "waiting", "it can close itself as the installer starts");
+        assert_eq!(step(&open, &signs(1_060 + CLOSED_S)).phase, "idle");
+        assert_eq!(step(&open, &Signs { installer: true, ..signs(1_060 + CLOSED_S) }).phase, "installing");
+        assert_eq!(step(&at("waiting"), &signs(1_300)).phase, "waiting", "its window never seen: the ten minutes decide");
+        assert_eq!(WAITING_S, 600);
+        let mut restart = at("restart");
+        restart.last_sign = 2_000;
+        assert!(looks(&restart, 2_000 + WAITING_S - 1));
+        assert!(!looks(&restart, 2_000 + WAITING_S), "the row keeps saying it; Core stops looking");
+        assert!(live(&restart) && !looks(&at("idle"), 1_001));
     }
 
     #[test]

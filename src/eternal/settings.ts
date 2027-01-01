@@ -685,8 +685,13 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   healthForgotten: [],
 };
 
+/** Core 4.1.0 (4.0.1 tour, item 28): put together once for each change of the settings, not at every call. The monitor's
+ *  feed asked it for each game of the library, several times a second's round. Read only, as it always was. */
+let merged: { of: EternalSettings | undefined; all: Required<EternalSettings> } | null = null;
 export function eternalSettings(): Required<EternalSettings> {
-  return { ...ETERNAL_DEFAULTS, ...(useStore.getState().settings?.aster?.eternal ?? {}) };
+  const of = useStore.getState().settings?.aster?.eternal;
+  if (!merged || merged.of !== of) merged = { of, all: { ...ETERNAL_DEFAULTS, ...(of ?? {}) } };
+  return merged.all;
 }
 
 export function useEternal<K extends keyof EternalSettings>(key: K): Required<EternalSettings>[K] {

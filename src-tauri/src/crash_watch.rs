@@ -462,7 +462,7 @@ fn held_by() -> String {
 
 /// Core 3.3.0 (N1): the page command running now and for how many seconds, for eternal/main_watch.rs.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn running_command() -> Option<(String, u64)> {
+pub(crate) fn running_command() -> Option<(String, u64)> {
     RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(command, since)| (command.clone(), since.elapsed().as_secs()))
 }
 

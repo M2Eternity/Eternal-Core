@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { isTauri, toSrc } from "../../../api";
 import { t } from "../../../i18n";
 import { noticeText, notify, removeNotification, useNotifications } from "../../../notifications";
+import type { Game } from "../../../types";
 import { gamesRunning, launch, openGameDetails, switchTo, useStore } from "../../../store";
 import { coreLog } from "../../downloads/log";
 import { useAchievementLists } from "../../achievements/data";
@@ -42,9 +43,12 @@ import { useDockHands, useDockKept, useDockReady } from "./dockPage";
 import { autoCheckDue, CHAT_CHOICES, FIRST_CHOICES, friendOrder, NEWS_CHOICES, noticeAct, startList, timeLeft, type DockExtra, type DockFriend,
   type DockFriendsData, type DockNoticesData, type DockWindow } from "./rules.ts";
 import { DOCK_ACTION_EVENT } from "./pages/contract.ts";
-import { isAdult, notAdult, notAdultIds } from "../../adult/adult"; // Core 3.5.0 (drawing 61)
+import { isAdult, notAdult, notAdultIds, useAdult } from "../../adult/adult"; // Core 3.5.0 (drawing 61)
+import { playerMoving } from "../../../accentFade";
+import { partSender, remembered, waitsForHim } from "./feedParts.ts"; // Core 4.1.0 (4.0.1 tour, item 28)
 
 const SEND_MS = 1000;
+const minute = () => Math.floor(Date.now() / 60_000);
 const clock = (seconds: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(seconds * 1000);
 
 /** Core 4.0.0 (tour 23): the game session the check last tried in (its id and start), so it tries at most once in each game; a
@@ -56,6 +60,61 @@ type FriendState = Pick<DockFriendsData, "sent" | "listening" | "heard">;
 const friendState: FriendState = { sent: null, listening: null, heard: null };
 const friendListeners = new Set<() => void>();
 const setFriendState = (patch: Partial<FriendState>) => { Object.assign(friendState, patch); friendListeners.forEach((each) => each()); };
+
+/** Core 4.1.0 (item 28): what the monitor's pages are made of, each piece worked out again only when what it reads changed
+ *  (the last argument, the minute, keeps "5 min ago" and a changed language right). */
+const artOf = (list: string[] | undefined) => { const path = list?.find(Boolean); return path ? toSrc(path) : null; };
+const parts = {
+  byId: remembered((games: readonly Game[]) => new Map(games.map((game) => [game.id, game]))),
+  unlocked: remembered((list: readonly { name: string; unlocked?: boolean; unlockedAt?: number | null }[] | undefined) =>
+    (list ?? []).filter((item) => item.unlocked).sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0))),
+  start: remembered((games: readonly Game[], suspended: readonly { id: string }[], _marks: unknown, _found: unknown, _minute: number) => {
+    const state = { games };
+    return startList(notAdult(state.games), notAdultIds(suspended.map((entry) => entry.id)), Date.now()) /* 3.5.0: never an adult game */
+      .map(({ game: entry, line }) => ({ id: entry.id, name: entry.name, line: t(line), art: artOf(entry.art.hero) ?? artOf(entry.art.cover) }));
+  }),
+  two: remembered((friends: readonly DockFriend[]) =>
+    friends.slice(0, 2).map((friend) => ({ key: friend.key, name: friend.name, avatar: friend.avatar, line: friend.line, playing: friend.playing }))),
+  /** The names of adult games, in small letters: never said of a friend either. */
+  adultNames: remembered((games: readonly Game[], _marks: unknown, _found: unknown) => games.filter((entry) => isAdult(entry)).map((entry) => entry.name.toLowerCase())),
+  friends: remembered((steam: ReturnType<typeof steamFriendsFeed.get>["friends"], steamOn: boolean, xbox: ReturnType<typeof useXboxFeed.getState>["friends"],
+    xboxSend: boolean, discord: NonNullable<ReturnType<typeof discordSnapshot>>["friends"] | undefined, adult: readonly string[], _minute: number): DockFriend[] => {
+      const out: DockFriend[] = [];
+      for (const friend of steam ?? []) {
+        if (friend.status === "offline") continue;
+        out.push({ key: `steam:${friend.key}`, net: "steam", name: friend.name, avatar: friend.avatar ?? null,
+          line: friend.game ? t("In {game}", { game: friend.game }) : t("Online"), playing: !!friend.game, message: steamOn, join: false });
+      }
+      for (const friend of xbox ?? []) {
+        if (friend.status === "offline") continue;
+        out.push({ key: `xbox:${friend.key}`, net: "xbox", name: friend.name, avatar: friend.avatar ?? null,
+          line: friend.game ? t("Playing {game}", { game: friend.game }) : t("Online"), playing: !!friend.game, message: xboxSend, join: false });
+      }
+      // Discord: what Aster's Discord page read last. Core has no way to send a Discord message from here: Open on the TV only.
+      for (const friend of discord ?? []) {
+        if (!friend.status || friend.status === "offline" || friend.bot) continue;
+        out.push({ key: `discord:${friend.id}`, net: "discord", name: friend.name, avatar: friend.avatar ?? null,
+          line: friend.gameName ? t("Playing {game}", { game: friend.gameName }) : t("Online"), playing: !!friend.gameName, message: false, join: false });
+      }
+      // Never name an adult game a friend plays here either (3.5.0's rule for every place that shows games).
+      return friendOrder(out.map((friend) => adult.length && adult.some((name) => friend.line.toLowerCase().includes(name))
+        ? { ...friend, line: t("Playing"), playing: true } : friend));
+  }),
+  notices: remembered((history: ReturnType<typeof useNotifications.getState>["history"], friends: readonly DockFriend[], _marks: unknown, _found: unknown, _minute: number): DockNoticesData => {
+      return { notices: history.filter((notice) => !(notice.media?.gameId && isAdult(notice.media.gameId))).slice(0, 12).map((notice) => {
+        const { act, word } = noticeAct(notice);
+        const title = noticeText(notice);
+        const xboxKey = xboxChatOf(notice);
+        const friend = act === "answer" ? (xboxKey ? `xbox:${xboxKey}` : friends.find((entry) => entry.name === title)?.key ?? null) : null;
+        const known = !!friend && friends.some((entry) => entry.key === friend && entry.message);
+        return { id: notice.id, title, line: notice.media?.detail ?? agoText(notice.at), act: act === "answer" && !known ? "open" : act,
+          word: act === "answer" && !known ? t("See it") : t(word), friend: known ? friend : null, gameId: notice.media?.gameId ?? null };
+      }) };
+  }),
+};
+const toMonitor = (channel: string) => partSender((message) => {
+  void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", channel, message)).catch(() => {});
+});
 
 export function DockHands() {
   const on = useEternal("dock");
@@ -76,8 +135,14 @@ export function DockHands() {
   const xbox = useXboxFeed((state) => state.friends);
   const listening = useVoice((state) => state.listening);
   const ready = useDockReady((state) => state.at);
-  const sent = useRef<Record<string, string>>({});
+  // Core 4.1.0 (item 28): one sender for each page's data, which only sends the parts that changed.
+  const send = useRef<Record<"now" | "friends" | "notices", ReturnType<typeof partSender>>>(undefined);
+  send.current ??= { now: toMonitor("core-dock-now"), friends: toMonitor("core-dock-friends"), notices: toMonitor("core-dock-notices") };
   const sentFor = useRef(0);
+  const sentAt = useRef(0);
+  // The song's place and the film's move all the time: read as they are when the pages are sent, never a reason to send.
+  const playing = useRef({ music, pip });
+  playing.current = { music, pip };
 
   // ---- Tour 11, 23: the speed check by itself, beside a game with the monitor on ----
   const sessionKey = session ? `${session.id}:${session.startedAt ?? 0}` : null;
@@ -113,22 +178,20 @@ export function DockHands() {
   useEffect(() => {
     if (!shown && !launching) return;
     // The dock's window came back (it said it listens): every channel is sent once more.
-    if (sentFor.current !== ready) { sent.current = {}; sentFor.current = ready; }
-    const send = (channel: string, value: unknown) => {
-      const text = JSON.stringify(value);
-      if (text === sent.current[channel]) return;
-      sent.current[channel] = text;
-      void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", channel, value)).catch(() => {});
-    };
+    const to = send.current!;
+    if (sentFor.current !== ready) { to.now.reset(); to.friends.reset(); to.notices.reset(); sentFor.current = ready; }
     const sendAll = () => {
+      sentAt.current = Date.now();
       const friends = buildFriends();
-      send("core-dock-now", buildNow(friends));
+      to.now.push(buildNow(friends));
       if (!shown) return;
-      send("core-dock-friends", { friends, dot: chatDot(), ...friendState } satisfies DockFriendsData);
-      send("core-dock-notices", buildNotices(friends));
+      to.friends.push({ friends, dot: chatDot(), ...friendState } satisfies DockFriendsData);
+      to.notices.push(buildNotices(friends));
     };
-    sendAll();
-    const timer = window.setInterval(sendAll, SEND_MS);
+    // Core 4.1.0 (item 28): a second's look costs next to nothing while nothing changed, and waits while he moves on the TV.
+    const look = () => { if (!waitsForHim(playerMoving(), sentAt.current, Date.now())) sendAll(); };
+    if (ready && sentAt.current < ready || launching) sendAll(); else look();
+    const timer = window.setInterval(look, SEND_MS);
     friendListeners.add(sendAll);
     return () => { window.clearInterval(timer); friendListeners.delete(sendAll); };
 
@@ -139,25 +202,26 @@ export function DockHands() {
       // Quick Resume entry or its launch.
       const shownGame = game && !isAdult(game) ? game : undefined;
       const kept = shownGame ? lists[shownGame.id] : undefined;
-      const unlocked = kept?.list.filter((item) => item.unlocked).sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0)) ?? [];
+      const unlocked = parts.unlocked(kept?.list);
       const summary = shownGame?.achievements;
       const achievements = shownGame && summary && summary.total > 0 ? {
         unlocked: summary.unlocked, total: summary.total, last: unlocked[0]?.name ?? null, lastAt: unlocked[0]?.unlockedAt ? clock(unlocked[0].unlockedAt) : null,
       } : null;
       const windows: DockWindow[] = [];
       for (const live of gamesRunning(state)) {
-        const entry = state.games.find((item) => item.id === live.id);
+        const entry = parts.byId(state.games).get(live.id);
         if (entry && !isAdult(entry)) windows.push({ id: `game:${entry.id}`, kind: "game", name: entry.name, line: t("On the TV"), art: art(entry.art.hero) ?? art(entry.art.cover) });
       }
+      const { music, pip } = playing.current;
       if (pip.active) windows.push({ id: "film", kind: "film", name: pip.title || t("Picture in picture"),
         line: [pip.playing === false ? t("Paused") : null, timeLeft(pip.position, pip.duration)].filter(Boolean).join(", ") || t("Playing"), art: null });
       for (const entry of suspended.filter((item) => !isAdult(item.id)).slice(0, 3)) {
-        const known = state.games.find((item) => item.id === entry.id);
+        const known = parts.byId(state.games).get(entry.id);
         windows.push({ id: `resume:${entry.id}`, kind: "resume", name: known?.name ?? entry.title, line: t("Suspended {ago}", { ago: agoText(entry.suspendedAt) }),
           art: known ? art(known.art.hero) ?? art(known.art.cover) : null });
       }
       const launch = launching ? (() => {
-        const entry = state.games.find((item) => item.id === launching.id);
+        const entry = parts.byId(state.games).get(launching.id);
         return entry && !isAdult(entry) ? { name: entry.name, art: art(entry.art.hero) ?? art(entry.art.cover) } : null;
       })() : null;
       const song = music.current;
@@ -165,52 +229,22 @@ export function DockHands() {
       const first = shownScores()[0]?.game;
       const tonight = first ? { title: t("{away} at {home}", { away: first.away.name, home: first.home.name }),
         line: stateText(first, (seconds) => t("Tonight at {time}", { time: clock(seconds) })) } : null;
-      const start = startList(notAdult(state.games), notAdultIds(suspended.map((entry) => entry.id)), Date.now()) /* 3.5.0: never an adult game */
-        .map(({ game: entry, line }) => ({ id: entry.id, name: entry.name, line: t(line), art: art(entry.art.hero) ?? art(entry.art.cover) }));
+      const start = parts.start(state.games, suspended, eternalSettings().adultMarks, useAdult.getState().found, minute());
       // Now's friends card: two, playing first (M40Page).
-      const two = friends.slice(0, 2).map((friend) => ({ key: friend.key, name: friend.name, avatar: friend.avatar, line: friend.line, playing: friend.playing }));
+      const two = parts.two(friends);
       return { achievements, friends: two, notices: [], windows: windows.slice(0, 3), launch, tonight, start,
         songAt: song && song.duration > 0 ? Math.min(1, Math.max(0, song.position / song.duration)) : null };
     }
 
     function buildFriends(): DockFriend[] {
-      const out: DockFriend[] = [];
-      const steamOn = useStore.getState().accounts?.steam?.connected === true;
-      for (const friend of steamFriendsFeed.get().friends ?? []) {
-        if (friend.status === "offline") continue;
-        out.push({ key: `steam:${friend.key}`, net: "steam", name: friend.name, avatar: friend.avatar ?? null,
-          line: friend.game ? t("In {game}", { game: friend.game }) : t("Online"), playing: !!friend.game, message: steamOn, join: false });
-      }
-      const xboxSend = xboxMessagesOn();
-      for (const friend of xbox ?? []) {
-        if (friend.status === "offline") continue;
-        out.push({ key: `xbox:${friend.key}`, net: "xbox", name: friend.name, avatar: friend.avatar ?? null,
-          line: friend.game ? t("Playing {game}", { game: friend.game }) : t("Online"), playing: !!friend.game, message: xboxSend, join: false });
-      }
-      // Discord: what Aster's Discord page read last. Core has no way to send a Discord message from here: Open on the TV only.
-      for (const friend of discordSnapshot()?.friends ?? []) {
-        if (!friend.status || friend.status === "offline" || friend.bot) continue;
-        out.push({ key: `discord:${friend.id}`, net: "discord", name: friend.name, avatar: friend.avatar ?? null,
-          line: friend.gameName ? t("Playing {game}", { game: friend.gameName }) : t("Online"), playing: !!friend.gameName, message: false, join: false });
-      }
-      // Never name an adult game a friend plays here either (3.5.0's rule for every place that shows games).
-      const adult = new Set(games.filter((entry) => isAdult(entry)).map((entry) => entry.name.toLowerCase()));
-      return friendOrder(out.map((friend) => adult.size && [...adult].some((name) => friend.line.toLowerCase().includes(name))
-        ? { ...friend, line: t("Playing"), playing: true } : friend));
+      return parts.friends(steamFriendsFeed.get().friends, useStore.getState().accounts?.steam?.connected === true, xbox, xboxMessagesOn(),
+        discordSnapshot()?.friends, parts.adultNames(games, eternalSettings().adultMarks, useAdult.getState().found), minute());
     }
 
     function buildNotices(friends: DockFriend[]): DockNoticesData {
-      return { notices: history.filter((notice) => !(notice.media?.gameId && isAdult(notice.media.gameId))).slice(0, 12).map((notice) => {
-        const { act, word } = noticeAct(notice);
-        const title = noticeText(notice);
-        const xboxKey = xboxChatOf(notice);
-        const friend = act === "answer" ? (xboxKey ? `xbox:${xboxKey}` : friends.find((entry) => entry.name === title)?.key ?? null) : null;
-        const known = !!friend && friends.some((entry) => entry.key === friend && entry.message);
-        return { id: notice.id, title, line: notice.media?.detail ?? agoText(notice.at), act: act === "answer" && !known ? "open" : act,
-          word: act === "answer" && !known ? t("See it") : t(word), friend: known ? friend : null, gameId: notice.media?.gameId ?? null };
-      }) };
+      return parts.notices(history, friends, eternalSettings().adultMarks, useAdult.getState().found, minute());
     }
-  }, [shown, launching, game, lists, history, pip, music, suspended, scores, xbox, ready, games]);
+  }, [shown, launching, game, lists, history, suspended, scores, xbox, ready, games]);
 
   // "Say it": the friends page shows that Core is listening.
   useEffect(() => { if (!listening && friendState.listening) setFriendState({ listening: null }); }, [listening]);
