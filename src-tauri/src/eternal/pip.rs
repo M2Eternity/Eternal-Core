@@ -78,9 +78,13 @@ pub(crate) async fn serial<T: Send + 'static>(work: impl FnOnce() -> T + Send + 
     receive.await.map_err(|_| "The window couldn't move".to_owned())
 }
 
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Corner { TopLeft, TopRight, BottomLeft, BottomRight }
+impl Corner {
+    /// Its name in the log (4.1.0).
+    pub fn word(self) -> &'static str { match self { Corner::TopLeft => "top left", Corner::TopRight => "top right", Corner::BottomLeft => "bottom left", Corner::BottomRight => "bottom right" } }
+}
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
@@ -430,6 +434,7 @@ pub(crate) fn glide_point(from: Rect, to: Rect, t: f64) -> (i32, i32) {
 /// for meanwhile. The page plays its own entrance when it hears "core-pip-revealed".
 pub(crate) fn reveal(app: &AppHandle, why: &str) {
     if SHOWN.swap(true, Ordering::AcqRel) || !is_open() { return; }
+    super::pip_stage::end(); // 4.1.0: the big picture that shrank into this place goes, under the window
     let Some(window) = app.get_webview_window(LABEL) else { return };
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
@@ -453,6 +458,8 @@ fn reveal_later(app: &AppHandle) {
     let opening = KEEPER.load(Ordering::Acquire);
     let _ = std::thread::Builder::new().name("core-pip-reveal".into()).spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(REVEAL_WAIT_MS));
+        // 4.1.0: while the big picture still plays in its place, a slow first frame has longer: nothing is missing meanwhile.
+        if super::pip_stage::active() { std::thread::sleep(std::time::Duration::from_millis(3500)); }
         if KEEPER.load(Ordering::Acquire) == opening { reveal(&app, "no first frame after 2.5 s; shown anyway"); }
     });
 }
@@ -817,6 +824,9 @@ pub(crate) fn reassert() {
         if hwnd != 0 { raise(hwnd as isize); }
     }
 }
+/// 4.1.0: the window itself, 0 when there is none (pip_stage.rs).
+#[cfg(windows)]
+pub(crate) fn window_handle() -> isize { if is_open() { PIP_HWND.load(Ordering::Acquire) as isize } else { 0 } }
 static PIP_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 #[cfg(windows)]
@@ -866,6 +876,7 @@ fn covering(hwnd: isize, main: isize) -> Option<isize> {
 /// the video to carry on full screen.
 pub(crate) fn close(app: &AppHandle, front: bool) {
     OPEN.store(false, Ordering::Release);
+    super::pip_stage::end(); // 4.1.0
     SHOWN.store(true, Ordering::Release); // 3.3.0 (W1)
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
     BIG.store(false, Ordering::Release);

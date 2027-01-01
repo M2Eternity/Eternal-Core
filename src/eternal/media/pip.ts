@@ -75,12 +75,15 @@ export type PipState = {
   game?: string | null;
   balance?: number;
   placeKept?: boolean;
+  /** 4.1.0 (M41Pip): YouTube won't show this video in the small window, in words; the sound goes on. */
+  refused?: string;
 };
 export type PipCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type PipSize = "small" | "medium" | "large";
 export type PipCommand = "report" | "play-pause" | "back-10" | "forward-10" | "corner" | "size" | "close" | "big" | "full" | "next"
   | "subtitles" | "audio"
-  /** 3.4.0: onto the monitor, or back to the TV. */ | "monitor" | "tv";
+  /** 3.4.0: onto the monitor, or back to the TV. */ | "monitor" | "tv"
+  /** 4.1.0 (M41Pip): YouTube refused: its page full screen, or only the sound. */ | "open-page" | "just-listen";
 
 const CORNER_NAMES: Record<PipCorner, string> = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
 const SIZE_NAMES: Record<PipSize, string> = { small: "Small", medium: "Medium", large: "Large" };

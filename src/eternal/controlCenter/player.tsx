@@ -16,7 +16,7 @@ import { HoldRing, usePressHold } from "../hold";
 import { CONFIRM_MS, WidgetOptionsSheet, useWidgetOptions, type SheetRow } from "./options";
 import "./widgets23.css";
 import { sendPipBalance, sendPipCommand, sendPipVolume, usePipState, PIP_COMMAND_EVENT, type PipState } from "../media/pip";
-import { BALANCE_STEP, balanceLine, balanceZone, placeWords } from "../media/pipGames"; // Core 4.0.0 (tour 19, drawing 72)
+import { BALANCE_STEP, balanceLine, balanceZone, nextBalance, placeWords } from "../media/pipGames"; // Core 4.0.0 (tour 19, drawing 72)
 import "./pipBalance.css";
 import { setEternal, useEternal } from "../settings";
 import { useStore } from "../../store";
@@ -234,11 +234,17 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
 /** The video's options (X): where it sits and how big, its subtitles and audio, and Close the video. */
 function videoRows(pip: PipMore, flash: (what: "corner" | "size") => void): SheetRow[] {
   return [
-    { id: "corner", title: t("Corner"), icon: ICONS.pip, value: t(CORNER_NAMES[pip.corner ?? "bottom-right"]), press: () => { sendPipCommand("corner"); flash("corner"); } },
+    // 4.1.0 (M41Pip): YouTube won't show it in the small window: its two answers first.
+    ...(pip.refused ? [{ id: "open-page", title: t("Open the page"), icon: ICONS.pip, sub: t(pip.refused), press: () => sendPipCommand("open-page") },
+      { id: "listen", title: t("Just listen"), icon: ICONS.note, press: () => sendPipCommand("just-listen") }] : []),
+    { id: "corner", title: t("Place"), sub: pip.game !== undefined ? placeWords({ corner: pip.corner ?? "bottom-right", size: pip.size ?? "medium" }, !!pip.placeKept, pip.game).title : undefined, icon: ICONS.pip, value: t(CORNER_NAMES[pip.corner ?? "bottom-right"]), press: () => { sendPipCommand("corner"); flash("corner"); } },
     { id: "size", title: t("Size"), icon: ICONS.scale, value: t(SIZE_NAMES[pip.size ?? "medium"]), press: () => { sendPipCommand("size"); flash("size"); } },
     // 3.4.0 (his 26 Dec words: "in PIP options second screen should be a choice"): only while the monitor is on.
-    ...(pip.onMonitor ? [{ id: "screen", title: t("Move to the TV"), icon: ICONS.pip, sub: t("It's on the monitor now"), press: () => sendPipCommand("tv") }]
-      : pip.monitor ? [{ id: "screen", title: t("Second screen"), icon: ICONS.pip, sub: t("Fills the monitor; the controller stays on the TV"), press: () => sendPipCommand("monitor") }] : []),
+    // 4.1.0 (M41Pip): one row, "Show on", TV or Monitor; it carries on at the same second either way.
+    ...(pip.onMonitor || pip.monitor ? [{ id: "screen", title: t("Show on"), icon: ICONS.pip, value: t(pip.onMonitor ? "Monitor" : "TV"),
+      sub: t("Carries on at the same second"), press: () => sendPipCommand(pip.onMonitor ? "tv" : "monitor") }] : []),
+    ...(pip.game !== undefined ? [{ id: "louder", title: t("Which is louder"), icon: ICONS.speaker, value: t(balanceLine(pip.balance ?? 50)),
+      press: () => sendPipBalance(nextBalance(pip.balance ?? 50)) }] : []),
     { id: "subtitles", title: t("Subtitles"), icon: ICONS.subtitles, value: pip.subtitles ?? t("Off"), press: () => sendMore("subtitles") },
     { id: "audio", title: t("Audio"), icon: ICONS.speaker, value: pip.audio ?? t("Default"), press: () => sendMore("audio") },
     ...(pip.hasNext ? [{ id: "next", title: t("Next episode"), icon: ICONS.next, press: () => sendMore("next") }] : []),

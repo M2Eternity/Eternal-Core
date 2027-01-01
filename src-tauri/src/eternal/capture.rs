@@ -489,6 +489,10 @@ pub(crate) fn resume_picture(window: isize, pids: &[u32], path: &Path) -> Result
     }
 }
 
+/// Core 4.1.0 (M41Pip): a few low-resolution looks at a game's own window, `gap` apart, as how much detail each part holds
+/// (pip_corner.rs). Nothing is saved.
+pub(crate) fn looks(window: isize, count: usize, gap: Duration) -> Result<Vec<super::pip_corner::Look>, String> { win::looks(window, count, gap) }
+
 // Core 2.4.0: HDR screenshots tone mapped to SDR (his 2.3.0 tour, "blown out, too bright"); kept beside this file so the
 // shared module list in mod.rs doesn't change.
 #[path = "capture_hdr.rs"]
@@ -655,6 +659,53 @@ mod win {
             };
         }
         Err("Windows wouldn't capture its window".into())
+    }
+
+    // -- 4.1.0: a few looks at a window, kept only as how much detail each part holds (pip_corner.rs)
+
+    struct Looker { left: usize, gap: Duration, next: Instant, out: std::sync::mpsc::Sender<super::super::pip_corner::Look> }
+
+    impl GraphicsCaptureApiHandler for Looker {
+        type Flags = (usize, Duration, std::sync::mpsc::Sender<super::super::pip_corner::Look>);
+        type Error = Failure;
+        fn new(ctx: Context<Self::Flags>) -> Result<Self, Self::Error> {
+            Ok(Self { left: ctx.flags.0, gap: ctx.flags.1, next: Instant::now(), out: ctx.flags.2 })
+        }
+        fn on_frame_arrived(&mut self, frame: &mut Frame, control: InternalCaptureControl) -> Result<(), Self::Error> {
+            if Instant::now() < self.next { return Ok(()); }
+            self.next = Instant::now() + self.gap;
+            let mut buffer = frame.buffer()?;
+            let (width, height, pitch) = (buffer.width() as usize, buffer.height() as usize, buffer.row_pitch() as usize);
+            if let Some(look) = super::super::pip_corner::detail(buffer.as_raw_buffer(), width, height, pitch) { let _ = self.out.send(look); }
+            self.left = self.left.saturating_sub(1);
+            if self.left == 0 { control.stop(); }
+            Ok(())
+        }
+    }
+
+    pub(super) fn looks(window: isize, count: usize, gap: Duration) -> Result<Vec<super::super::pip_corner::Look>, String> {
+        if window == 0 { return Err("its window wasn't found".into()); }
+        for plain in [false, true] {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let item = windows_capture::window::Window::from_raw_hwnd(window as *mut std::ffi::c_void);
+            let settings = Settings::new(item,
+                if plain { CursorCaptureSettings::Default } else { CursorCaptureSettings::WithoutCursor },
+                if plain { DrawBorderSettings::Default } else { DrawBorderSettings::WithoutBorder },
+                SecondaryWindowSettings::Default, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default,
+                ColorFormat::Bgra8, (count.clamp(1, 8), gap, sender));
+            let control = match Looker::start_free_threaded(settings) {
+                Ok(control) => control,
+                Err(error) => { if plain { return Err(format!("Windows wouldn't show its window ({error:?})")); } continue; }
+            };
+            let until = Instant::now() + gap * count as u32 + Duration::from_millis(400);
+            let mut found = Vec::new();
+            while found.len() < count {
+                match receiver.recv_timeout(until.saturating_duration_since(Instant::now())) { Ok(look) => found.push(look), Err(_) => break }
+            }
+            let _ = control.stop();
+            return if found.is_empty() { Err("its window gave no picture in time".into()) } else { Ok(found) };
+        }
+        Err("Windows wouldn't show its window".into())
     }
 
     // -- a clip, with the game's own sound
@@ -1062,6 +1113,7 @@ mod win {
     use std::path::Path;
     pub(super) fn shot(_: isize, _: &Path) -> Result<(), String> { Err("Capture needs Windows".into()) }
     pub(super) fn screen_of(_: isize) -> isize { 0 }
+    pub(super) fn looks(_: isize, _: usize, _: Duration) -> Result<Vec<super::super::pip_corner::Look>, String> { Err("Capture needs Windows".into()) }
     pub(super) fn window_shot(_: isize, _: &Path) -> Result<&'static str, String> { Err("Capture needs Windows".into()) }
     pub(super) struct Session;
     pub(in super::super) struct Finished { pub frames: u64, pub how: &'static str, pub problem: Option<String> }

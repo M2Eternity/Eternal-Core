@@ -103,6 +103,8 @@ pub mod home_assistant;
 pub mod capture;
 pub mod captures;
 pub mod pip;
+pub mod pip_stage; // Core 4.1.0 (M41Pip): the big picture shrinks into the corner
+pub mod pip_corner; // Core 4.1.0 (M41Pip): the corner with the least on it
 pub mod pip_youtube; // Core 3.4.0 (tour 6): a podcast's video in Core's signed-in YouTube page, inside the small window
 pub mod duck_pending; // Core 3.4.0 (code check 54): a level lowered for an app that closed comes back when it does
 pub mod web_cookies; // Core 3.4.0 (tour 5): cookie reads that never hold the main thread
@@ -225,6 +227,7 @@ pub mod ra_guides; // Core 4.0.0 (guide slice, M40Guide): RetroAchievements' gui
 pub mod monitor_room; // Core 4.0.0 (room slice, drawings 79, 80, 82): brightness steps, 60/120 Hz, sleep after downloads, YouTube night mode
 pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's YouTube page (hash-prefix lookup)
 pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
+pub mod youtube_more; // Core 4.1.0 (M41Tube): For you, playlists, More like, a channel's page
 pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
 pub mod lossless_room; // Core 4.0.0 (tour 18): Lossless Scaling's own program closed quietly for the direct way, or its shortcut beside it
 pub mod hidden_view; // Core 4.1.0 (tour 27): hidden pages made one at a time, in a still moment, and named for the watch
@@ -1419,6 +1422,13 @@ async fn pip_youtube_do(app: AppHandle, action: String, by: Option<f64>, level: 
 }
 
 /// Core 3.5.0 (tour 20): the YouTube page's video in picture in picture: seconds in, length, playing (None: no page yet).
+/// Core 4.1.0 (M41Pip): whether YouTube refuses the video in the small window ("check", "unplayable"); with `hide`, its page
+/// goes and the window says so in Core's words.
+#[tauri::command]
+async fn pip_youtube_refusal(app: AppHandle, hide: Option<bool>) -> Option<&'static str> {
+    if hide == Some(true) { let _ = pip::serial(move || pip_youtube::close(&app)).await; return None; }
+    pip_youtube::refusal(&app).await
+}
 #[tauri::command]
 async fn pip_youtube_time(app: AppHandle) -> Option<(f64, f64, bool)> { pip_youtube::time(&app).await }
 
@@ -1432,6 +1442,13 @@ async fn pip_youtube_fit(app: AppHandle, share: Option<f64>) -> Result<(), Strin
                 .map(|(size, scale)| f64::from(size.height) / scale * value.min(0.5)));
         pip_youtube::fit(&app, bottom)
     }).await?
+}
+
+/// Core 4.1.0 (M41Pip): the big picture itself shrinks into the small window's place (pip_stage.rs). False: Windows wouldn't,
+/// and the page hands over as before.
+#[tauri::command]
+async fn pip_shrink(app: AppHandle, ms: u32) -> bool {
+    pip::serial(move || pip_stage::begin(&app, ms.min(1500))).await.unwrap_or(false)
 }
 
 /// 3.3.0 (W1): the picture-in-picture page has its first frame; the window that waited hidden at its place shows.
@@ -1589,8 +1606,8 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
-            pip_dock, pip_big, pip_reveal,
-            pip_youtube, pip_youtube_do, pip_youtube_fit, // Core 3.4.0 (tour 6)
+            pip_dock, pip_big, pip_reveal, pip_shrink, pip_corner::pip_quiet_corner, // Core 4.1.0 (M41Pip)
+            pip_youtube, pip_youtube_do, pip_youtube_fit, pip_youtube_refusal, // Core 3.4.0 (tour 6), 4.1.0
             steam_install_open,
             steam_downloads_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
@@ -1670,6 +1687,7 @@ pub fn init() -> TauriPlugin<Wry> {
             monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube,
             ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
             youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
+            youtube_page::youtube_come_back, youtube_more::youtube_more, youtube_more::youtube_channel, youtube_more::youtube_playlist, // Core 4.1.0 (M41Tube, item 18)
             tour_report::core_activities_picture,
             amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note,
             emulation_file_gone])
