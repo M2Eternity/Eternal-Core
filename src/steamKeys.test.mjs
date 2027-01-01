@@ -172,7 +172,9 @@ test("Rust: the filter is wired into the controller loop and Core's own sent inp
   const guide = source("../src-tauri/src/guide.rs");
   assert.match(guide, /crate::eternal::steam_echo::sample\(&mut steam_echo, &steam_pads, touched, crate::eternal::control::plays_in_front\(foreground_renderer\)\);/);
   assert.match(guide, /crate::eternal::pads::second_paths_to_skip\(/);
-  for (const file of ["wiimote.rs", "control/inject.rs", "shortcuts.rs", "parsec.rs", "two_screen_games.rs", "disc_change.rs", "emu_save.rs", "emulator_hotkeys.rs", "lossless.rs"]) {
+  for (const file of ["wiimote.rs", "control/inject.rs", "shortcuts.rs", "parsec.rs", "disc_change.rs", "emu_save.rs", "emulator_hotkeys.rs", "lossless.rs"]) {
     assert.match(source(`../src-tauri/src/eternal/${file}`), /dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK/, file);
   }
+  // Core 4.1.0: the emulator windows' full-screen keys (two screens included) go from here; `ours` passes both marks.
+  assert.match(source("../src-tauri/src/eternal/emu_windows.rs"), /dwExtraInfo: crate::steam_keys::OURS/);
 });
