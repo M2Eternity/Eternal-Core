@@ -1,0 +1,34 @@
+name: Start try
+on:
+  push:
+    branches: [build/4.0.1-start]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  # The new watcher over the faulty 4.0.0: it must let the running Core be.
+  start:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download 52700684754 --repo "$GITHUB_REPOSITORY" --dir got
+      - shell: pwsh
+        continue-on-error: true
+        run: ./scripts/eternal/start_check.ps1 -Msi (Get-ChildItem got -Recurse -Filter *.msi | Select-Object -First 1).FullName -Version 4.0.0 -Seconds 60
+  # No Core at all: it must still put the version before back (where.exe stands in, so the result is "failed").
+  dead:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $source = [IO.File]::ReadAllText("$pwd\src-tauri\src\eternal\rollback.rs")
+          if ($source -notmatch '(?s)const WATCHER: &str = r#"(.*?)"#;') { throw 'none' }
+          $w = Join-Path $env:RUNNER_TEMP 'w'; New-Item -ItemType Directory $w | Out-Null
+          [IO.File]::WriteAllText("$w\watch.ps1", $Matches[1]); Copy-Item "$env:WINDIR\System32\where.exe" "$w\setup.exe"; Set-Content "$w\aster.log" '1 INFO  x'
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$w\watch.ps1" -OldPid 0 -Started "$w\s.ok" -Setup "$w\setup.exe" -Progress eA== -Exe "$w\Core.exe" -Mode --desktop-mode -Result "$w\r.txt" -Seconds 6 -PidFile "$w\p.pid" -Log "$w\aster.log" -To 4.0.1
+          Get-Content "$w\aster.log", "$w\r.txt"
