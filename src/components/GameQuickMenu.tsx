@@ -1087,7 +1087,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     [t("Playtime"), playedTime(current.playtimeMinutes)],
     ...(lastSession ? [[t("Last played"), lastSession] as [string, ReactNode]] : []),
   ];
-  const title = t(page === "properties" ? coreSettings.on ? "Game settings" : "Properties" : page === "core-look" ? "Customization" : appMenu ? "App options" : coreItems.sheet ? "Options" : "Game options"); // Core 2.0.0
+  const title = page === "properties" && coreSettings.on ? coreSettings.title : t(page === "properties" ? "Properties" : page === "core-look" ? "Customization" : appMenu ? "App options" : coreItems.sheet ? "Options" : "Game options"); // Core 2.0.0
   const facetList = (entries: [string, ReactNode][], className = "") => entries.length > 0 && <dl className={"game-menu-facts" + className}>
     {entries.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
   </dl>;

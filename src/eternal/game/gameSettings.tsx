@@ -79,7 +79,7 @@ export function useCoreSettings(game: Game, on: boolean, shown: boolean) {
     return all;
   };
   return {
-    on, full: shown ? own.full : null, popins: shown ? own.popins : null, busy: on && shown && (own.busy || open !== null), open, setOpen,
+    on, title: t("Game settings"), full: shown ? own.full : null, popins: shown ? own.popins : null, busy: on && shown && (own.busy || open !== null), open, setOpen,
     sections: (aster: readonly Item[], options: readonly Item[], actions: readonly Item[]) => coreSections(merged(aster, options, actions)),
     /** B on one of Aster's pages: whether it was opened from here. */
     returns: (page: string) => { if (away === null) return false; setAway(null); return FROM_ASTER.includes(page); },
