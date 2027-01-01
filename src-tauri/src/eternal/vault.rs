@@ -27,9 +27,11 @@ pub const NAMES: [&str; 24] = ["itad-key", "romm-username", "romm-password", "li
 /// Core 3.1.0: RomM's client token from pairing by code (romm_pair.rs); never logged, never in a file.
 /// Core 3.3.0: the Ubisoft sign-in for direct downloads (ubisoft_session.rs), in numbered parts ("ubisoft-session-a1"): it's
 /// longer than one entry holds.
-pub const HELD: [&str; 4] = ["lgtv-key", "romm-token", "ubisoft-session",
+pub const HELD: [&str; 5] = ["lgtv-key", "romm-token", "ubisoft-session",
     // Core 3.4.0: the Simkl sign-in (simkl.rs)
-    "simkl-token"];
+    "simkl-token",
+    // Core 4.1.0: the Nuvio sign-in's refresh token (nuvio.rs); the password is never kept
+    "nuvio-token"];
 
 fn is_part(name: &str) -> bool {
     name.strip_prefix("ubisoft-session-").is_some_and(|part| (2..=3).contains(&part.len()) && part.starts_with(['a', 'b'])

@@ -6,6 +6,7 @@ import type { Art, ArtChoices, ArtKind, Game } from "./types";
 import { folderPreview, previewFolderRequest } from "./folderPreview";
 import type { ArtworkKeyField, ArtworkOption, ArtworkPage, ArtworkProduct, ArtworkProvider, ExternalArtworkProvider } from "./artworkFilters";
 import { useServiceLinks } from "./serviceLinks";
+import { fromNuvio, nuvioAddons, nuvioCache, nuvioLibrary, nuvioOn, nuvioPlace, nuvioResource, nuvioSet } from "./eternal/nuvio/nuvioLink"; // Core 4.1.0 (M41Nuvio)
 import { stremioMock } from "./stremioMockGate";
 import { playbackReply } from "./spotifyConnect";
 import { announceSpotifyPlaying, beginSpotifyReport, spotifyTrackStarting, withdrawSpotifyPlaying } from "./spotifyNowPlaying";
@@ -454,7 +455,8 @@ export async function stremioStatus() {
   const status = isTauri ? await invoke<{ linked: boolean; profile?: string }>("stremio_account_status")
     : stremioMock ? { linked: true, profile: "guest" } : null;
   const linked = status?.linked === true;
-  if (revision === stremioRevision) useServiceLinks.setState({ stremio: linked, stremioProfile: status?.profile || "guest" });
+  const nuvio = await nuvioCache(); // Core 4.1.0: null unless his library lives with Nuvio
+  if (revision === stremioRevision) useServiceLinks.setState({ stremio: linked || !!nuvio, stremioProfile: nuvio || status?.profile || "guest" });
   return { linked };
 }
 export const beginStremioLink = () => isTauri ? invoke<StremioTicket>("stremio_link_begin")
@@ -470,28 +472,30 @@ export async function pollStremioLink() {
 }
 export const cancelStremioLink = () => isTauri ? invoke<void>("stremio_link_cancel") : Promise.resolve();
 export async function disconnectStremio() {
-  const profile = useServiceLinks.getState().stremioProfile;
+  const profile = nuvioOn() ? (await invoke<{ profile?: string }>("stremio_account_status")).profile : useServiceLinks.getState().stremioProfile; // Core 4.1.0: Stremio's own, never Nuvio's
   await invoke<void>("stremio_account_logout");
   stremioRevision++;
-  useServiceLinks.setState({ stremio: false, stremioProfile: "guest" });
+  if (!nuvioOn()) useServiceLinks.setState({ stremio: false, stremioProfile: "guest" });
   if (profile && profile !== "guest") {
     const { clearCinemaProfile } = await import("./cinemaState");
     clearCinemaProfile(profile);
   }
 }
-export const stremioAddons = () => isTauri ? invoke<StremioAddon[]>("stremio_account_addons")
+export const stremioAddons = () => nuvioOn() ? nuvioAddons() : stremioOwnAddons(); // Core 4.1.0
+export const stremioOwnAddons = () => isTauri ? invoke<StremioAddon[]>("stremio_account_addons")
   : stremioMock ? stremioMock.then((mock): StremioAddon[] => [{ id: mock.MOCK_TORRENTS, name: "Torrentio" }]) : Promise.resolve([]);
 export type CinemaAccountItem = { id: string; type: string; name: string; poster?: string };
 export type CinemaAccountEntry = CinemaAccountItem & { saved: boolean; videoId?: string; position?: number; duration?: number; lastWatched?: string; timesWatched?: number };
 
-export const cinemaAccountLibrary = () => isTauri
+export const cinemaAccountLibrary = () => nuvioOn() ? nuvioLibrary() : stremioOwnLibrary(); // Core 4.1.0
+export const stremioOwnLibrary = () => isTauri
   ? invoke<CinemaAccountEntry[]>("cinema_account_library") : Promise.resolve([]);
-export const cinemaAccountLibrarySet = (item: CinemaAccountItem, saved: boolean) =>
+export const cinemaAccountLibrarySet = (item: CinemaAccountItem, saved: boolean) => nuvioOn() ? nuvioSet(item, saved) : // Core 4.1.0
   invoke<void>("cinema_account_library_set", {
     item: { id: item.id, type: item.type, name: item.name, poster: item.poster }, saved, at: new Date().toISOString(),
   });
 
-export const cinemaAccountProgress = (item: CinemaAccountItem, position: number, duration: number, videoId?: string) =>
+export const cinemaAccountProgress = (item: CinemaAccountItem, position: number, duration: number, videoId?: string, done?: { id: string; duration: number }) => nuvioOn() ? nuvioPlace(item, position, duration, videoId, done) : // Core 4.1.0
   invoke<void>("cinema_account_progress", {
     item: { id: item.id, type: item.type, name: item.name, poster: item.poster },
     progress: { position, duration, videoId }, at: new Date().toISOString(),
@@ -503,7 +507,7 @@ export const cinemaTorrentMediaUrl = (jobId: string) => {
 };
 
 export const stremioResource = <T>(addonId: string, resource: "manifest" | "catalog" | "meta" | "stream" | "subtitles",
-  mediaType?: string, mediaId?: string, extra?: string) =>
+  mediaType?: string, mediaId?: string, extra?: string) => fromNuvio(addonId) ? nuvioResource<T>(addonId, resource, mediaType, mediaId, extra) : // Core 4.1.0
   invoke<T>("stremio_account_resource", { addonId, resource, mediaType, mediaId, extra });
 
 async function publicResponse(url: string) {

@@ -227,6 +227,10 @@ pub mod ra_guides; // Core 4.0.0 (guide slice, M40Guide): RetroAchievements' gui
 pub mod monitor_room; // Core 4.0.0 (room slice, drawings 79, 80, 82): brightness steps, 60/120 Hz, sleep after downloads, YouTube night mode
 pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's YouTube page (hash-prefix lookup)
 pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
+pub mod nuvio; // Core 4.1.0 (M41Nuvio): his Nuvio account under Core's Streaming page
+pub mod nuvio_book;
+pub mod nuvio_client;
+pub mod intro_parts; // Core 4.1.0 (M35Skip): intros, recaps and credits from TheIntroDB
 pub mod youtube_more; // Core 4.1.0 (M41Tube): For you, playlists, More like, a channel's page
 pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
 pub mod lossless_room; // Core 4.0.0 (tour 18): Lossless Scaling's own program closed quietly for the direct way, or its shortcut beside it
@@ -1687,6 +1691,8 @@ pub fn init() -> TauriPlugin<Wry> {
             monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube,
             ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
             youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
+            intro_parts::intro_parts, nuvio::nuvio_status, nuvio::nuvio_sign_in, nuvio::nuvio_profiles, nuvio::nuvio_choose, nuvio::nuvio_sign_out,
+            nuvio::nuvio_bring, nuvio::nuvio_start_empty, nuvio::nuvio_use, nuvio::nuvio_library, nuvio::nuvio_set, nuvio::nuvio_place, nuvio::nuvio_addons, nuvio::nuvio_resource, // Core 4.1.0 (M41Nuvio)
             youtube_page::youtube_come_back, youtube_more::youtube_more, youtube_more::youtube_channel, youtube_more::youtube_playlist, // Core 4.1.0 (M41Tube, item 18)
             tour_report::core_activities_picture,
             amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note,

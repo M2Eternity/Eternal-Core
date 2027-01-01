@@ -99,10 +99,9 @@ pub async fn pip_quiet_corner(app: AppHandle, game: String, usual: Corner, share
             return None;
         }
         let pids: Vec<u32> = crate::launcher::known_pids(&game)?.into_iter().collect();
-        let window = super::quiet_close::game_windows(&pids).into_iter()
-            .max_by_key(|seen| i64::from(seen.rect.2 - seen.rect.0) * i64::from(seen.rect.3 - seen.rect.1))?;
+        let window = super::quiet_close::biggest_window(&pids)?;
         let began = std::time::Instant::now();
-        let looks = match super::capture::looks(window.hwnd, 4, std::time::Duration::from_millis(280)) {
+        let looks = match super::capture::looks(window, 4, std::time::Duration::from_millis(280)) {
             Ok(looks) => looks,
             Err(reason) => { crate::log::info(&format!("[core:pip] its usual corner: {reason}")); return None; }
         };

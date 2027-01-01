@@ -1240,7 +1240,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       setAccount((previous) => previous.map((item) => cinemaId({ meta: item }) === id ? {
         ...item, videoId: complete ? undefined : data.id, position: complete ? 0 : position, duration: complete ? 0 : duration,
       } : item));
-      void cinemaAccountProgress(remoteItem(current), complete ? 0 : position, complete ? 0 : duration, complete ? undefined : data.id).catch(() => {});
+      void cinemaAccountProgress(remoteItem(current), complete ? 0 : position, complete ? 0 : duration, complete ? undefined : data.id, complete ? { id: data.id, duration } : undefined /* Core 4.1.0: Nuvio */).catch(() => {});
     }
   };
 
@@ -2662,7 +2662,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           nextUp.started(playing.url); carriedOn();
           if (scrobbler.current?.id !== playing.id) { scrobbler.current?.stop(); scrobbler.current = simklScrobbler(playing.id, current?.meta.type ?? "movie"); }
         }}
-        onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext}
+        onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext} runtime={nextUp.runtimeOf(playing.id)} /* Core 4.1.0: intros */
         onLength={(duration) => nextUp.length(playing.url, duration)}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
           const progress = lastProgress.current;

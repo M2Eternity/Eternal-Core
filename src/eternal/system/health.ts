@@ -21,6 +21,8 @@ import { core } from "../coreApi";
 import { forge, sizeText } from "../forge/api"; // Core 2.0.0: Forge's storage row
 import { refreshRommPlatforms, rommReady, useRomm } from "../romm";
 import { eternalSettings, setEternal } from "../settings";
+import { awayLine } from "../nuvio/nuvioRules"; // Core 4.1.0 (M41Nuvio)
+import type { NuvioStatus } from "../nuvio/nuvioLink";
 import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export type HealthState = "ok" | "warn" | "bad" | "unknown";
@@ -305,16 +307,23 @@ export async function checkHealth(fresh = false): Promise<HealthRow[]> {
   if (running && fresh) await running.catch(() => undefined);
   return startCheck();
 }
+/** Core 4.1.0 (M41Nuvio, drawing 112): one line, only while Nuvio is away or wants him to sign in again. */
+function nuvioRow(status: NuvioStatus | null): HealthRow[] {
+  const line = status && awayLine(status, (ms) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(ms));
+  return line ? [{ id: "nuvio", group: "apps", state: "warn", title: t(line.title), detail: t(line.detail, line.vars) }] : [];
+}
+
 function startCheck(): Promise<HealthRow[]> {
   if (running) return running;
   useHealth.setState({ running: true });
   running = (async () => {
-    const [system, shell, display, sound, emulators, romm, forgeSpace] = await Promise.all([
+    const [system, shell, display, sound, emulators, romm, forgeSpace, nuvio] = await Promise.all([
       core<SystemHealth>("health_system").catch(() => null),
       isTauri ? invoke<boolean>("shell_mode_status").catch(() => null) : Promise.resolve(null),
       displayRows(), soundRow(), emulatorRows(), rommRow(), forgeRow(),
+      import("../nuvio/nuvioLink").then((link) => link.refreshNuvio()).catch(() => null), // Core 4.1.0 (M41Nuvio)
     ]);
-    const all = [...display, ...sound, ...systemRows(system, shell), ...controllerRow(), ...emulators, ...romm, ...forgeSpace];
+    const all = [...display, ...sound, ...systemRows(system, shell), ...controllerRow(), ...emulators, ...romm, ...forgeSpace, ...nuvioRow(nuvio)];
     const order = (row: HealthRow) => GROUPS.findIndex(([group]) => group === row.group);
     const rows = all.map((row, index) => ({ row, index })).sort((a, b) => order(a.row) - order(b.row) || a.index - b.index).map(({ row }) => row);
     useHealth.setState({ rows, checkedAt: Date.now(), running: false });

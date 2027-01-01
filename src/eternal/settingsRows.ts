@@ -42,6 +42,7 @@ import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, p
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
 import { adultSettingsRows } from "./adult/settingsRows"; // Core 3.5.0 (drawing 61)
+import { nuvioCall, refreshNuvio, useNuvio } from "./nuvio/nuvioLink"; // Core 4.1.0 (M41Nuvio)
 import { SIMKL_FLOW, useSimkl } from "./streams/simkl"; // Core 3.4.0
 import { forzaRows } from "./achievements/forzaRows"; // Core 4.0.0 (play, M40Gauges)
 import { musicRows } from "./music/settingsRows"; // Core 4.0.0 (tour 13, 14)
@@ -157,6 +158,12 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
     { kind: "toggle", id: "core-autoplay-best", label: t("Play the best match by itself"),
       detail: t("When you pick something to watch, Play best match counts down four seconds and plays. Any button stops it."),
       value: prefs.autoPlayBest, set: (autoPlayBest) => void setEternal({ autoPlayBest }) },
+    // Core 4.1.0 (M35Skip): one choice for every show.
+    { kind: "button", id: "core-intro-skip", label: t("Intros, recaps and credits"),
+      detail: t("Found by the file's own chapters, then by TheIntroDB (theintrodb.org). Ask shows Skip for a few seconds; Auto skips, and A goes back."),
+      value: t({ off: "Off", ask: "Ask", auto: "Auto" }[prefs.introSkip]), run: () => undefined,
+      choices: { selected: prefs.introSkip, options: [{ id: "off", label: t("Off") }, { id: "ask", label: t("Ask") }, { id: "auto", label: t("Auto") }],
+        choose: (introSkip) => void setEternal({ introSkip: introSkip as "off" | "ask" | "auto" }) } },
     { kind: "button", id: "core-preferred-source", label: t("Preferred source"),
       detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
         : t("Every add-on alike, FlixStreams last. Pick the one tried first."),
@@ -171,6 +178,28 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
       detail: useSimkl.getState().connected ? t("What you watch here shows in Nuvio, and Nuvio's saved places show here. The newer one wins.")
         : t("Connect with a code on your phone, so Core and Nuvio share what you've watched and where you stopped."),
       value: useSimkl.getState().connected ? t("Connected") : t("Off"), run: () => setFlow(SIMKL_FLOW) }] : []),
+  ];
+}
+
+/** Core 4.1.0 (M41Nuvio): his Nuvio account, and which of the two his library lives with. Without one: one row, and nothing else
+ *  changes. */
+function nuvioRows(setFlow: (flow: string) => void): CoreRow[] {
+  const status = useNuvio.getState();
+  const ready = status.settled && !!status.profile;
+  const use = (on: boolean) => void nuvioCall("nuvio_use", { on }).then(refreshNuvio).then(() => import("../asterApi")).then((aster) => aster.stremioStatus());
+  const out = () => void nuvioCall("nuvio_sign_out").then(refreshNuvio).then(() => import("../asterApi")).then((aster) => aster.stremioStatus());
+  return [
+    { kind: "button", id: "core-nuvio", label: t("Nuvio"), detail: status.again ? t("Its sign-in ran out. Everything plays from the copy on this PC until you sign in again.")
+      : status.signedIn ? ready ? t("One library and one place in every show, here and on the handhelds.") : t("Signed in. Your library hasn't come over yet.") : t("Your library and your place, shared with the handhelds."),
+      value: status.again ? t("Sign in again") : ready ? t("Connected") : status.signedIn ? t("Finish setting up") : undefined,
+      run: () => setFlow(status.signedIn && ready ? "core:nuvio:profile" : "core:nuvio") },
+    ...(ready ? [
+      { kind: "button" as const, id: "core-library-home", label: t("Your library lives with"), detail: t("Both keep what they have. Stremio stays your way back."), value: t(status.on ? "Nuvio" : "Stremio"), run: () => undefined,
+        choices: { selected: status.on ? "nuvio" : "stremio", options: [{ id: "nuvio", label: t("Nuvio") }, { id: "stremio", label: t("Stremio") }], choose: (id: string) => use(id === "nuvio") } },
+      { kind: "button" as const, id: "core-nuvio-profile", label: t("Nuvio profile"), value: status.profile?.name, run: () => setFlow("core:nuvio:profile") },
+    ] : []),
+    ...(status.signedIn || ready ? [{ kind: "button" as const, id: "core-nuvio-out", label: t("Sign out of Nuvio"), detail: t("The copy on this PC goes too. Nothing changes at Nuvio or at Stremio."), value: undefined, run: () => undefined,
+      choices: { selected: "stay", options: [{ id: "stay", label: t("Stay signed in") }, { id: "out", label: t("Sign out") }], choose: (id: string) => { if (id === "out") out(); } } }] : []),
   ];
 }
 
@@ -316,6 +345,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
   if (category === "accounts" && coreMarksOn()) insert("acc-xbox", xboxAgainRows() as unknown as CoreRow[]); // 3.3.0: every game bought
   if (category === "accounts" && coreMarksOn()) insert(out.some((row) => row.id === "core-xbox-again") ? "core-xbox-again" : "acc-xbox", xboxMessageRows() as unknown as CoreRow[]); // 3.5.0 (tour 14, T34Xbox): Xbox messages, off at first
+  if (category === "accounts") insert("acc-stremio", nuvioRows(setFlow)); // Core 4.1.0 (M41Nuvio)
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

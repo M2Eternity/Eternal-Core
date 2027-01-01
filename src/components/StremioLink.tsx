@@ -1,7 +1,7 @@
 // Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { beginStremioLink, cancelStremioLink, cinemaAccountLibrary, disconnectStremio, pollStremioLink, stremioAddons, stremioStatus, type StremioAddon, type StremioTicket } from "../asterApi";
+import { beginStremioLink, cancelStremioLink, stremioOwnLibrary, disconnectStremio, pollStremioLink, stremioOwnAddons, /* Core 4.1.0 */ stremioStatus, type StremioAddon, type StremioTicket } from "../asterApi";
 import { t } from "../i18n";
 import { AccountCard, type AccountAction } from "./AccountCard";
 
@@ -132,7 +132,7 @@ export function StremioLink({ onClose, onLinked, onDisconnected, initialLinked, 
     setSyncing(true);
     setFeedback("");
     try {
-      const [, addons] = await Promise.all([cinemaAccountLibrary(), stremioAddons()]);
+      const [, addons] = await Promise.all([stremioOwnLibrary(), stremioOwnAddons()]);
       onSync?.(addons);
     } catch {
       setFeedback(t("The library could not be synchronized"));
