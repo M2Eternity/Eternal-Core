@@ -89,6 +89,7 @@ export function versionLabel(file: VersionFile): string {
   const regions = (file.regions ?? []).join(", ");
   const parts = [regions, file.revision ?? ""].filter(Boolean);
   if (parts.length) return parts.join(" · ");
+  if (file.titleId) return "Game"; // a PS4 game beside its update: its file name says nothing he reads
   const tags = [...file.fileName.matchAll(/\(([^)]+)\)/g)].map((match) => match[1]).join(" · ");
   return tags || file.fileName;
 }

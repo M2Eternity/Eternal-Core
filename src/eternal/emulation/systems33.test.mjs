@@ -1,12 +1,13 @@
 // Run with: node --test src/eternal/emulation/systems33.test.mjs
 // Core 3.3.0, board T25Systems: Sega CD, FinalBurn Neo, MS-DOS and ScummVM, and a game both FBNeo and MAME have.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { arcadeTwins, twinKey } from "./arcadeTwins.ts";
 import { consoleShortName, consoleTitle, tileName } from "./consoleShort.ts";
 import { consoleColors, countLine, lookFits, systemKind } from "./consoleModel.ts";
 import { RETROARCH_CORES } from "./coreSetupRules.ts";
+import { PS4_WAITS, actionLabel, stateLabel } from "./readinessRules.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const FOUR = ["sega-cd", "fbneo", "dos", "scummvm"];
@@ -54,4 +55,29 @@ test("RomM's platforms, the box library and the BIOS row know them", () => {
   assert.match(romm, /neogeoaes/);
   assert.match(romm, /!\(windows && console\.id == "dos"\)/, "RomM's PC platform is Windows games");
   assert.match(read("../../../src-tauri/src/eternal/aster_guards.rs"), /pub const WEB_BIOS_DOWNLOAD: bool = false;/);
+});
+
+test("Core 4.1.0 (tour item 15): every console has a name, a mark for its tab and its bar, and a colour", () => {
+  const catalog = read("../../../src-tauri/src/emulation_catalog.rs");
+  const consoles = [...catalog.slice(catalog.indexOf("CONSOLES")).matchAll(/^\s+id: "([a-z0-9-]+)",\n\s+name: "([^"]+)"/gm)].map((match) => match[1]).filter((id) => !id.startsWith("fixture"));
+  assert.ok(consoles.length >= 28 && consoles.includes("ps4"), consoles.join(" "));
+  const mark = read("../../components/EmulationConsoleMark.tsx"), drawn = read("./systemMarks.tsx");
+  const names = mark.slice(mark.indexOf("const consoleNames"), mark.indexOf("} as const")), ratios = mark.slice(mark.indexOf("const extendedAspect"), mark.indexOf("export const hasExtendedConsoleLogo"));
+  const marks = (file) => existsSync(new URL(`../../../public/emulation-console-marks/${file}`, import.meta.url));
+  const says = (text, id) => new RegExp(`(^|[\\s{,])"?${id}"?: `, "m").test(text);
+  for (const id of consoles) {
+    assert.ok(says(names, id), `${id} has its name`);
+    assert.ok(says(ratios, id) && marks(`extended/${id}.svg`), `${id} has its wide mark`);
+    assert.ok(says(drawn, id) || marks(`launchbox/${id}.png`), `${id} has its picture`);
+    assert.notDeepEqual(consoleColors(id), consoleColors("nothing"), `${id} has its colour`);
+    assert.ok(consoleShortName(id, "").length > 1, `${id} has its short name`);
+  }
+});
+
+test("Core 4.1.0 (tour item 15): PS4 says plainly that it waits for his own PS4's files", () => {
+  assert.equal(stateLabel("bios", "ps4"), "Waiting for your PS4's files");
+  assert.equal(stateLabel("bios", "ps2"), "BIOS missing");
+  assert.equal(actionLabel("bios", true, "ps4"), "What to add", "RomM never has them");
+  assert.match(read("./consolePage.tsx"), /ps4Waits\(readiness\) \? t\(PS4_WAITS\)/);
+  assert.ok(!PS4_WAITS.includes("BIOS"));
 });

@@ -46,7 +46,7 @@ export const emulationConsoleName = (consoleId: string): string =>
   Object.hasOwn(consoleNames, consoleId) ? consoleNames[consoleId as keyof typeof consoleNames] : consoleId;
 
 export function hasEmulationConsoleWordmark(consoleId: string | undefined) {
-  return hasExtendedConsoleLogo(consoleId); // Core 3.1.0: PS4 has no file there, so its name stands
+  return hasExtendedConsoleLogo(consoleId);
 }
 
 // Width-to-height ratios of the horizontal library marks.
@@ -54,7 +54,7 @@ const extendedAspect: Record<string, number> = {
   arcade: 6.307, "3ds": 8.194, dreamcast: 5.824, fds: 5.654, gb: 5.623, gba: 11.186, gbc: 8.308, gc: 4.763, "master-system": 3.085,
   "mega-drive": 5.512, n64: 4.552, nds: 6.993, nes: 6.976, ps1: 5.102, ps2: 5.68, ps3: 4.374, psp: 5.798, saturn: 8.086,
   snes: 7.125, switch: 4.56, vita: 5.423, wii: 2.091, wiiu: 3.325, xbox: 3.979, xbox360: 4.855,
-  fbneo: 7.481, dos: 2.929, scummvm: 3.679, "sega-cd": 6.896,
+  fbneo: 7.481, dos: 2.929, scummvm: 3.679, "sega-cd": 6.896, ps4: 3, // Core 4.1.0 (tour item 15): PS4's mark, drawn for Core
 };
 export const hasExtendedConsoleLogo = (consoleId: string | undefined) => !!consoleId && Object.hasOwn(extendedAspect, consoleId);
 
@@ -77,7 +77,7 @@ export function EmulationConsoleMark({ consoleId, variant = "wordmark", decorati
   // The full-color originals for these systems lose their lettering when tinted.
   const wordmark = consoleId === "switch" ? "wide/switch.png"
     : consoleId === "dreamcast" ? "wide/dreamcast-horizontal.svg"
-    : ["nes", "gba", "mega-drive", "arcade", "fbneo", "dos", "scummvm", "sega-cd"].includes(consoleId) ? `extended/${consoleId}.svg`
+    : ["nes", "gba", "mega-drive", "arcade", "fbneo", "dos", "scummvm", "sega-cd", "ps4"].includes(consoleId) ? `extended/${consoleId}.svg`
     : `wide/${consoleId}.svg`;
   const file = variant === "badge" ? `launchbox/${consoleId}.png` : wordmark;
   const name = consoleNames[consoleId as keyof typeof consoleNames];

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Core 4.1.0: drawn for Core in plain strokes (the three letters of its short name); no maker's logo is copied. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">
+<g fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14 92V8h44a25 25 0 0 1 0 50H14"/>
+<path d="M186 16C178 10 166 8 152 8c-19 0-32 8-32 21 0 30 68 12 68 42 0 13-13 21-34 21-15 0-28-3-36-10"/>
+<path d="M270 92V8l-52 60h70"/>
+</g>
+</svg>

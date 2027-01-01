@@ -28,7 +28,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
-use tokio::io::{AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 /// Core's log lines for this part, "[core:romm] …". Never the server's address, username or password.
 fn log(message: &str) { crate::log::info(&format!("[core:romm] {message}")); }

@@ -286,6 +286,7 @@ mod native {
                 }
                 match step {
                     Step::Nothing => {}
+                    Step::GiveUp if self.own.toggle.is_none() => {}
                     Step::GiveUp => crate::log::warn(&format!("[core:emuwindow] {}, {}: {} after every ask; Core stops asking", self.name, window.name, look.words())),
                     Step::Ask(_) if self.own.toggle.is_none() => {} // only looked at: it has no key to press here
                     Step::Ask(number) if self.one_key => {
@@ -353,13 +354,14 @@ mod native {
 
     pub(super) fn begin(game: &str, preset: &str, binary: &Path, args: &[String]) {
         let program = binary.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let Some(own) = own(preset, &program) else { return };
+        // The others keep Core's own fit, and are only looked at: a bar that shows is in the log, with its emulator's name.
+        let (own, programs) = match own(preset, &program) { Some(own) => (own, super::programs(preset, binary)), None => (Own { toggle: None, posts: false }, Vec::new()) };
+        let looked_at = super::programs(preset, binary);
         if windowed(args) {
             crate::log::info(&format!("[core:emuwindow] {preset}: started in a window by its own options; left as it is"));
             return;
         }
-        let programs = super::programs(preset, binary);
-        let number = register(preset, programs.clone());
+        let number = register(preset, programs);
         let (game, preset) = (game.to_owned(), preset.to_owned());
         let spawned = std::thread::Builder::new().name("Core emulator window".into()).spawn(move || {
             let started = Instant::now();
@@ -369,7 +371,7 @@ mod native {
                 std::thread::sleep(Duration::from_millis(500));
                 if !lock(&SESSIONS).iter().any(|session| session.number == number) { return; } // a newer launch has the watch
                 if read.is_none_or(|read| read.elapsed() >= Duration::from_secs(2)) {
-                    pids = programs.iter().flat_map(|program| crate::eternal::procs::pids_named(program)).collect();
+                    pids = looked_at.iter().flat_map(|program| crate::eternal::procs::pids_named(program)).collect();
                     read = Some(Instant::now());
                     if pids.is_empty() {
                         if if seen { gone.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(8) } else { started.elapsed() > Duration::from_secs(180) } { break; }
