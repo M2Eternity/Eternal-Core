@@ -30,7 +30,12 @@
 // any more; the box grows round it (its copy sits exactly over it, so nothing blinks while the plate fades in or out).
 // The order: Needs you (until he answers), Now (downloads, installs, the song playing), then the rest by day with alike
 // notices folded into one row that A opens. 752 px at 1080p; "Hold R3 for everything" at its foot.
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+// Core 4.1.0 (his 4.0.1 tour 8, "my problem with activities is the dark strip that comes up behind the clock on press"; board
+// M41Activities, version A, chosen 1 Jan): the clock stays where it is with nothing behind it, and the box opens just below it.
+// No dim over the page, no plate round the clock, a shadow that only falls down, and the box is drawn outside the bar (in .app),
+// so the clock's dip can't move it. Every R3 acts as it goes down (../activities/pressRules.ts) and writes one line saying what
+// it did, why and where. scripts/eternal/activities_check.mjs compares the space round the clock in every frame.
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { activityOriginVersion, subscribeActivityOrigins, takeActivityOrigin } from "../../activityFlights";
@@ -53,18 +58,16 @@ import { hint } from "../controls/map";
 import { OptionsSheet } from "../controls/OptionsSheet";
 import { activitySheetRows, useNoticeLeave, useSwipe } from "../activities/controls";
 import { runShell } from "../controls/shortcuts";
-import { clockBar } from "./clockProgressRules";
 import { coreNoticeAction } from "../storefront/afterBuy";
 import { liveNoticeAction } from "../livetv/gameNotice"; // Core 3.5.0 (tour 32): "Watch" on a game notice
 import { EntryContent, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, useActivityModel,
   type Entry } from "../activities/model";
 import { useActivitiesPage } from "../activities/open";
-import { DropClockHead } from "../activities/ClockHeader";
+import { DropHead } from "../activities/ClockHeader";
 import { useCoreShell } from "../controls/state";
-import { placeUnderClock, useDropState } from "./NoticeDrop";
+import { clockBlock, placeUnderClock, useDropState } from "./NoticeDrop";
 import { coreMoment } from "./moon";
 import "./core-activities.css";
-import { SEC, fillStyle } from "../look/motion";
 import { traceMove } from "../look/motionTrace";
 import { useStore } from "../../store";
 import { usePlayerState } from "../music/playerEngine";
@@ -72,48 +75,22 @@ import { foldCount } from "../activities/sortRules";
 import { dropItems, dropRows } from "../activities/dropRows";
 import { FoldContent, foldTitle, groupHeading, groupRows, MusicContent } from "../activities/groups";
 import { handUpToAbove, useDropTop } from "../activities/dropTop";
-import { realClock } from "../activities/clockProbe"; // Core 4.0.0 (tour 4)
+import { pressLine } from "../activities/pressRules"; // Core 4.1.0 (tour 8)
 import { keepDropPictures } from "../activities/dropPictures"; // Core 4.0.0 (tour 4)
 
 const priority = Layer.modal + 3;
-/** 3.5.0 (his 3.4.0 tour 7, T34Activities "It drops and fades as one"): the page dims over the box's own 0.3 s drop, on its
- *  curve (core-activities.css --core-drop-open, --core-drop-ease-open), and the header fades in with it, never in one frame. */
-const DROP_SEC = 0.3;
-const DROP_EASE = [0.22, 0.8, 0.24, 1] as const;
 /** How long the footer says what Update all or Clear all did ("All cleared", "Updating all"). */
 const DONE_WORDS_MS = 1400;
 /** 2.2.0 (T21Activities): five rows show; the rest is "3 more", and hold R3 opens all of it. */
 const VISIBLE_ROWS = 6; // 3.5.0 (his 3.4.0 tour 7, board T34Activities): six rows that always fit, then the list scrolls
-/** 2.5.0: how far into the roll-up the box has rolled back up to the clock, and the bar's clock shows again. 3.2.0
- *  (Tour31Activities): the surface slides up under the plate in 220 ms, then the plate fades from 180 ms to 250 ms.
- *  3.3.0 (his 3.2.0 tour A1, "still bugged"): no timer brings the clock back any more. The bar's clock is un-hidden the
- *  moment the close starts, under the opaque plate that holds its exact copy, so the plate's own fade reveals it frame
- *  for frame. This is only when the clock probe looks again (CLOCK_LOOKS_MS). */
-const CLOCK_BACK_MS = 180;
-/** 3.3.0 (A1): when, after a close starts, the log notes what the bar's clock shows (opacity, text, size). His frames
- *  were fine while the clock blanked for about a second, so the next tour has to show what was drawn. */
-const CLOCK_LOOKS_MS = [0, CLOCK_BACK_MS, 400, 1000];
-/** 3.2.0 (Tour31Activities): how long the opening's moves run (the surface 300 ms; the fifth row from 120 ms for 180 ms);
- *  after it the box drops .is-opening, so rows that come into the five later (a move down, a new notice) simply appear,
- *  and nothing is clipped. */
-const ENTER_MS = 300 + 30;
-/** The close's own length (250 ms), and a little more: if its animationend never comes (a hidden window), it ends anyway. */
-const CLOSE_MS = 250 + 120;
+/** 4.1.0 (M41Activities): how long the opening's moves run (the surface 460 ms, the rows within it); after it the box drops
+ *  .is-opening, so rows that come in later simply appear and nothing is clipped. */
+const ENTER_MS = 460 + 40;
+/** The close's own length (280 ms), and a little more: if its animationend never comes (a hidden window), it ends anyway. */
+const CLOSE_MS = 280 + 120;
 const QUIET_LINES = ["All quiet, sir. Nothing running, nothing new.", "Nothing to report. Enjoy it while it lasts.", "Not a thing going on. I'll say when there is."];
 
-/** 3.3.0 (A1): one line on what the top bar's clock shows a given time after the drop starts closing. */
-function logClockLook(at: number) {
-  // 4.0.0 (tour 4): the bar's own clock, never the drop's copy of it (activities/clockProbe.ts).
-  const clock = realClock(document.querySelectorAll<HTMLElement>(".topbar .topbar-clock"));
-  if (!clock) { void api.log("info", `[core:activities] clock after close +${at} ms: no clock in the bar`); return; }
-  const style = getComputedStyle(clock);
-  const box = clock.getBoundingClientRect();
-  const text = (clock.textContent ?? "").replace(/\s+/g, " ").trim();
-  void api.log("info", `[core:activities] clock after close +${at} ms: opacity ${style.opacity}, visibility ${style.visibility}, `
-    + `${Math.round(box.width)}x${Math.round(box.height)} px, text ${text ? `"${text.slice(0, 40)}"` : "empty"}`);
-}
-
-/** The time turns crimson for unseen notices and pulses for important ones (theme of the top bar's clock). */
+/** The red dot beside the time: unseen notices, pulsing for important ones (core-activities.css). 4.1.0: never the time itself. */
 function useClockState(state: "unseen" | "important" | null) {
   useEffect(() => {
     const root = document.documentElement;
@@ -149,15 +126,17 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const lastPresses = useRef(presses);
   const lastR3 = useRef(r3);
   const waitingToOpen = useRef(0);
+  const reason = useRef(""); // why it opened, for the log line once its place is known
   const windowStart = useRef(0); // 2.2.0: the first of the five rows showing
   const id = useId();
 
-  const close = () => {
-    if (opened) sound.activitiesClose();
+  const logPress = (line: string) => { void api.log("info", `[core:activities] ${line}`); };
+  const close = (why = "a pick") => {
+    if (opened) { sound.activitiesClose(); logPress(pressLine("close", why)); }
     setOpened(false);
     model.setConfirmation(undefined);
   };
-  const model = useActivityModel(active, close);
+  const model = useActivityModel(active, () => close());
   // A banner that isn't kept in the history (System's are not, by default) still joins the open list while it shows.
   const passing = banners.filter((banner) => !history.some((notice) => notice.id === banner.id) && !banner.media?.controller && banner.id !== "volume")
     .map((banner): Entry => ({ kind: "notice", id: `notice:${banner.id}`, notice: banner, count: 1, ids: [banner.id], at: banner.at }));
@@ -209,6 +188,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   }, [closing]);
   // 3.1.0 (M4/M5): the drop in the [motion] probe, opening and closing (nothing is logged off his PC or with Reduce Motion).
   useLayoutEffect(() => {
+    // Core 4.1.0: the one line for this press, with the menu's place against the clock.
+    if (drawn && !closing) logPress(pressLine("open", reason.current, panel.current?.getBoundingClientRect(), clockBlock()));
     if (!drawn || reduced) return;
     traceMove("drop", { el: panel.current, what: closing ? "close" : "open" });
   }, [drawn, closing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,35 +200,18 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     const cancel = keepDropPictures(closing ? "close" : "open");
     return closing ? undefined : cancel;
   }, [drawn, closing]);
-  // 3.4.0 (tour 19, M34Activities: "The clock, where it always is"): the bar's clock is never hidden. 3.3.0 hid it the moment
-  // the box was drawn while the plate was still fading in, so the time dimmed and came back. Its exact copy on the plate
-  // covers it once the plate is up, and the bar's own shows through while the plate fades either way.
-  useEffect(() => {
-    if (!closing) return;
-    const timers = CLOCK_LOOKS_MS.map((at) => window.setTimeout(() => logClockLook(at), at));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [closing]);
-  useEffect(() => () => document.documentElement.removeAttribute("data-core-clock-open"), []);
-  // 3.5.0 (tour 7, T34Activities "Nothing in the top bar moves or hides"): while the box is drawn, the bar's clock, music and
-  // download line sit on top of it where they always are (core-activities.css), so nothing blinks, hides or moves.
-  useEffect(() => {
-    if (!drawn) return;
-    document.documentElement.setAttribute("data-core-drop-up", "");
-    return () => document.documentElement.removeAttribute("data-core-drop-up");
-  }, [drawn]);
-
-  const open = () => {
-    placeUnderClock();
+  const open = (why: string) => {
+    placeUnderClock(); waitingToOpen.current = 0; reason.current = why;
     sound.activitiesOpen(); setFocused(undefined); previousIndex.current = 0; windowStart.current = 0; setOpened(true);
-    // The logo's moment; its sparks mark the box's corner under the clock.
+    // The logo's moment; its sparks mark the box's near corner. 4.1.0: never the one under the clock, which they flew through.
     const root = getComputedStyle(document.documentElement);
-    const x = parseFloat(root.getPropertyValue("--core-drop-left")) + parseFloat(root.getPropertyValue("--core-drop-width"));
+    const x = window.innerWidth - parseFloat(root.getPropertyValue("--core-drop-right")) - window.innerWidth * .32;
     const y = parseFloat(root.getPropertyValue("--core-drop-top"));
-    coreMoment("activities", Number.isFinite(x) && Number.isFinite(y) ? { x: x - 24, y } : null);
+    coreMoment("activities", Number.isFinite(x) && Number.isFinite(y) ? { x: x + 24, y: y + 24 } : null);
   };
-  const toggle = () => {
-    if (opened) close();
-    else if (active) open();
+  const toggle = (why: string) => {
+    if (opened) close(why);
+    else if (active) open(why);
     else waitingToOpen.current = performance.now(); // Orbit is folding away: open as soon as it has
   };
   // The logo was pressed, or R3. 3.2.0 (tour P5): R3 says whether it opens or closes (the shell reads what is on screen),
@@ -259,13 +223,13 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     lastR3.current = r3;
     const intent = fromR3 ? useCoreShell.getState().activitiesIntent : undefined;
     if (intent) useCoreShell.setState({ activitiesIntent: undefined });
-    if (intent === "open") { if (!shown) { if (active) open(); else waitingToOpen.current = performance.now(); } return; }
-    if (intent === "close") { if (opened) close(); return; }
-    toggle();
+    if (intent === "open") { if (!shown) { if (active) open("R3"); else waitingToOpen.current = performance.now(); } return; }
+    if (intent === "close") { if (opened) close("R3"); return; }
+    toggle(fromR3 ? "R3" : "the logo");
   }); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 4.0.0 (code check N0533): 0 means no request, so the first 1.2 s after the page loads never opens it by itself.
-    if (active && !opened && waitingToOpen.current > 0 && performance.now() - waitingToOpen.current < 1200) { waitingToOpen.current = 0; open(); }
+    if (active && !opened && waitingToOpen.current > 0 && performance.now() - waitingToOpen.current < 1200) open("R3, once the page was ready");
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // The full page takes over from the drop-down.
   useEffect(() => { if (pageOpen && opened) { setOpened(false); model.setConfirmation(undefined); } }, [pageOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -316,7 +280,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       if (event.target instanceof Element && event.target.closest(".hintbar [data-hint-action], .topbar .core-brand, .topbar .topbar-clock")) return;
       event.preventDefault();
       event.stopPropagation();
-      close();
+      close("a click outside");
     };
     document.addEventListener("click", dismiss, true);
     return () => document.removeEventListener("click", dismiss, true);
@@ -358,13 +322,13 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     if (action === "x") { if (!repeat) { if (sheetRows.length) { sound.open(); setSheet(true); } else sound.edge(); } return "silent"; }
     if (action === "y" || action === "search") {
       if (!repeat) pressOrHold(action, origin, {
-        tap: () => { close(); runShell("search"); },
-        hold: () => { close(); runShell("jarvis"); },
+        tap: () => { close("Y"); runShell("search"); },
+        hold: () => { close("hold Y"); runShell("jarvis"); },
       });
       return "silent";
     }
     if (action === "menu") { if (!repeat && model.updateAll()) showDone("y"); return "silent"; }
-    if (!repeat && (action === "r3" || action === "b")) { close(); return "silent"; }
+    if (!repeat && (action === "r3" || action === "b")) { close(action === "b" ? "B" : "R3, in the menu"); return "silent"; }
     if (action === "up" || action === "down") {
       // 3.4.0: Up at the first row goes back to Tonight's games above the list (activities/dropTop.ts).
       if (action === "up" && selectedIndex <= 0 && handUpToAbove()) return;
@@ -411,11 +375,6 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   hints.push(hint("back", "Close"));
   useHints(hints, priority, shown && !confirmation && !sheet);
 
-  // 2.3.0: with Activities open, the download bar under the time moved inside the drop's top edge (T22Activities). 3.5.0 (tour 7,
-  // T34Activities "Nothing in the top bar moves or hides"): it stays under the clock where it always is; the drop's top edge
-  // is a plain line.
-  const bar = null as ReturnType<typeof clockBar>;
-
   // 2.2.0: the five rows showing follow the focus, as a list scrolls; no scroll bar.
   // 3.5.0 (T34Activities): Tonight's games above the list count against the six, so the box never outgrows the screen.
   const { start, showing, more } = dropRows(entries, selectedIndex, windowStart.current, VISIBLE_ROWS - Math.min(3, scoreRows));
@@ -427,25 +386,16 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
 
   const host = document.querySelector(".app");
   return <>
-    <AnimatePresence>{shown && <motion.div className="section-navigation-scrim activity-scrim core-drop-scrim" aria-hidden="true"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : DROP_SEC, ease: DROP_EASE }} />}</AnimatePresence>
-    {drawn && <section id={id} ref={panel} className={`core-drop core-activity-drop${closing ? " is-closing" : entering ? " is-opening" : ""}`}
+    {drawn && createPortal(<section id={id} ref={panel} className={`core-drop core-activity-drop${closing ? " is-closing" : entering ? " is-opening" : ""}`}
       role="dialog" aria-label={label} aria-hidden={closing || undefined}
       onAnimationEnd={(event) => {
-        // The box's own fade ends the close (its layers' and rows' animations end here too, under other names).
+        // The box's own move ends the close (its rows' animations end here too, under other names).
         if (event.target === event.currentTarget && closing && event.animationName === "core-drop-close") { setDrawn(false); setClosing(false); }
       }}>
-      {/* 3.2.0 (Tour31Activities): the plate lights round the clock; the surface under it slides down in a fixed window
-          carrying its own edge, while its content slides up as much, so only the edge moves (core-activities.css). */}
-      <div className="core-drop-plate" aria-hidden="true" />
-      <DropClockHead part="clock" />
+      {/* 3.2.0 (Tour31Activities): the surface slides down in a fixed window carrying its own edge, while its content slides up
+          as much, so only the edge moves (core-activities.css). 4.1.0: the window starts under the clock. */}
       <div className="core-drop-window"><div className="core-drop-roll"><div className="core-drop-unroll">
-      <DropClockHead part="lines" />
-      <span className={`core-drop-progress${bar ? "" : " is-rule"}`} data-paused={bar?.paused || undefined} data-installing={bar?.installing || undefined}
-        role={bar ? "progressbar" : "presentation"} aria-label={bar?.title}
-        aria-valuemin={bar ? 0 : undefined} aria-valuemax={bar ? 100 : undefined} aria-valuenow={bar ? Math.round(bar.fraction * 100) : undefined}>
-        {bar && <b style={fillStyle(bar.fraction)} />}
-      </span>
+      <DropHead />
       <div className="core-drop-body">
         <ScoreGames active={shown && !confirmation && !sheet} priority={priority + .5} onLeave={close} />{/* Core 3.4.0 (M34Score) */}
         {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
@@ -486,7 +436,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
         </div> : <p className="core-drop-quiet">{t(quiet)}</p>}
       </div>
       </div></div></div>
-    </section>}
+    </section>, host ?? document.body)}
     <OptionsSheet open={shown && sheet} title="Options" subject={selected ? rowLabel(selected) : selectedRow?.fold ? foldTitle(selectedRow.fold) : undefined} rows={sheetRows}
       priority={priority + 1} onClose={() => setSheet(false)} fit />{/* 3.5.0 (T34Activities): only as tall as its choices */}
     {host && flights.length > 0 && createPortal(flights.map((flight) => <FlyingActivity key={flight.key} flight={flight}

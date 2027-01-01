@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { rowWhen } from "./timeRules.ts";
 import { dropItems } from "./dropRows.ts";
-import { realClock } from "./clockProbe.ts";
 import { newSet, pictureName, PICTURE_TIMES, PICTURE_GAP_MS } from "./dropPictureRules.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -32,18 +31,7 @@ test("each day's heading arrives with the row under it", () => {
   assert.match(drop, /"--core-row-i": item\.order/);
   const css = read("../shell/core-activities.css");
   assert.match(css, /> :is\(\.activity-row-frame, \.core-activity-heading\) \{\n\s*animation: core-drop-row-in/);
-  assert.match(css, /animation-delay: calc\(var\(--core-stagger\) \* var\(--core-row-i, 0\)\)/);
-});
-
-test("the clock probe reads the bar's clock, never the drop's copy of it", () => {
-  const node = (inCopy) => ({ inCopy, closest: (selector) => inCopy && selector.includes(".core-drophead") ? {} : null });
-  const copy = node(true);
-  const real = node(false);
-  assert.equal(realClock([copy, real]), real, "the copy comes first in the bar while the drop is drawn");
-  assert.equal(realClock([copy]), null);
-  const drop = read("../shell/CoreActivities.tsx");
-  assert.match(drop, /realClock\(document\.querySelectorAll<HTMLElement>\("\.topbar \.topbar-clock"\)\)/);
-  assert.doesNotMatch(drop, /document\.querySelector<HTMLElement>\("\.topbar \.topbar-clock"\)/);
+  assert.match(css, /animation-delay: calc\(100ms \+ var\(--core-stagger\) \* var\(--core-row-i, 0\)\)/);
 });
 
 test("five pictures of the drop, three opening and two closing, one set a minute", () => {

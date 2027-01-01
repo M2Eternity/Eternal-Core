@@ -1,0 +1,29 @@
+/* Core 4.1.0 (his 4.0.1 tour 9 and 34): the top bar on a picture. White letters and icons, near-black where the picture under
+   that corner is bright (barTone.ts), eased; no shade, glow or plate behind them on Home or a game's page. */
+
+/* Home's darkened top, a game page's dark corner and the left column's shade all stop under the bar. */
+:root:not(.core-aster-mode) .app:not(.aster-light) :is(.bg-home, .bg-page) > .bg-shade {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 8.5%, #000 25%);
+  mask-image: linear-gradient(180deg, transparent 0, transparent 8.5%, #000 25%);
+}
+:root:not(.core-aster-mode) .app.has-page > .aster-scene > .topbar .topbar-clock { text-shadow: none; }
+:root:not(.core-aster-mode) .app.has-page > .aster-scene > .topbar .shell-date { filter: none; }
+
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar { --core-bar-ink: #f4f4f1; --core-bar-ink-2: rgb(244 244 241 / .78); }
+:root[data-core-bar-right="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .status,
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar :is(.core-brand, .section-navigation-slot) {
+  --core-bar-ink: #0c0c0e; --core-bar-ink-2: rgb(12 12 14 / .78);
+}
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar .status { --ink: var(--core-bar-ink); --ink-2: var(--core-bar-ink-2); }
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar :is(.clock, .topbar-weather, .battery, .active-section) { color: var(--core-bar-ink); transition: color .6s var(--core-ease-std, ease), opacity .16s ease; }
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar .shell-date { color: var(--core-bar-ink-2); transition: color .6s var(--core-ease-std, ease); }
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar :is(.core-chip-title, .core-score-line) { color: var(--core-bar-ink); transition: color .6s var(--core-ease-std, ease); }
+:root:not(.core-aster-mode) .app:not(.aster-light) .topbar .core-chip.is-paused .core-chip-title { color: var(--core-bar-ink-2); }
+:root[data-core-bar-right="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar :is(.core-chip-line, .core-clock-progress) { background: rgb(12 12 14 / .24); }
+:root[data-core-bar-right="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .core-chip-line > i { background: #0c0c0e; }
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .topbar .section-navigation > .tab:not(.is-focused) { color: var(--core-bar-ink-2); }
+
+/* The logo: its platinum ring turns gunmetal, the crimson heart stays. */
+.core-brand-orb stop { transition: stop-color .6s var(--core-ease-std, ease); }
+:root[data-core-bar-left="ink"]:not(.core-aster-mode) .app:not(.aster-light) .core-brand-orb :is(linearGradient, radialGradient):is([id$="-outer"], [id$="-world"], [id$="-tube"]) stop { stop-color: #14171b; }
+@media (prefers-reduced-motion: reduce) { :root .topbar :is(.clock, .shell-date, .topbar-weather, .core-chip-title, .core-score-line, .active-section) { transition: none; } }

@@ -20,7 +20,6 @@
 .core-activity-drop { max-height: calc(100vh - var(--core-drop-top, 7rem) - var(--core-drop-bottom, 6.25rem)); display: flex; flex-direction: column; }
 .core-drop-body { display: flex; flex-direction: column; gap: .375rem; min-height: 0; padding: .75rem; }
 .core-activity-drop .setup-scroll-frame { flex: 1 1 auto; min-height: 0; }
-.section-navigation-scrim.activity-scrim.core-drop-scrim { z-index: -1; background: rgb(0 0 0 / .45); }
 .core-drop-quiet { margin: .5rem .5rem .75rem; font-size: 1.125rem; font-weight: 600; color: rgb(244 244 241 / .62); }
 
 /* Rows: charcoal, two lines, 60 px; one 40 px icon column (10 px in from the row's edge) for every row. */
@@ -74,13 +73,20 @@
 /* The logo itself: never lit by the pointer (as Aster's pill), the orb is the feedback. */
 .core-brand:is(:hover, :focus-visible) { outline: none; box-shadow: none; background: none; }
 
-/* The top bar's clock (1.4.0): crimson while there are unseen notices, slowly pulsing for important ones (a failed
-   install, a Core update). Set on the root by CoreActivities.tsx; Aster mode never sets it. */
-@keyframes core-clock-pulse { 0%, 100% { color: #E0314A; } 50% { color: #FF9AAA; } }
-:root[data-core-clock]:not(.core-aster-mode) .topbar .shell-clock .clock { color: #E0314A; transition: color var(--core-dur-3) var(--core-ease-out); }
-:root[data-core-clock="important"]:not(.core-aster-mode) .topbar .shell-clock .clock { animation: core-clock-pulse 3.2s ease-in-out infinite; }
-:root.core-anim-hold .topbar .shell-clock .clock { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { :root[data-core-clock] .topbar .shell-clock .clock { animation: none; } }
+/* The top bar's clock. Core 4.1.0 (his 4.0.1 tour 9, "the clock can't be read on a red picture"; M41Activities): the time is never
+   red. Unseen notices are a small crimson dot beside it, slowly breathing for important ones (a failed install, a Core
+   update); it takes no room, so nothing moves when it comes or goes. Set on the root by CoreActivities.tsx. */
+@keyframes core-clock-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+:root:not(.core-aster-mode) .topbar .shell-clock .clock { position: relative; }
+:root:not(.core-aster-mode) .topbar .shell-clock .clock::before {
+  content: ""; position: absolute; left: -.9375rem; top: 50%; width: .5625rem; height: .5625rem; margin-top: -.28125rem; border-radius: 50%;
+  background: var(--eternal-crimson, #E0314A); opacity: 0; transform: scale(.4); pointer-events: none;
+  transition: opacity var(--core-dur-3) var(--core-ease-out), transform var(--core-dur-3) var(--core-ease-out);
+}
+:root[data-core-clock]:not(.core-aster-mode) .topbar .shell-clock .clock::before { opacity: 1; transform: none; }
+:root[data-core-clock="important"]:not(.core-aster-mode) .topbar .shell-clock .clock::before { animation: core-clock-pulse 3.2s ease-in-out .4s infinite; }
+:root.core-anim-hold .topbar .shell-clock .clock::before { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { :root[data-core-clock] .topbar .shell-clock .clock::before { animation: none; transition: none; } }
 
 /* A footer hint while its button is held (T13Hold): the ring fills round the button and the words read white. */
 .hint.core-hint-held { position: relative; color: var(--ui-ink-1, #f4f4f1); }
@@ -147,16 +153,6 @@
 .core-activity-drop .core-drop-body { padding: .75rem; }
 .core-activity-drop .core-activity-row { padding-inline: .75rem .25rem; }
 .core-activity-drop .core-activity-when { margin-inline-end: 0; }
-.core-drop-progress {
-  position: absolute; left: 1.375rem; right: 1.375rem; top: 0; height: .25rem; border-radius: 0 0 999px 999px;
-  background: rgb(244 244 241 / .14); z-index: 1; pointer-events: none;
-}
-.core-drop-progress > b {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: inherit;
-  background: var(--ui-accent, #E0314A); transform-origin: left center; transform: scaleX(var(--core-fill, 0));
-  transition: transform var(--core-dur-4) var(--core-ease-out);
-}
-.core-drop-progress[data-paused] > b { background: rgb(244 244 241 / .45); }
 @keyframes core-row-out-left { to { transform: translateX(-110%); opacity: 0; } }
 @keyframes core-row-out-right { to { transform: translateX(110%); opacity: 0; } }
 .core-activity-row.is-leaving-left { animation: core-row-out-left var(--core-dur-2) var(--core-ease-in) forwards; }
@@ -168,10 +164,7 @@
 /* 2.4.0 (Vonn's 2.3.0 tour, board T23Activities): the clock opens up. The drop starts 12 px above the clock's top (the clock is
    its header now), 600 px wide, centred on the clock and kept inside the bar (placeUnderClock); the bar's clock fades while
    it's open, so the time is never shown twice. Notices and the volume pill hang centred under the clock again, 14 px down. */
-.core-activity-drop { top: var(--core-drop-head-top, 1.5rem); max-height: calc(100vh - var(--core-drop-head-top, 1.5rem) - var(--core-drop-bottom, 6.25rem)); }
 .core-activity-drop .core-drop-body { padding: .75rem 1rem 1rem; gap: .25rem; }
-.topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: opacity var(--core-dur-2) var(--core-ease-out) .08s; }
-:root[data-core-clock-open]:not(.core-aster-mode) :is(.topbar, .cc-fullscreen) .topbar-clock { opacity: 0; transition: opacity var(--core-dur-2) var(--core-ease-out); }
 .core-notice-drop { justify-content: center; }
 
 /* The header: big time over the weekday and date, the weather at the right, the Christmas line under them. */
@@ -195,7 +188,6 @@
 /* On the Activities page: top left, 640 px wide, a bigger time. */
 .core-clockhead.is-page { width: min(40rem, 100%); padding: 0 0 1.25rem; }
 .core-clockhead.is-page .core-clockhead-time { font-size: 4.5rem; }
-@media (prefers-reduced-motion: reduce) { .topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: opacity .1s linear; } }
 
 /* Headings (Today, Yesterday, Sun, Dec 20) and the one-line footer "32 more · Hold R3 for all". */
 .core-activity-drop .core-activity-section { font-size: .875rem; font-weight: 750; letter-spacing: .1em; color: rgb(244 244 241 / .55); }
@@ -209,103 +201,59 @@
 /* 3.3.0 (P4): the pill itself (.core-volume-pill, its track and number) is in volume-pill.css, shared with the overlay. */
 .core-aster-mode .core-volume-window { display: none; }
 
-/* 2.5.0 (Vonn's 2.4.0 tour and his correction of 22 Dec, board T24Activities): the clock heads the box, the box drops from
-   it. The top bar's clock keeps its size and place; the box's edges sit round it (18 px above, 22 px to the right at 1080p,
-   placeUnderClock), notice-narrow (470 px), and its header is an exact copy of the clock in the same spot (DropClockHead),
-   so the bar's own clock simply hides under it: no fade, nothing moves, never shown twice. R3: the box's outline appears
-   round the clock and draws down from it; it rolls back up to the clock to close. */
+/* Core 4.1.0 (his 4.0.1 tour 8; board M41Activities, version A): the box hangs 12 px under the clock and nothing of it is
+   ever behind the clock. 2.5.0 to 4.0.1 drew it round the clock: a plate with the clock's copy on it, a dim over the page,
+   a shadow that reached up behind the time. All three are gone. It's drawn in .app, outside the bar (CoreActivities.tsx).
+   The surface slides down out of the window's top edge as it fades in (460 ms, 360 ms), rows come 30 ms apart; closing it
+   slides back up and is gone in 280 ms. Transform and opacity only; the window clips only while it moves. */
 .core-activity-drop {
-  top: var(--core-drop-head-top, 1.125rem); left: var(--core-drop-left, auto); width: var(--core-drop-width, 29.375rem);
-  max-height: calc(100vh - var(--core-drop-head-top, 1.125rem) - var(--core-drop-bottom, 6.25rem));
+  top: var(--core-drop-top, 7rem); left: var(--core-drop-left, auto); width: var(--core-drop-width, 29.375rem);
+  max-height: calc(100vh - var(--core-drop-top, 7rem) - var(--core-drop-bottom, 6.25rem));
   border-radius: 1.5rem; -webkit-backdrop-filter: none; backdrop-filter: none;
   background: none; box-shadow: none; overflow: visible;
   /* 3.2.0 (Tour31Activities): 2.5.0's gunmetal glass, opaque, so the box can be seen from its first frame on a black page. */
   --core-drop-bg: #181B1F;
   --core-drop-line: rgb(244 244 241 / .15);
-  --core-drop-shadow: 0 1.875rem 4.375rem rgb(0 0 0 / .6);
-  /* The header plate: from the box's top to the clock's foot (the clock sits on it). */
-  --core-drop-room: calc(var(--core-clock-bottom, 4.75rem) - var(--core-drop-head-top, 1.125rem));
-  /* The board's timing: 0.3 s down on a soft out curve, rows 30 ms apart; 0.22 s back up on the in curve. */
-  --core-drop-open: 300ms;
-  --core-drop-close: 220ms;
-  --core-drop-ease-open: cubic-bezier(.22, .8, .24, 1);
+  /* Downward only: its own top edge is 44 px under the box's top (72 px down, 28 px in, 56 px of blur both ways). */
+  --core-drop-shadow: 0 4.5rem 3.5rem -1.75rem rgb(0 0 0 / .6);
+  --core-drop-open: 460ms;
+  --core-drop-close: 280ms;
+  --core-drop-ease-open: cubic-bezier(.16, 1, .3, 1);
 }
-
-/* 3.2.0 (3.1.0 tour P5, "stripping animation made it look bad on open, bug still there"; board Tour31Activities, redrawn).
-   3.1.0 unrolled a black fill on a black page with a moving mask, and held the shadow and outline back until 60% of the
-   way: rows floated with no card round them and the edges popped in late; a mask-image animation can also step in
-   WebView2. Now, transform and opacity only, from the first frame:
-   - the header plate (gunmetal, rounded top, outline on top and sides) lights round the clock in 40 ms;
-   - the part under it is a surface that slides down from under the plate in a fixed window, carrying its own outline and
-     shadow on its moving bottom edge, so the box visibly grows from the clock;
-   - its content slides up by the same amount inside it, so the rows stay put and only the edge moves; each row fades
-     and rises 8 px, 30 ms apart from the press;
-   Closing: rows fade (120 ms) as the surface slides back up under the plate (220 ms), then the plate fades as the bar's
-   clock comes back. Reduce Motion: it appears and goes. The window clips only while a move runs (.is-opening,
-   .is-closing), so focus rings and later rows are never cut. */
-.core-drop-plate {
-  position: absolute; left: 0; right: 0; top: 0; height: var(--core-drop-room); z-index: 0; pointer-events: none;
-  border-radius: 1.5rem 1.5rem 0 0; background: var(--core-drop-bg);
-  box-shadow: inset 0 1.5px 0 var(--core-drop-line), inset 1.5px 0 0 var(--core-drop-line), inset -1.5px 0 0 var(--core-drop-line);
-}
-.core-activity-drop > .core-drophead.is-clock { z-index: 1; }
 .core-drop-window {
   position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 0;
-  /* Room round the surface for its shadow while the window clips: 60 px each side, 90 px below (no change to layout). */
-  margin: 0 -3.75rem -5.625rem; padding: 0 3.75rem 5.625rem; pointer-events: none;
+  /* Room at the sides and the foot for the shadow while the window clips (no change to layout). None at the top. */
+  margin: 0 -3.75rem -6.25rem; padding: 0 3.75rem 6.25rem; pointer-events: none;
 }
 .core-drop-roll {
   position: relative; display: flex; flex-direction: column; min-height: 0; pointer-events: auto;
-  border-radius: 0 0 1.5rem 1.5rem; background: var(--core-drop-bg);
-  box-shadow: inset 0 -1.5px 0 var(--core-drop-line), inset 1.5px 0 0 var(--core-drop-line), inset -1.5px 0 0 var(--core-drop-line), var(--core-drop-shadow);
+  border-radius: 1.5rem; background: var(--core-drop-bg);
+  box-shadow: inset 0 0 0 1.5px var(--core-drop-line), var(--core-drop-shadow);
 }
 .core-drop-unroll { display: flex; flex-direction: column; min-height: 0; }
-.core-activity-drop:is(.is-opening, .is-closing) :is(.core-drop-window, .core-drop-roll) { overflow: hidden; }
-.core-activity-drop:is(.is-opening, .is-closing) :is(.core-drop-roll, .core-drop-unroll, .core-drop-plate) { will-change: transform, opacity; }
+.core-activity-drop:is(.is-opening, .is-closing) .core-drop-window { overflow: hidden; }
+.core-activity-drop:is(.is-opening, .is-closing) .core-drop-roll { will-change: transform, opacity; }
 @keyframes core-drop-down { from { transform: translate3d(0, -100%, 0); } }
-@keyframes core-drop-down-in { from { transform: translate3d(0, 100%, 0); } }
 @keyframes core-drop-up { to { transform: translate3d(0, -100%, 0); } }
-@keyframes core-drop-up-in { to { transform: translate3d(0, 100%, 0); } }
+@keyframes core-drop-show { from { opacity: 0; } }
 @keyframes core-drop-row-in { from { opacity: 0; translate: 0 calc(.5rem * var(--core-travel)); } }
-@keyframes core-drop-plate-in { from { opacity: 0; } }
-.core-activity-drop.is-opening .core-drop-plate { animation: core-drop-plate-in 40ms linear backwards; }
-.core-activity-drop.is-opening .core-drop-roll { animation: core-drop-down var(--core-drop-open) var(--core-drop-ease-open) backwards; }
-.core-activity-drop.is-opening .core-drop-unroll { animation: core-drop-down-in var(--core-drop-open) var(--core-drop-ease-open) backwards; }
-.core-activity-drop.is-opening :is(.core-drophead.is-lines, .core-drop-progress, .core-drop-quiet, .core-activity-more) {
-  animation: core-fade-in var(--core-dur-1) var(--core-ease-out) backwards;
+.core-activity-drop.is-opening .core-drop-roll {
+  animation: core-drop-down var(--core-drop-open) var(--core-drop-ease-open) backwards, core-drop-show 360ms cubic-bezier(.2, .8, .2, 1) backwards;
 }
-.core-activity-drop.is-opening .core-activity-list > .activity-row-frame { animation: core-drop-row-in 180ms var(--core-drop-ease-open) backwards; }
-.core-activity-drop.is-opening .core-activity-list > :nth-child(2) { animation-delay: var(--core-stagger); }
-.core-activity-drop.is-opening .core-activity-list > :nth-child(3) { animation-delay: calc(var(--core-stagger) * 2); }
-.core-activity-drop.is-opening .core-activity-list > :nth-child(4) { animation-delay: calc(var(--core-stagger) * 3); }
-.core-activity-drop.is-opening .core-activity-list > :nth-child(5) { animation-delay: calc(var(--core-stagger) * 4); }
-/* The whole box fades only at the very end of a close, as the clock under it comes back (from 180 ms of 250). */
-@keyframes core-drop-close { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
-.core-activity-drop.is-closing { pointer-events: none; animation: core-drop-close 250ms linear forwards; }
-.core-activity-drop.is-closing .core-drop-roll { animation: core-drop-up var(--core-drop-close) var(--core-ease-in) forwards; }
-.core-activity-drop.is-closing .core-drop-unroll { animation: core-drop-up-in var(--core-drop-close) var(--core-ease-in) forwards; }
-.core-activity-drop.is-closing :is(.core-activity-list > *, .core-drop-quiet, .core-drophead.is-lines, .core-drop-progress) {
-  animation: core-fade-out var(--core-dur-1) var(--core-ease-in) forwards;
-}
-:root[data-core-clock-open]:not(.core-aster-mode) :is(.topbar, .cc-fullscreen) .topbar-clock { opacity: 0; transition: none; }
-.topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: none; }
-/* The header: the clock's copy exactly where the bar's clock is, then one small line, then the volume while it changes. */
-.core-drophead { position: relative; flex: none; display: flex; flex-direction: column; padding: 0 1.375rem; gap: 0; }
-.core-drophead-room { position: relative; height: calc(var(--core-clock-bottom, 4.75rem) - var(--core-drop-head-top, 1.125rem)); margin: 0 -1.375rem; }
-.core-drophead-clock {
-  position: absolute; left: calc(var(--core-clock-left, 0px) - var(--core-drop-left, 0px)); top: calc(var(--core-clock-top, 0px) - var(--core-drop-head-top, 0px));
-  width: var(--core-clock-width, auto); height: var(--core-clock-height, auto); pointer-events: none;
-}
-.core-drophead-clock > .topbar-clock { width: 100%; height: 100%; max-width: none; }
+/* The box itself only fades; its end is the close's end (CoreActivities.tsx). */
+@keyframes core-drop-close { 65%, 100% { opacity: 0; } }
+.core-activity-drop.is-closing { pointer-events: none; animation: core-drop-close var(--core-drop-close) cubic-bezier(.4, 0, 1, 1) forwards; }
+.core-activity-drop.is-closing .core-drop-roll { animation: core-drop-up var(--core-drop-close) cubic-bezier(.4, 0, 1, 1) forwards; }
+/* What tops the box: the date when the bar doesn't show it, the countdowns, the batteries, the volume while it changes. */
+.core-drophead { position: relative; flex: none; display: flex; flex-direction: column; padding: .375rem 1.375rem 0; gap: 0; }
 .core-drophead-line {
   display: flex; align-items: center; gap: .5rem; min-height: 2rem; margin-top: .375rem;
   font-size: .9375rem; font-weight: 650; color: rgb(244 244 241 / .62); white-space: nowrap; overflow: hidden;
 }
-.core-drophead-line:empty { display: none; }
 .core-drophead-words { overflow: hidden; text-overflow: ellipsis; }
 /* 3.0.0 (review L6, board Tour25Small (b)): the countdown is its own line under the date: pink, the parts split by a dot,
    wrapping to a second line rather than ending in "…". */
-.core-drophead-canon { display: flex; align-items: center; min-height: 1.75rem; margin-top: .125rem; }
+.core-drophead-canon { display: flex; align-items: center; min-height: 1.75rem; margin-top: .375rem; }
 .core-drophead-canon:empty { display: none; }
 .core-drophead-canon .core-clockhead-canon { height: auto; min-height: 1.75rem; padding: 0; background: none; border-radius: 0; gap: .375rem .5625rem;
   flex-wrap: wrap; white-space: normal; overflow: visible; font-size: 1rem; font-weight: 700; line-height: 1.35; color: #FF8A9C; }
@@ -314,9 +262,6 @@
 .core-drophead-canon .core-clockhead-canon-next { display: inline; flex: none; color: inherit; font-weight: inherit; white-space: nowrap; }
 .core-drophead-volume { display: flex; align-items: center; gap: .75rem; height: 1.75rem; margin-top: .25rem; color: #f4f4f1; font-size: .9375rem; }
 .core-drophead-volume .aster-icon { flex: none; width: 1.125rem; height: 1.125rem; }
-/* The rule under the header, which is also the download bar while anything downloads. */
-.core-activity-drop .core-drop-progress { position: relative; left: auto; right: auto; top: auto; flex: none; display: block; height: .1875rem; margin: .625rem 1.375rem 0; border-radius: 999px; background: rgb(244 244 241 / .1); }
-.core-activity-drop .core-drop-progress > b { border-radius: inherit; }
 /* Rows: gunmetal, 84 px, 56 px art, 14 px in from the box's edges; no section headings in the box (the page keeps them). */
 .core-activity-drop .core-drop-body { padding: .75rem .875rem .875rem; gap: .5rem; }
 .core-activity-drop .core-activity-list { gap: .5rem; }
@@ -346,7 +291,7 @@
 .core-notice-drop { display: block; }
 .core-notice-card {
   position: relative; display: flex; align-items: center; width: 100%; box-sizing: border-box; min-height: 5.25rem; padding: 0 1rem 0 .75rem; gap: .875rem;
-  border-radius: 1.25rem; background: rgb(35 40 46 / .97); box-shadow: 0 1.25rem 3.125rem rgb(0 0 0 / .5), inset 0 0 0 1px rgb(244 244 241 / .1); color: #f4f4f1;
+  border-radius: 1.25rem; background: rgb(35 40 46 / .97); box-shadow: 0 2.75rem 2.25rem -1.25rem rgb(0 0 0 / .5), inset 0 0 0 1px rgb(244 244 241 / .1); color: #f4f4f1;
 }
 .core-notice-card .activity-art { flex: none; width: 3.5rem; height: 3.5rem; border-radius: .75rem; overflow: hidden; background: #1b1b1e; display: grid; place-items: center; }
 .core-notice-card .activity-row-information { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; }
@@ -363,10 +308,10 @@
 @keyframes core-install-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .core-activity-bar { display: contents; }
 .core-activity-bar[data-installing] > .batch-dialog-bar,
-:is(.core-clock-progress, .core-drop-progress)[data-installing] > b { animation: core-install-breathe 2s ease-in-out infinite; }
-:root.core-anim-hold :is(.core-activity-bar[data-installing] > .batch-dialog-bar, :is(.core-clock-progress, .core-drop-progress)[data-installing] > b) { animation-play-state: paused; }
+.core-clock-progress[data-installing] > b { animation: core-install-breathe 2s ease-in-out infinite; }
+:root.core-anim-hold :is(.core-activity-bar[data-installing] > .batch-dialog-bar, .core-clock-progress[data-installing] > b) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .core-activity-bar[data-installing] > .batch-dialog-bar, :is(.core-clock-progress, .core-drop-progress)[data-installing] > b { animation: none; }
+  .core-activity-bar[data-installing] > .batch-dialog-bar, .core-clock-progress[data-installing] > b { animation: none; }
 }
 
 /* 3.0.0 (2.5.0 tour, review L6, board Tour25Small (b)): an update row's title and its detail ("Steam scheduled it for …")
@@ -381,8 +326,7 @@
 .core-activity-notice-art .cc-notice-icon[data-icon="battery"] img { width: 82%; height: 66%; max-height: 2.3125rem; object-fit: contain; }
 
 /* ===== Core 3.4.0 (his 3.3.0 tour 19 and 20, board M34Activities): one clock, three groups, folds ===== */
-/* The box: 752 px at 1080p, its right edge on the notices' (where it always was), so it grows round the clock. Its own
-   --core-drop-left is redeclared here, so the clock's copy inside it still lands exactly on the bar's clock. */
+/* The box: 752 px at 1080p, its right edge on the notices' (where it always was). */
 :root:not(.core-aster-mode) .core-activity-drop {
   --core-drop-left: max(1rem, calc(100vw - var(--core-drop-right, 4.5rem) - 47rem));
   width: min(47rem, calc(100vw - var(--core-drop-right, 4.5rem) - 1rem));
@@ -406,23 +350,11 @@
 .core-activity-drop .core-activity-more { text-align: center; font-size: 1.125rem; font-weight: 600; color: rgb(244 244 241 / .58); }
 
 /* ===== Core 3.5.0 (his 3.4.0 tour 7, "menu too big. Still bugged"; board T34Activities, signed off 28 Dec) =====
-   About a third of the screen (32%, so the clock and the music mark both fit inside it without moving), six rows that always
-   fit, then the list scrolls (CoreActivities.tsx, dropRows.ts). Nothing in the top bar moves or hides: while the box is drawn
-   the bar's clock, its download line and the music mark sit on top of it where they always are, and the clock's copy on the
-   plate stays hidden under the real one. The header fades in with the box over its own 0.3 s drop, as the page dims. */
+   About a third of the screen (32%), six rows that always fit, then the list scrolls (CoreActivities.tsx, dropRows.ts). */
 :root:not(.core-aster-mode) .core-activity-drop {
   --core-drop-left: max(1rem, calc(100vw - var(--core-drop-right, 4.5rem) - 32vw));
   width: min(32vw, calc(100vw - var(--core-drop-right, 4.5rem) - 1rem));
 }
-/* Joined 3.5.0: the live slice's score chip (livetv/ScoreChip.tsx) sits on top too, like the music mark. */
-:root[data-core-drop-up]:not(.core-aster-mode) .topbar .status :is(.core-chip, .core-score-chip, .topbar-clock) { position: relative; z-index: 61; }
-:root[data-core-drop-up]:not(.core-aster-mode) .core-activity-drop .core-drophead-clock { visibility: hidden; }
-.core-activity-drop.is-opening .core-drop-plate { animation: core-drop-plate-in var(--core-drop-open) var(--core-drop-ease-open) backwards; }
-.core-activity-drop.is-opening :is(.core-drophead.is-lines, .core-drop-progress, .core-drop-quiet, .core-activity-more) {
-  animation-duration: var(--core-drop-open); animation-timing-function: var(--core-drop-ease-open);
-}
-.core-activity-drop.is-opening .core-activity-list > :nth-child(6) { animation-delay: calc(var(--core-stagger) * 5); }
-.core-activity-drop.is-opening .core-activity-list > :nth-child(7) { animation-delay: calc(var(--core-stagger) * 6); }
 /* Narrower rows: titles and their second line keep to one line each. */
 .core-activity-drop .core-activity-row .activity-title, .core-activity-drop .core-activity-row .activity-row-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .core-activity-drop .core-activity-heading { padding-left: 1.375rem; }
@@ -431,17 +363,12 @@
    - A day's heading arrives with the row under it: both read the row's place (--core-row-i, CoreActivities.tsx dropItems),
      so no heading shows over an empty box while its row is still to come (3.5.0 staggered by child number, headings counted
      as children and never animated).
-   - The header gets room: the date line and the countdown no longer sit tight under the clock, and the rule under them
-     stands a little further off the first row.
    - An opened group's small pictures sit on their row's middle, not low. */
 @media (prefers-reduced-motion: no-preference) {
   .core-activity-drop.is-opening .core-activity-list > :is(.activity-row-frame, .core-activity-heading) {
-    animation: core-drop-row-in 180ms var(--core-drop-ease-open) backwards;
-    animation-delay: calc(var(--core-stagger) * var(--core-row-i, 0));
+    animation: core-drop-row-in 260ms cubic-bezier(.2, .8, .2, 1) backwards;
+    animation-delay: calc(100ms + var(--core-stagger) * var(--core-row-i, 0));
   }
 }
-.core-activity-drop .core-drophead.is-lines { padding-top: .375rem; }
-.core-activity-drop .core-drophead-canon { margin-top: .375rem; }
-.core-activity-drop .core-drop-progress { margin-top: .875rem; }
 .core-activity-drop .activity-row-frame.is-member .core-activity-row { align-items: center; }
 .core-activity-drop .activity-row-frame.is-member .activity-art { align-self: center; margin-block: 0; aspect-ratio: auto; }

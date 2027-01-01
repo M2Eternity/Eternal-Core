@@ -187,7 +187,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     transition={{ duration: SEC.base }}>
     <CoreStarfield />
     <div className="core-ap-main">
-      <ClockHeader size="page" />
+      <ClockHeader />
       <div className="core-ap-filters" role="tablist">
         {FILTERS.map((entry) => <button key={entry.id} type="button" role="tab" aria-selected={filter === entry.id}
           className={`core-pill core-ap-filter${filter === entry.id ? " is-active" : ""}`} onClick={() => { setFilter(entry.id); setFocused(undefined); }}>

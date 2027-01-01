@@ -263,8 +263,8 @@
    blur on the drop (it unrolls with a clip, and a blur under a moving clip costs frames). 3.2.0 (3.1.0 tour P5, board
    Tour31Activities): the drop is the exception: black on black hid the box while it moved, so it keeps 2.5.0's opaque
    gunmetal glass with its own outline and raised cards (core-activities.css). */
-:root:not(.core-aster-mode) .core-notice-card { background: var(--core-float-bg); box-shadow: var(--core-float-shadow), var(--core-frame-outline); }
-:root:not(.core-aster-mode) .core-volume-pill { background: var(--core-float-bg); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45), var(--core-frame-outline); }
+:root:not(.core-aster-mode) .core-notice-card { background: var(--core-float-bg); box-shadow: 0 2.75rem 2.25rem -1.25rem rgb(0 0 0 / .55), var(--core-frame-outline); }
+:root:not(.core-aster-mode) .core-volume-pill { background: var(--core-float-bg); box-shadow: 0 1.75rem 1.5rem -1rem rgb(0 0 0 / .45), var(--core-frame-outline); }
 /* The music player (3.2.0, P1): a chip in the top bar with its own quiet glass (music/chip/chip.css), not on the page. */
 /* The photo viewer's bar floats over the picture. */
 :root:not(.core-aster-mode) .core-media-viewer-bar { background: rgb(0 0 0 / .6); box-shadow: var(--core-frame-outline); }
