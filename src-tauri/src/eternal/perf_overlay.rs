@@ -78,7 +78,8 @@ static VISIBLE: AtomicBool = AtomicBool::new(false);
 
 pub fn set(app: &AppHandle, options: Options) {
     let on = options.on;
-    if let Ok(mut current) = OPTIONS.lock() { *current = options; }
+    let was = OPTIONS.lock().map(|mut current| std::mem::replace(&mut *current, options).on).unwrap_or(on);
+    if was != on { crate::lossless_scaling::counter_changed(); } // Core 4.1.0 (item 6): only one of the two counters shows
     if on && !LOOPING.swap(true, Ordering::SeqCst) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { run(app).await; LOOPING.store(false, Ordering::SeqCst); });
@@ -109,6 +110,7 @@ fn options() -> Options { OPTIONS.lock().map(|options| options.clone()).unwrap_o
 async fn run(app: AppHandle) {
     let mut history: Vec<f64> = Vec::new();
     let mut memory = sysinfo::System::new();
+    let mut stay = Stay::default();
     loop {
         let options = options();
         if !options.on { hide(&app, Hide::Off); break; }
@@ -117,8 +119,8 @@ async fn run(app: AppHandle) {
         let reading = if status.ready { crate::eternal::presentmon::reading() } else { None };
         if let Some(reading) = &reading { history.push(reading.frame_ms); }
         if history.len() > 60 { history.drain(..history.len() - 60); }
-        match front {
-            Some((hwnd, exe)) => {
+        match stay.step(front) {
+            Turn::Show(hwnd, exe) => {
                 let glance = crate::system_monitor::system_monitor_glance().await.ok()
                     .and_then(|glance| serde_json::to_value(glance).ok());
                 let number = |key: &str| glance.as_ref().and_then(|value| value.get(key)).and_then(|value| value.as_f64());
@@ -142,10 +144,48 @@ async fn run(app: AppHandle) {
                 };
                 show(&app, hwnd, &exe, &options.level, &options.position, frame);
             }
-            // 2.5.0: Core, the Control Center, another app or nothing in front: hidden within this second.
-            None => hide(&app, Hide::NotOverGame),
+            // Core 4.1.0 (item 7): the game's window left for a moment, or Windows names nothing in front: as it was.
+            Turn::Wait => {}
+            Turn::Hide => hide(&app, Hide::NotOverGame),
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
+    }
+}
+
+/// What is in front, for the overlay.
+#[derive(Clone, Debug, PartialEq)]
+enum Front {
+    /// A game's window (window, process, program); `drawing`: it has shown frames lately.
+    Game { hwnd: isize, pid: u32, exe: String, drawing: bool },
+    /// Core's own screen or a launch's cover.
+    Core,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Turn { Show(isize, String), Wait, Hide }
+
+/// Core 4.1.0 (item 7): keeps the overlay still. In his 31 Dec log it was hidden and shown again every 1 to 4 seconds over one
+/// game: a pause in the frame reading (a loading screen, a stutter) read as "no game in front". A game it already shows over
+/// keeps it, drawing or not; it goes once the game has been away for a few looks (one a second).
+#[derive(Default)]
+struct Stay { over: Option<u32>, away: u8 }
+
+impl Stay {
+    fn step(&mut self, front: Front) -> Turn {
+        let patience = match front {
+            Front::Game { hwnd, pid, exe, drawing } => {
+                if drawing || self.over == Some(pid) { (self.over, self.away) = (Some(pid), 0); return Turn::Show(hwnd, exe); }
+                3
+            }
+            Front::Core => 2, // his own press brought Core up: gone on the next look, so it never sits on a page
+            Front::Other => 3,
+        };
+        if self.over.is_none() { return Turn::Hide; }
+        self.away += 1;
+        if self.away < patience { return Turn::Wait; }
+        *self = Stay::default();
+        Turn::Hide
     }
 }
 
@@ -157,27 +197,27 @@ async fn run(app: AppHandle) {
 /// PresentMon frames when the capture runs, otherwise its window is the one Warp handed over). A window that merely
 /// presents frames (a video player) no longer counts.
 #[cfg(windows)]
-fn game_in_front(app: &AppHandle) -> Option<(isize, String)> {
+fn game_in_front(app: &AppHandle) -> Front {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.is_null() { return None; }
+    if hwnd.is_null() { return Front::Other; }
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
-    if pid == 0 || pid == std::process::id() || crate::eternal::resume::parked_pid(pid) { return None; } // 2.1.0: not over a suspended game
-    if crate::launch_curtain::covering_main() { return None; }
-    let id = crate::launcher::window_game_id(pid)?;
-    let exe = crate::launcher::exe_of(pid)?;
+    if pid == std::process::id() { return Front::Core; }
+    if pid == 0 || crate::eternal::resume::parked_pid(pid) { return Front::Other; } // 2.1.0: not over a suspended game
+    if crate::launch_curtain::covering_main() { return Front::Core; }
+    let (Some(id), Some(exe)) = (crate::launcher::window_game_id(pid), crate::launcher::exe_of(pid)) else { return Front::Other };
     let file = crate::launcher::file_name(&exe).to_ascii_lowercase();
     if crate::launch_curtain::auxiliary(&file) || crate::launch_curtain::launcher_image(&exe)
-        || crate::eternal::warp_launchers::known(std::path::Path::new(&exe)).is_some() { return None; }
+        || crate::eternal::warp_launchers::known(std::path::Path::new(&exe)).is_some() { return Front::Other; }
     let is_app = app.state::<crate::store::AppState>().cache.lock().map(|cache| cache.library.iter()
         .any(|game| game.id == id && game.is_app())).unwrap_or(true);
-    if is_app { return None; }
-    if crate::eternal::presentmon::status().running && !crate::eternal::presentmon::presenting(pid) { return None; }
-    Some((hwnd as isize, file))
+    if is_app || crate::eternal::steam_types::running_is_tool(&id) { return Front::Other; } // Core 4.1.0 (item 29): never over a Steam tool
+    let drawing = !crate::eternal::presentmon::status().running || crate::eternal::presentmon::presenting(pid);
+    Front::Game { hwnd: hwnd as isize, pid, exe: file, drawing }
 }
 #[cfg(not(windows))]
-fn game_in_front(_app: &AppHandle) -> Option<(isize, String)> { None }
+fn game_in_front(_app: &AppHandle) -> Front { Front::Other }
 
 #[cfg(windows)]
 fn show(app: &AppHandle, front: isize, exe: &str, level: &str, position: &str, mut frame: Frame) {
@@ -311,6 +351,7 @@ fn hide_window(window: &tauri::WebviewWindow) -> bool { let _ = window.hide(); f
 
 #[cfg(test)]
 mod tests {
+    use super::{Front, Stay, Turn};
     #[test]
     fn six_spots() {
         let screen = (0, 0, 1920, 1080);
@@ -329,6 +370,28 @@ mod tests {
         assert_eq!(super::tv_edge(2.0), 32);
         assert_eq!(super::tv_edge(720.0 / 1080.0), 11);
         assert!(super::tv_edge(1.0) < 40);
+    }
+
+    #[test]
+    fn a_pause_in_the_frame_reading_never_blinks_the_counter() {
+        let game = |drawing| Front::Game { hwnd: 7, pid: 70, exe: "rdr.exe".into(), drawing };
+        let shown = Turn::Show(7, "rdr.exe".into());
+        let mut stay = Stay::default();
+        assert_eq!(stay.step(game(false)), Turn::Hide, "not before the game draws (a launcher, Warp)");
+        assert_eq!(stay.step(game(true)), shown);
+        // Red Dead Redemption, 31 Dec: the reading stops and starts every few seconds.
+        for drawing in [false, false, false, true, false, false, false, false, true] { assert_eq!(stay.step(game(drawing)), shown); }
+        // The front lost for a moment, then really.
+        assert_eq!(stay.step(Front::Other), Turn::Wait);
+        assert_eq!(stay.step(game(false)), shown);
+        assert_eq!([stay.step(Front::Other), stay.step(Front::Other), stay.step(Front::Other)], [Turn::Wait, Turn::Wait, Turn::Hide]);
+        assert_eq!(stay.step(game(false)), Turn::Hide, "a new start has to draw first");
+        // Home pressed: gone on the next look.
+        assert_eq!(stay.step(game(true)), shown);
+        assert_eq!([stay.step(Front::Core), stay.step(Front::Core)], [Turn::Wait, Turn::Hide]);
+        // Another game's window that isn't drawing doesn't take the overlay over.
+        assert_eq!(stay.step(game(true)), shown);
+        assert_eq!(stay.step(Front::Game { hwnd: 9, pid: 90, exe: "other.exe".into(), drawing: false }), Turn::Wait);
     }
 
     #[test]

@@ -7,10 +7,12 @@ import { create } from "zustand";
 import { api, isTauri, type ConnectedController } from "../../api";
 import { chosenScreen } from "../screens/chosen"; // 3.3.0: the screen chosen for Core
 import { readDisplayModes, previewDisplayMode, finishDisplayMode, setDisplayHdr } from "../../displayModes";
-import { discoverEmulators, emulatorPresets, installEmulator, type SavedEmulatorProfile } from "../../emulator";
-import { missingNames, type Dead } from "../emulation/missingRules"; // Core 3.5.0 (tour 28)
+import { discoverEmulators, emulatorPresets, installEmulator, persistEmulatorProfiles, type SavedEmulatorProfile } from "../../emulator";
+import type { Dead } from "../emulation/missingRules"; // Core 3.5.0 (tour 28)
 import { consolesOf, coreTargetFor, installerPreset } from "../emulation/coreSetupRules"; // Core 4.0.0 (tour 5): Set up
-import { goneTargets, type GoneTarget } from "./healthFixRules"; // Core 4.0.0 (tour 5)
+import { goneTargets, missingLines, type GoneTarget } from "./healthFixRules"; // Core 4.0.0 (tour 5); 4.1.0 (item 12)
+import { consoleShortName } from "../emulation/consoleShort";
+import { emulationConsoleName } from "../../components/EmulationConsoleMark";
 import { errorText, t } from "../../i18n";
 import { notify } from "../../notifications";
 import { openAsterSettings } from "../../settingsRoute";
@@ -183,17 +185,21 @@ async function emulatorRows(): Promise<HealthRow[]> {
     // Core 4.0.0 (tour 5): the ones he told Health to forget aren't missing any more (their saved entry stays as it is).
     const forgotten = new Set(eternalSettings().healthForgotten);
     const kept = gone.filter((profile) => !forgotten.has(profile.id));
-    const missing = missingNames(kept.map((profile) => ({ id: profile.id, preset: profile.preset, name: profile.name || profile.preset })), dead, present,
-      (preset) => emulatorPresets.find((entry) => entry.id === preset)?.name ?? preset);
     // Core 4.0.0 (tour 5, his "Emulator found but not set up, no way to fix"): Set up puts Core's own checked copy of the
     // console's usual emulator in (xbased for his old xemu, as 3.4.0 decided) through Core's set-up path; Forget it stops asking.
     const targets = goneTargets(kept.map((profile) => ({ id: profile.id, preset: profile.preset, consoles: consolesOf(profile) })), dead, present,
       (console, preset) => !!coreTargetFor(console, preset), installerPreset);
-    const rows: HealthRow[] = [missing.length
-      ? { id: "emulators", group: "apps", state: "warn", title: t("Emulators"), detail: t("Set up but not found: {names}", { names: list(missing) }),
-        fix: targets.length ? { label: t("Set up"), run: () => setUpGone(targets) } : undefined,
-        alt: { label: t("Forget it"), run: () => setEternal({ healthForgotten: [...new Set([...eternalSettings().healthForgotten, ...kept.map((profile) => profile.id)])] }) } }
-      : { id: "emulators", group: "apps", state: names.length ? "ok" : "unknown", title: t("Emulators"),
+    // Core 4.1.0 (his 4.0.1 tour, item 12): a line for each, naming the console and the emulator, and each with a fix that ends it.
+    const lines = missingLines(kept.map((profile) => ({ id: profile.id, preset: profile.preset, name: profile.name, consoles: consolesOf(profile) })), dead, present, targets,
+      (preset) => emulatorPresets.find((entry) => entry.id === preset)?.name ?? preset);
+    for (const line of lines) api.log("info", `[core:health] emulator gone: ${line.emulator} for ${line.console ?? "no console"}; offered ${line.fix === "setup" ? "Set up" : "Pick where it is"} and Remove it`);
+    const rows: HealthRow[] = lines.length ? lines.map((line): HealthRow => {
+      const console = line.console ? consoleShortName(line.console, emulationConsoleName(line.console)) : null;
+      return { id: `emulators:${line.id}`, group: "apps", state: "warn", title: console ? `${console} · ${line.emulator}` : line.emulator,
+        detail: console ? t("{console} games won't start: {emulator} isn't where it was", { console, emulator: line.emulator }) : t("{emulator} isn't where it was", { emulator: line.emulator }),
+        fix: line.target ? { label: t("Set up"), run: () => setUpGone([line.target!]) } : { label: t("Pick where it is"), run: () => pickEmulator(line.id, line.emulator) },
+        alt: { label: t("Remove it"), confirm: t("Press again to remove it"), run: () => removeEmulator(line.id) } };
+    }) : [{ id: "emulators", group: "apps", state: names.length ? "ok" : "unknown", title: t("Emulators"),
         detail: names.length ? t("{n} found: {names}", { n: names.length, names: list(names) }) : t("None found") }];
     const cemu = found.some((emulator) => emulator.preset === "cemu") || profiles.some((profile) => profile.preset === "cemu" && foundPaths.has(path(profile.executable)));
     rows.push(cemu ? { id: "cemu", group: "apps", state: "ok", title: "Cemu", detail: t("Found · Wii U games are ready") }
@@ -203,6 +209,16 @@ async function emulatorRows(): Promise<HealthRow[]> {
   } catch {
     return [{ id: "emulators", group: "apps", state: "unknown", title: t("Emulators"), detail: t("Core couldn't look") }];
   }
+}
+
+/** Core 4.1.0 (item 12): the saved emulator leaves Settings › Emulation (its games and files stay), as Remove profile does there. */
+async function removeEmulator(id: string) {
+  await persistEmulatorProfiles((profiles) => profiles.filter((profile) => profile.id !== id));
+  api.log("info", "[core:health] a saved emulator whose program is gone was removed by his press");
+}
+async function pickEmulator(id: string, name: string) {
+  const { pickEmulator: pick } = await import("./PickEmulator");
+  await pick(id, name);
 }
 
 /** Core 4.0.0 (tour 5): Set up for emulators that are gone, one console after another. Core's own copy goes in first, so the set-up
@@ -313,7 +329,7 @@ export async function runFix(row: HealthRow, which: "fix" | "alt" = "fix") {
   try {
     await fix.run();
     // Core 4.0.0: a press that only opens a page (RomM's sign-in, Lossless Scaling) or starts a set-up of its own says nothing here.
-    if (row.id !== "cemu" && (which === "alt" || (row.id !== "romm" && row.id !== "lossless" && row.id !== "emulators"))) toast(t("Done"), "good");
+    if (row.id !== "cemu" && (which === "alt" || (row.id !== "romm" && row.id !== "lossless" && !row.id.startsWith("emulators:")))) toast(t("Done"), "good");
   } catch (error) {
     toast(errorText(error), "warn");
   }

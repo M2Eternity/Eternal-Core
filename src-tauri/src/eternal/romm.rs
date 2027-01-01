@@ -355,6 +355,12 @@ pub struct ServerGame {
     /// Core 3.5.0 (adult games, drawing 61): RomM's answer says adult (IGDB's theme "Erotic", or an ESRB "AO"), eternal/adult.rs.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub adult: bool,
+    /// Core 4.1.0 (item 15): an update or an add-on of a PS4 game ("update", "addon"), shown inside its game (versions.ts), and
+    /// the game's number on the PlayStation ("CUSA00207") that says which.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_id: Option<String>,
 }
 
 /// Core 2.4.0: the database number RomM matched the game with, first of IGDB, MobyGames, ScreenScraper, LaunchBox.
@@ -430,6 +436,8 @@ pub struct Install {
     pub file: Option<String>,
     /// Core 3.1.0: a line about its updates and DLC (placed, or waiting and why), once done.
     pub note: Option<String>,
+    /// Core 4.1.0 (item 42): it stopped because a file didn't match; Install anyway keeps it.
+    pub mismatch: bool,
 }
 
 struct Listing { address: String, at: std::time::Instant, games: Vec<ServerGame> }
@@ -479,8 +487,13 @@ fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option
     // Core 1.3.0: the clean title (RomM's matched name, else the file's name without its tags).
     let name = ["name", "fs_name_no_tags"].iter().filter_map(|key| rom.get(*key).and_then(Value::as_str))
         .map(str::trim).find(|name| !name.is_empty()).map(str::to_string).unwrap_or_else(|| file_name.clone());
-    let name = clean_title(&name);
-    let (regions, revision) = (regions_of(rom, &file_name), revision_of(rom, &file_name));
+    // Core 4.1.0 (item 15): PS4 files carry raw names, and an update is a file of its own there.
+    let ps4 = (console == "ps4").then(|| super::ps4_names::read(&file_name));
+    let name = match &ps4 { Some(read) if match_id(rom).is_none() => read.title.clone(), _ => clean_title(&name) };
+    use super::ps4_names::Part;
+    let extra = ps4.as_ref().and_then(|read| match read.part { Part::Update(_) => Some("update"), Part::AddOn => Some("addon"), Part::Game => None });
+    let update = ps4.as_ref().and_then(|read| match &read.part { Part::Update(version) => version.clone(), _ => None });
+    let (regions, revision) = (regions_of(rom, &file_name), update.or_else(|| revision_of(rom, &file_name)));
     Some(ServerGame {
         id, platform_id: platform, console: console.to_string(), name, file_name, size,
         covers: cover_urls(rom),
@@ -495,6 +508,8 @@ fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option
         files: rom.get("files").and_then(Value::as_array).map(|files| files.len() as u32),
         hashes: super::romm_files::Hashes::of(rom),
         adult: super::adult::romm_adult(rom),
+        extra,
+        title_id: ps4.and_then(|read| read.id),
     })
 }
 
@@ -573,7 +588,7 @@ pub struct Missing {
 /// Queues one server game (listed by `games()`) for download into the game folder Aster's library refresh
 /// reads for its console (Core 1.3.0; 1.2.0 used Core's own folder, which the refresh never read). Answers
 /// what's missing instead, without downloading, when the console's emulator isn't ready for the game.
-pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<Option<Missing>, String> {
+pub async fn install(app: tauri::AppHandle, address: String, id: u64, anyway: bool) -> Result<Option<Missing>, String> {
     let base = server(&address)?;
     authorization()?;
     let game = LISTING.lock().ok().and_then(|listing| listing.as_ref().and_then(|listing| listing.games.iter().find(|game| game.id == id).cloned()))
@@ -581,7 +596,7 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<
     if crate::emulation_catalog::console_by_id(&game.console).is_none() { return Err("Aster doesn't support that console yet".into()); }
     safe_name(&game.file_name).ok_or("That game's file name doesn't look right")?;
     log(&format!("install {id}: \"{}\" for {}, {} bytes", game.name, game.console, game.size.unwrap_or(0)));
-    if game.multi { return install_multi(app, base, game).await; }
+    if game.multi { return install_multi(app, base, game, anyway).await; }
     let target = match place(&settings_of(&app)?, &game.console, &game.file_name) {
         Ok(folder) => folder,
         Err(missing) => {
@@ -596,10 +611,10 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<
         let mut list = INSTALLS.lock().map_err(|_| "busy")?;
         if list.iter().any(|install| install.id == id && matches!(install.state, "queued" | "downloading")) { return Ok(None); }
         list.retain(|install| install.id != id);
-        list.push(Install { id, console: game.console.clone(), state: "queued", received: 0, total: game.size, error: None, file: None, note: None });
+        list.push(Install { id, console: game.console.clone(), state: "queued", received: 0, total: game.size, error: None, file: None, note: None, mismatch: false });
     }
     if let Ok(mut set) = CANCELS.lock() { set.remove(&id); }
-    tauri::async_runtime::spawn(async move {
+    tauri::async_runtime::spawn(super::romm_files::ANYWAY.scope(anyway, async move {
         let Ok(_turn) = QUEUE.acquire().await else { return };
         if canceled(id) { set_install(id, |install| install.state = "canceled"); log(&format!("install {id}: canceled while waiting")); return; }
         set_install(id, |install| install.state = "downloading");
@@ -640,15 +655,15 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<
         set_install(id, |install| match &result {
             Ok(()) => { install.state = "done"; install.file = Some(file.to_string_lossy().into_owned()); }
             Err(error) if error == CANCELED => install.state = "canceled",
-            Err(error) => { install.state = "error"; install.error = Some(error.clone()); }
+            Err(error) => { install.state = "error"; install.mismatch = error.ends_with(super::romm_files::MISMATCH); install.error = Some(error.clone()); }
         });
-    });
+    }));
     Ok(None)
 }
 
 /// Core 3.1.0 (item 3): a game RomM keeps as several files. Its full record (files, hashes) is read first, so a console
 /// whose emulator isn't ready answers before anything downloads; then it queues like any other install.
-async fn install_multi(app: tauri::AppHandle, base: String, game: ServerGame) -> Result<Option<Missing>, String> {
+async fn install_multi(app: tauri::AppHandle, base: String, game: ServerGame, anyway: bool) -> Result<Option<Missing>, String> {
     let id = game.id;
     let settings = settings_of(&app)?;
     let detail = super::romm_files::detail(&base, id).await?;
@@ -661,10 +676,10 @@ async fn install_multi(app: tauri::AppHandle, base: String, game: ServerGame) ->
         let mut list = INSTALLS.lock().map_err(|_| "busy")?;
         if list.iter().any(|install| install.id == id && matches!(install.state, "queued" | "downloading")) { return Ok(None); }
         list.retain(|install| install.id != id);
-        list.push(Install { id, console: game.console.clone(), state: "queued", received: 0, total, error: None, file: None, note: None });
+        list.push(Install { id, console: game.console.clone(), state: "queued", received: 0, total, error: None, file: None, note: None, mismatch: false });
     }
     if let Ok(mut set) = CANCELS.lock() { set.remove(&id); }
-    tauri::async_runtime::spawn(async move {
+    tauri::async_runtime::spawn(super::romm_files::ANYWAY.scope(anyway, async move {
         let Ok(_turn) = QUEUE.acquire().await else { return };
         if canceled(id) { set_install(id, |install| install.state = "canceled"); log(&format!("install {id}: canceled while waiting")); return; }
         set_install(id, |install| install.state = "downloading");
@@ -675,7 +690,7 @@ async fn install_multi(app: tauri::AppHandle, base: String, game: ServerGame) ->
             Ok(Ok(done)) => { install.state = "done"; install.file = Some(done.file.to_string_lossy().into_owned()); install.note = done.note.clone(); }
             Ok(Err(missing)) => { install.state = "error"; install.error = Some(missing_reason(missing)); }
             Err(error) if error == CANCELED => install.state = "canceled",
-            Err(error) => { install.state = "error"; install.error = Some(error.clone()); }
+            Err(error) => { install.state = "error"; install.mismatch = error.ends_with(super::romm_files::MISMATCH); install.error = Some(error.clone()); }
         });
         match result {
             Ok(Ok(done)) => log(&format!("install {id}: game ready at {}", done.file.display())),
@@ -683,7 +698,7 @@ async fn install_multi(app: tauri::AppHandle, base: String, game: ServerGame) ->
             Err(error) if error == CANCELED => log(&format!("install {id}: canceled")),
             Err(error) => log(&format!("install {id}: failed: {error}")),
         }
-    });
+    }));
     Ok(None)
 }
 

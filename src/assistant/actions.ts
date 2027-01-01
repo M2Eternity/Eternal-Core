@@ -30,6 +30,8 @@ import * as portuguese from "./portuguese";
 import * as italian from "./italian";
 import * as player from "./music";
 import { allApps, allGames, best, findGame, friends, likeness, openGame, readFriends, type Friend } from "./names";
+import { isTool } from "../eternal/utilities"; // Core 4.1.0 (item 29)
+import { gameMinutes } from "../eternal/steamTypeRules";
 import { loadLanguage, t, tIn } from "../i18n";
 import * as settings from "./settings";
 import type { AssistantLanguage } from "./session";
@@ -481,7 +483,7 @@ export function actions({ answers, said, language }: Context) {
       }
       case "game.suggest": return suggest();
       case "game.time": {
-        if (!game) return say(intent, { time: lasting(allGames().reduce((all, one) => all + one.playtimeMinutes, 0) * 60) });
+        if (!game) return say(intent, { time: lasting(gameMinutes(allGames(), isTool) * 60) });
         return game.playtimeMinutes > 0 ? say(intent, { game: game.name, time: lasting(game.playtimeMinutes * 60) }) : lost("game.time:none", { game: game.name });
       }
       case "game.trophies": return game ? trophies(game) : lost("game.which");

@@ -279,6 +279,8 @@ pub fn toggle(app: &tauri::AppHandle, game: Option<String>, delay_ms: u64, wait_
     let current = SCALING.lock().unwrap_or_else(|e| e.into_inner()).clone();
     // The automatic press only ever turns scaling on.
     if only_start && current.is_some() { return Ok(true); }
+    // Core 4.1.0 (item 6): its counter is off in Core's own profiles while Core's overlay is on for this game.
+    if running_pid().is_none() { super::lossless_profile::counters(super::fps_counter::shows_over(app, game.as_deref().unwrap_or_default())); }
     ensure_running()?;
     let deadline = Instant::now() + Duration::from_secs(wait_secs.min(180));
     while !game_in_front(app, game.as_deref()) {

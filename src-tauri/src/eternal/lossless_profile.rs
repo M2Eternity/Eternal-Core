@@ -150,6 +150,31 @@ pub fn save(game: &str, exe: &str, choice: &Choice) -> Result<Saved, String> {
     Ok(saved)
 }
 
+/// Core 4.1.0 (item 6): before Lossless Scaling starts, the counter in every profile Core made follows Core's overlay. The
+/// overlay can have been turned on or off since the profile was saved. His own profiles are never touched.
+pub(crate) fn counters(core_shows: bool) {
+    let Some(path) = settings_path() else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let Some(next) = with_counters(&text, super::fps_counter::lossless_counter(true, core_shows)) else { return };
+    match replace_file(&path, next.as_bytes()) {
+        Ok(()) => crate::log::info(&format!("[core] lossless scaling: its own counter {} in Core's profiles", if core_shows { "off (Core's is on)" } else { "on again" })),
+        Err(error) => crate::log::warn(&format!("[core] lossless scaling: its counter couldn't be changed ({error})")),
+    }
+}
+
+/// Pure: the settings with the counter of Core's own profiles on or off; None when nothing changes.
+fn with_counters(text: &str, on: bool) -> Option<String> {
+    let document = roxmltree::Document::parse(text).ok()?;
+    let mut out = text.to_owned();
+    let ours = document.descendants().filter(|node| node.is_element() && node.tag_name().name() == "Profile")
+        .filter(|node| node.children().any(|child| child.tag_name().name() == "Title" && child.text().is_some_and(|title| title.trim().starts_with("Core · "))));
+    for node in ours.collect::<Vec<_>>().into_iter().rev() {
+        let mut profile = text[node.range()].to_owned();
+        if set_child(&mut profile, |name| name.eq_ignore_ascii_case("drawfps"), if on { "true" } else { "false" }).is_some() { out.replace_range(node.range(), &profile); }
+    }
+    (out != text && roxmltree::Document::parse(&out).is_ok()).then_some(out)
+}
+
 /// Writes `bytes` to a temporary file in the same folder, flushes it to disk, then renames it over `path`, so the old file
 /// stays whole until the new one is complete. The temporary file is removed if anything fails.
 pub(crate) fn replace_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -198,6 +223,12 @@ mod tests {
         let (hidden, saved) = build(&with_counter, "Starfield", "Starfield.exe", &Choice { hide_counter: true, ..choice.clone() }).unwrap();
         assert!(hidden.contains("<Title>Core · Starfield</Title>") && hidden.matches("<DrawFps>false</DrawFps>").count() == 1);
         assert!(saved.applied.contains(&"Counter off".to_string()));
+        // Core 4.1.0 (item 6): the overlay turned off since, then on again, before the next start: only Core's profile follows.
+        let shown = with_counters(&hidden, true).unwrap();
+        assert!(!shown.contains("<DrawFps>false</DrawFps>"));
+        assert_eq!(with_counters(&shown, false).unwrap(), hidden);
+        assert!(with_counters(&hidden, false).is_none(), "nothing to change");
+        assert!(with_counters(&with_counter, false).is_none(), "his own profile keeps its counter");
         // Saving again changes Core's profile in place.
         let (again, _) = build(&out, "Starfield", "Starfield.exe", &Choice { framegen: "off".into(), ..choice }).unwrap();
         assert_eq!(again.matches("Core · Starfield").count(), 1);

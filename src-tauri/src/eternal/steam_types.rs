@@ -50,6 +50,7 @@ fn types_for(ids: &[u32]) -> HashMap<u32, String> {
                     "[core:tools] steam types: v{version}, {} of {} apps found in {} ms; not games: [{}]",
                     found.len(), missing.len(), started.elapsed().as_millis(), tools.join(", ")));
                 for id in &missing { known.1.insert(*id, found.get(id).cloned().unwrap_or_default()); }
+                remember(&found);
             }
             Err(reason) => {
                 crate::log::warn(&format!("[core:tools] steam types: appinfo.vdf not read ({reason})"));
@@ -76,6 +77,12 @@ static ASKED: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
 /// What each background read found (tool or not), kept for the run: CACHE is dropped whenever Steam rewrites appinfo.vdf,
 /// and ASKED never reads an id twice, so without this an id would count as a game for the rest of the run.
 static RESOLVED: Mutex<Option<HashMap<u32, bool>>> = Mutex::new(None);
+
+/// Core 4.1.0 (tour item 29): every type read counts for the rest of the run. The library's own read at start knew a tool, and
+/// Steam rewriting its cache a minute later made it a game again until the next read.
+fn remember(found: &HashMap<u32, String>) {
+    if let Ok(mut resolved) = RESOLVED.lock() { resolved.get_or_insert_with(HashMap::new).extend(found.iter().map(|(id, kind)| (*id, is_tool_type(kind)))); }
+}
 
 /// Core 3.2.0 (tour C3): whether a running item (`steam:<appid>`) is a Steam tool or application rather than a game, so
 /// things that pause "while a game runs" (the controllers' battery reading) don't pause for Lossless Scaling. Never reads
@@ -266,6 +273,9 @@ mod tests {
     fn lossless_scaling_is_a_tool_not_a_game() {
         // Tour C3: Lossless Scaling ran all session and paused the controllers' battery reading.
         assert!(running_is_tool("steam:993090"));
+        // Core 4.1.0 (item 29): a type the library's read found holds, with Steam's cache rewritten since.
+        remember(&HashMap::from([(431_960_001, "application".to_owned()), (431_960_002, "game".to_owned())]));
+        assert!(running_is_tool("steam:431960001") && !running_is_tool("steam:431960002"));
         assert!(!running_is_tool("app:core"), "only Steam ids");
         assert!(!running_is_tool("custom:snes:1"));
         assert!(!running_is_tool("steam:notanumber"));

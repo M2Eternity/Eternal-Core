@@ -6,6 +6,7 @@ import { isTauri } from "../../api";
 import { gamesRunning, useStore } from "../../store";
 import { useAchievementLists } from "../achievements/data";
 import { isAdult } from "../adult/adult"; // Core 3.5.0
+import { isTool } from "../utilities";
 import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { useYtmPlayer } from "../music/playerEngine";
@@ -78,7 +79,7 @@ async function copyHistory() {
 
 function keepStarts() {
   if (read<boolean>(STARTS_KEY, false) || !isTauri) return;
-  const games = useStore.getState().games.filter((game) => game.playtimeMinutes > 0 && !isAdult(game)); // 3.5.0: never an adult game
+  const games = useStore.getState().games.filter((game) => game.playtimeMinutes > 0 && !isAdult(game) && !isTool(game)); // 3.5.0: never an adult game; 4.1.0 (item 29): nor a Steam tool
   if (!games.length) return;
   const totals = games.map((game) => ({ id: game.id, name: game.name, minutes: game.playtimeMinutes, achievements: game.achievements ? { unlocked: game.achievements.unlocked, total: game.achievements.total } : null }));
   void core<boolean>("dated_log_starts", { totals }).then(() => write(STARTS_KEY, true), () => {});
@@ -154,7 +155,7 @@ export function watchDatedLog() {
       if (now.some((live) => live.id === id)) continue;
       sessions.delete(id);
       const game = state.games.find((entry) => entry.id === id);
-      if (!game) continue;
+      if (!game || isTool(game)) continue; // 4.1.0 (item 29): Steam said "tool" after it had started
       if (isAdult(game)) continue; // Core 3.5.0 (drawing 61): nothing of an adult game in the dated log
       const lines: DatedEntry[] = [];
       const session = on("games") ? sessionEntry({ id: game.id, name: game.name, source: game.source }, startedAt, Date.now()) : null;

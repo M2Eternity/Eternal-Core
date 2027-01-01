@@ -67,8 +67,11 @@ pub(crate) fn folder_game(dir: &Path) -> Option<(PathBuf, String, Option<Vec<u8>
     });
     let category = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"CATEGORY"));
     if !playable_category(category.as_deref()) { return None; }
-    let title = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"TITLE")).filter(|title| !title.is_empty())
-        .unwrap_or_else(|| dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
+    // Core 4.1.0 (item 15): a folder without its PARAM.SFO says by its name whether it's an update ("CUSA00207-patch").
+    let folder = super::ps4_names::read(&dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
+    if category.is_none() && folder.part != super::ps4_names::Part::Game { return None; }
+    let title = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"TITLE")).map(|title| title.replace(['™', '®', '©'], "").trim().to_owned())
+        .filter(|title| !title.is_empty()).unwrap_or(folder.title);
     Some((eboot, title, sfo))
 }
 

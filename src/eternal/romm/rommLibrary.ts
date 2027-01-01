@@ -39,9 +39,11 @@ export type ServerGame = {
   multi?: boolean; files?: number | null;
   /** 3.5.0 (adult games, drawing 61): RomM's answer says adult (IGDB's "Erotic" theme or an ESRB "AO"), romm.rs. */
   adult?: boolean;
+  /** 4.1.0 (tour item 15): an update or an add-on of a PS4 game, shown inside its game (versions.ts). */
+  extra?: "update" | "addon" | null; titleId?: string | null;
 };
 type Install = { id: number; console: string; state: "queued" | "downloading" | "done" | "error" | "canceled";
-  received: number; total: number | null; error: string | null; file: string | null;
+  received: number; total: number | null; error: string | null; file: string | null; mismatch?: boolean;
   /** 3.1.0: its updates and DLC, placed for the emulator or waiting and why (romm_files.rs). */
   note?: string | null };
 /** What the console's emulator lacks for a game (Rust `romm::Missing`). */
@@ -60,8 +62,10 @@ export const useRommLibrary = create<{ games: ServerGame[]; tiles: Game[]; insta
   /** Library files Core placed, by server game: its tile hides once the library lists a game from that file. */
   placed: Record<number, string>;
   /** 2.4.0: each tile's game (its group key) and every file of it, best first (versions.ts). */
-  versions: Record<string, { key: string; files: ServerGame[] }> }>(
-  () => ({ games: [], tiles: [], installs: {}, loading: false, error: null, placed: {}, versions: {} }));
+  versions: Record<string, { key: string; files: ServerGame[] }>;
+  /** Core 4.1.0 (item 42): downloads that weren't the same as RomM's copy: their page says Install anyway. */
+  mismatched: Record<number, boolean> }>(
+  () => ({ games: [], tiles: [], installs: {}, loading: false, error: null, placed: {}, versions: {}, mismatched: {} }));
 
 function ready() {
   const secrets = useCoreSecrets.getState().set;
@@ -307,6 +311,7 @@ let polling = false;
 
 /** Y on a server tile, or Install on its page. */
 export async function installRommGame(game: Game) {
+  const anyway = !!useRommLibrary.getState().mismatched[romOf(game)]; // Core 4.1.0 (item 42): the button says Install anyway
   if (!isRommServerGame(game)) return;
   const rom = romOf(game);
   const current = useRommLibrary.getState().installs[rom];
@@ -317,14 +322,14 @@ export async function installRommGame(game: Game) {
       rommLog(`install ${rom}: emulation isn't set up`);
       return toast(t("Set up emulation in Settings › Emulation first, then install from RomM"), "warn");
     }
-    let missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+    let missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom, anyway });
     // Core 3.4.0 (his "Retroarch has no game folder yet for SNES install"): the console's game folder is made and linked, then
     // the install is asked once more.
     if (missing?.kind === "folder" && game.emulationPlatform) {
       const { linkConsoleFolder } = await import("../emulation/coreSetup");
       if (await linkConsoleFolder(game.emulationPlatform)) {
         rommLog(`install ${rom}: game folder made for ${game.emulationPlatform}, asking again`);
-        missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+        missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom, anyway });
       }
     }
     if (missing) {
@@ -419,9 +424,13 @@ async function settle(install: Install) {
   if (install.state === "error") {
     done();
     rommLog(`install ${install.id}: download failed`);
+    // Core 4.1.0 (item 42): a file that really doesn't match stops here; its page now says Install anyway.
+    useRommLibrary.setState((state) => ({ mismatched: { ...state.mismatched, [install.id]: !!install.mismatch } }));
+    if (install.mismatch) return toast(t("{name} isn't the same as the copy on your RomM. Its page has Install anyway", { name }), "warn");
     return toast(install.error ?? t("Couldn't download {name} from RomM", { name }), "warn");
   }
   if (install.state !== "done") { done(); return; }
+  useRommLibrary.setState((state) => ({ mismatched: { ...state.mismatched, [install.id]: false } }));
   if (install.file) useRommLibrary.setState((state) => ({ placed: { ...state.placed, [install.id]: install.file! } }));
   job?.update({ state: "processing", secondary: t("Adding to your library…") });
   rommLog(`install ${install.id}: asking Aster's refresh for ${install.console}`);
@@ -451,6 +460,7 @@ export function useRommInstall(id: string | null | undefined): InstallProgress |
     const install = Number.isFinite(rom) ? library.installs[rom] : undefined;
     return install?.total ? Math.floor(Math.min(100, install.received * 100 / install.total)) : 0;
   });
+  useRommLibrary((library) => Number.isFinite(rom) && !!library.mismatched[rom]); // the button's word (Install anyway)
   const received = useRommLibrary((library) => Number.isFinite(rom) ? library.installs[rom]?.received ?? 0 : 0);
   const total = useRommLibrary((library) => Number.isFinite(rom) ? library.installs[rom]?.total ?? 0 : 0);
   return useMemo(() => state === "queued" || state === "downloading"
@@ -480,6 +490,7 @@ export function rommPageActions(game: Game, install: InstallProgress | undefined
     return [{ id: "play", label, primary: true, icon: icons.download, progress: install.total ? install.percent : undefined, run: () => {} },
       { id: "cancel", label: t("Cancel"), icon: null, run: () => cancelRommGame(game) }, ...extra];
   }
-  return [{ id: "play", label: game.sizeBytes ? `${t("Install")} · ${megabytes(game.sizeBytes)}` : t("Install"), primary: true, icon: icons.download,
+  const word = useRommLibrary.getState().mismatched[romOf(game)] ? t("Install anyway") : t("Install");
+  return [{ id: "play", label: game.sizeBytes ? `${word} · ${megabytes(game.sizeBytes)}` : word, primary: true, icon: icons.download,
     run: () => void installRommGame(game) }, ...extra];
 }

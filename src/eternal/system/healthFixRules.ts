@@ -23,3 +23,19 @@ export function goneTargets(gone: readonly Gone[], dead: readonly DeadEmulator[]
   }
   return out;
 }
+
+/** Core 4.1.0 (his 4.0.1 tour, item 12): one line for each emulator that's gone, with the console and the emulator in words, and
+ *  always a way out: Set up where Core has its own checked copy, else Pick where it is; Remove it beside either. */
+export type MissingLine = { id: string; console: string | null; emulator: string; fix: "setup" | "pick"; target: GoneTarget | null };
+
+export function missingLines(gone: readonly (Gone & { name: string })[], dead: readonly DeadEmulator[], present: ReadonlySet<string>,
+  targets: readonly GoneTarget[], label: (preset: string) => string): MissingLine[] {
+  return gone.flatMap((entry): MissingLine[] => {
+    const usual = dead.find((one) => one.id === entry.id);
+    const other = usual && usual.usual !== entry.preset ? usual.usual : null;
+    if (other && present.has(other)) return []; // the console plays with its usual one now
+    const target = targets.find((one) => one.id === entry.id) ?? null;
+    return [{ id: entry.id, console: usual?.console ?? entry.consoles[0] ?? null, emulator: other ? label(other) : entry.name || label(entry.preset),
+      fix: target ? "setup" : "pick", target }];
+  });
+}

@@ -240,6 +240,7 @@ pub(crate) fn end(launch: Instant) {
 
 pub(crate) fn prepare(source: HWND, pid: u32, created: u64, mode: Scale, launch: Instant) -> bool {
     let _dpi = FrameDpi::physical();
+    if crate::eternal::emu_windows::owns(pid) { return false; } // Core 4.1.0 (item 5)
     let Some(id) = WindowId::read(source) else { return false; };
     let mut client = RECT::default();
     if id.process.pid != pid || id.process.created != created || unsafe {

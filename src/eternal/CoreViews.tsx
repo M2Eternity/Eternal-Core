@@ -18,6 +18,7 @@ import { PipBigInput } from "./media/PipBigInput"; // Core 2.1.0: picture in pic
 import { controlOwnsInput, forgeOwnsInput, type OverPageState } from "./shell/overPage"; // Core 2.2.0
 import { useCoreOverPage } from "./shell/overPageHook"; // Core 2.2.0
 import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or power off with a game suspended
+import { PickEmulatorLayer } from "./system/PickEmulator"; // Core 4.1.0 (item 12)
 import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
 import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Downloads check
 import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
@@ -73,6 +74,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <Host keepAlive selected={view === "youtube"}>{(selected) => <Suspense fallback={null}><YouTubePage active={active && selected && !achievements} /></Suspense>}</Host>{/* 4.0.0: Core's own YouTube page (youtube/) */}
     <CoreGamePages />{/* 1.4.0: Game settings and DLC, from a game's Options (under Buy, which opens over them) */}
     <CoreBuy active={buyActive} />
+    <PickEmulatorLayer />
     <CoreMotionLayer active={active} />{/* 1.4.0: sleep, Warp's close, the screensaver, Canon Events (motion/) */}
     <Suspense fallback={null}>
       <AnimatePresence>{achievements && <AchievementsPage key="core-achievements" active={active} />}</AnimatePresence>

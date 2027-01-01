@@ -400,6 +400,11 @@ pub(crate) async fn lossless_scaling_set(app: AppHandle, id: String, field: Stri
 /// While it is on the game it takes none, and has to start anew.
 static CHANGED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Core 4.1.0 (item 6): Core's overlay went on or off: the library reads its counter again when it comes back to the game.
+pub(crate) fn counter_changed() {
+    if wanted().is_some() { *CHANGED_AT.lock().unwrap_or_else(|error| error.into_inner()) = Some(Instant::now()); }
+}
+
 /// Aster has started a game: scaled from the beginning when its profile says so.
 pub(crate) fn game_started(app: &AppHandle, id: &str) {
     // What went wrong with the game before says nothing about this one.
@@ -586,6 +591,7 @@ fn follow(app: AppHandle, id: String, delay: Duration, turn: u64) {
             let config = load(&app).0;
             config.profiles[game_profile(&config, &game)].clone()
         };
+        profile.draw_fps = crate::eternal::fps_counter::lossless_counter(profile.draw_fps, crate::eternal::fps_counter::shows_over(&app, &id)); // Core 4.1.0 (item 6)
         // The same choices with smaller pictures inside: what is saved does not change.
         if lighter { (profile.performance, profile.flow_scale) = (true, profile.flow_scale.min(50)); }
         let enlarged = (profile.scaling == "Off").then(|| crate::in_game_picture::enlarges(window));

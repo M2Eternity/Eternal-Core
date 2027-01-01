@@ -3585,6 +3585,7 @@ fn current_game_process(sys: &System, pid: u32) -> Option<crate::audio_devices::
 
 pub(crate) fn is_app(app: &AppHandle, id: &str) -> bool {
     app.state::<AppState>().cache.lock().unwrap_or_else(|e| e.into_inner()).library.iter().any(|g| g.id == id && g.is_app())
+        || crate::eternal::steam_types::running_is_tool(id) // Core 4.1.0 (item 29): a Steam tool is no game: no played time, no achievements
 }
 
 
@@ -4235,7 +4236,7 @@ fn keep_game_in_front(app: AppHandle) {
             let running: Vec<String> = state.running.lock().unwrap_or_else(|e| e.into_inner()).iter()
                 .filter(|session| session.detected).map(|session| session.id.clone()).collect();
             let games: Vec<String> = running.into_iter()
-                .filter(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())).collect();
+                .filter(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app()) && !crate::eternal::steam_types::running_is_tool(id)).collect(); // Core 4.1.0 (item 29)
             signals::check_hang(&app, &games, &mut hang);
         }
         let front = unsafe { GetForegroundWindow() };
@@ -4265,7 +4266,7 @@ fn keep_game_in_front(app: AppHandle) {
             .filter(|session| session.detected).map(|session| session.id.clone()).collect();
         let running = running.into_iter().filter(|id| !crate::eternal::resume::parked(id)); // Core 2.1.0: suspended isn't playing
         let games: Vec<String> = running
-            .filter(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())).collect();
+            .filter(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app()) && !crate::eternal::steam_types::running_is_tool(id)).collect(); // Core 4.1.0 (item 29)
         let [id] = games.as_slice() else { continue };
         if last_resort {
             crate::log::warn(&format!("focus keeper: {id} kept leaving nothing in front after {EMPTY_FRONT_TRIES} tries; Aster comes forward instead"));
@@ -4297,6 +4298,7 @@ fn keep_screen_on_while_playing(app: &AppHandle, kept_on: &mut bool) {
     // A game at rest, or a PC that woke by itself with nobody there, is not being played: it may go back to sleep.
     let playing = !crate::sleep_rest::active() && crate::system::nobody_came().is_none()
         && ids.iter().any(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())
+            && !crate::eternal::steam_types::running_is_tool(id) // Core 4.1.0 (item 29)
             && !crate::eternal::resume::parked(id)); // Core 2.1.0: a suspended game doesn't keep the screen on
     if playing == *kept_on { return; }
     let flags = if playing { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };

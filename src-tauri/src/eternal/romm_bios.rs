@@ -68,7 +68,7 @@ pub async fn fetch(app: AppHandle, address: String, console: String) -> Result<B
     for (id, name, size, hashes) in files {
         let target = folder.join(&name);
         let present = tokio::fs::metadata(&target).await.ok().filter(|meta| meta.is_file() && size.is_none_or(|size| meta.len() == size)).is_some();
-        if present && super::romm_files::check(&target, &hashes).await.ok() == Some(super::romm_files::Check::Matched) {
+        if present && super::romm_files::check(&target, &hashes, None).await.ok() == Some(super::romm_files::Check::Matched) {
             result.already += 1;
             continue;
         }
