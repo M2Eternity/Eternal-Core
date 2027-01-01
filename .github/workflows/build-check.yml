@@ -232,6 +232,18 @@ jobs:
 
       # Core 2.5.0: Core must start even without the listening engine's DLL (it lives in voice\, not beside the exe), so
       # sherpa-onnx-c-api.dll may only be a delay-load import of the app (build_support.rs), never a load-time one.
+      # Core 4.1.0 (the 4.0.1 tour, item 8): R3 is pressed in the built page, in Edge; anything dark behind the clock fails.
+      - name: Check that nothing dark comes up behind the clock
+        run: node scripts/eternal/activities_check.mjs --dist dist --out activities-check
+
+      - name: Keep the pictures of a failed clock check
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: activities-check
+          path: activities-check
+          if-no-files-found: ignore
+
       - name: Check the listening engine is delay-loaded
         shell: pwsh
         run: |
