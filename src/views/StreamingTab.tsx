@@ -1330,7 +1330,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     }
   };
   // Core 1.4.0: a Watch result from Core's search opens that title's page here (src/eternal/watch/watch.ts).
-  useOpenTitleRequests(active && addonsReady, (meta) => openItem({ meta }));
+  // Core 4.1.0 (M41Picks): "Finish it" and "From the start" play it once its page is there, as X's own rows do.
+  useOpenTitleRequests(active && addonsReady, (meta, play) => { if (play) pendingPlay.current = { id: cinemaId({ meta }), video: play.videoId ? { id: play.videoId } as Video : undefined, fromStart: !!play.fromStart }; openItem({ meta }); });
   /** A: an episode's own page of playback sources. The list's scroll is kept for B. Core 2.2.0: `watch` when he
    *  asked to watch it, which lets its Best match count down and play by itself (streams/autoplay.ts). */
   const [autoArm, setAutoArm] = useState<string | null>(null);

@@ -11,6 +11,7 @@ import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { useYtmPlayer } from "../music/playerEngine";
 import { eternalSettings } from "../settings";
+import { noteBacklogWatch } from "../backlog/watch"; // Core 4.1.0
 import { dayOf, historyEntries, kindOn, sessionEntry, sportsEntries, stepViewing, viewingEntry, VIEWING_GAP_MS, yesterdaySection,
   type DatedEntry, type DatedKind, type Viewing, type WatchEvent } from "./rules";
 import { useLiveTv, type LiveChannel, type Programme } from "../livetv/liveTvData";
@@ -92,6 +93,7 @@ let viewingSaved = 0;
 
 /** One progress report from Core's player (StreamingTab's record): a line when the viewing ends, finished or not. */
 export function noteWatching(event: WatchEvent) {
+  noteBacklogWatch(event); // Core 4.1.0: the backlog's own place in each show, whatever the log's switches say
   if (!on("shows") || !event.videoId || !(event.duration > 0)) return;
   const now = Date.now();
   const step = stepViewing(viewing, event, now);

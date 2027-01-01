@@ -15,13 +15,13 @@
 // App.tsx mounts this as the For You tab (one Core hook, docs/eternal/UPSTREAM.md).
 import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
 import { t } from "../../i18n";
-import { Layer, useInput, type Action } from "../../input";
+import { Layer, useInput } from "../../input";
 import { openAsterSettings, type SettingsCategory } from "../../settingsRoute";
 import { openGameDetails, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -45,6 +45,7 @@ import { JarvisCore } from "./marks";
 import { useCoreMarks } from "../shell/marks";
 import { squarePickArt, todayPicks } from "./picks";
 import { JarvisPlay } from "./Play";
+import { useHubFocus } from "./hubFocus";
 import { jarvisSpeak } from "./speak";
 import { publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
 import { useTalkList } from "./talk";
@@ -61,62 +62,6 @@ import { CURVE, SEC, useTabDirection } from "../look/motion";
 const FOLLOW_UP_MS = 5 * 60_000;
 const say = (line: string) => publishJarvisLine(line);
 const openJarvisSettings = () => openAsterSettings("homeAssistant" as unknown as SettingsCategory, "core-ha-jarvis");
-
-// ---- Focus: the nearest item in the direction pressed ----------------------------------------------------------------
-
-type Dir = "up" | "down" | "left" | "right";
-const DIRS = new Set<Action>(["up", "down", "left", "right"]);
-
-/** The item to move to from `from` in `dir`, among a section's `[data-hub-item]`s: the nearest whose centre lies that way. */
-function nearest(box: HTMLElement | null, from: string | null, dir: Dir): string | null {
-  if (!box) return null;
-  const items = Array.from(box.querySelectorAll<HTMLElement>("[data-hub-item]")).filter((node) => node.getClientRects().length);
-  const here = items.find((node) => node.dataset.hubItem === from)?.getBoundingClientRect();
-  if (!here) return items[0]?.dataset.hubItem ?? null;
-  const cx = here.left + here.width / 2, cy = here.top + here.height / 2;
-  let best: { id: string; score: number } | null = null;
-  for (const node of items) {
-    if (node.dataset.hubItem === from) continue;
-    const r = node.getBoundingClientRect();
-    const x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
-    const along = dir === "left" ? -x : dir === "right" ? x : dir === "up" ? -y : y;
-    const across = dir === "left" || dir === "right" ? Math.abs(y) : Math.abs(x);
-    if (along <= 4) continue;
-    // Rows first: something in the same row or column wins over something nearer on the slant.
-    const score = along + across * 2.5;
-    if (!best || score < best.score) best = { id: node.dataset.hubItem!, score };
-  }
-  return best?.id ?? null;
-}
-
-/** A section's focus: the D-pad moves between its items, A presses the focused one. */
-function useHubFocus(box: RefObject<HTMLElement | null>, active: boolean, press: (id: string) => void, first?: string | null) {
-  const [focused, setFocused] = useState<string | null>(first ?? null);
-  useEffect(() => {
-    if (!active) return;
-    // The first item once the section has drawn, and again when the focused item is gone.
-    const frame = requestAnimationFrame(() => {
-      const items = Array.from(box.current?.querySelectorAll<HTMLElement>("[data-hub-item]") ?? []);
-      if (!focused || !items.some((node) => node.dataset.hubItem === focused)) setFocused(items[0]?.dataset.hubItem ?? null);
-    });
-    return () => cancelAnimationFrame(frame);
-  });
-  useEffect(() => {
-    if (!active || !focused) return;
-    box.current?.querySelector<HTMLElement>(`[data-hub-item="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active, focused]); // eslint-disable-line react-hooks/exhaustive-deps
-  useInput((action) => {
-    if (DIRS.has(action)) {
-      const next = nearest(box.current, focused, action as Dir);
-      if (!next) return "edge";
-      setFocused(next);
-      return;
-    }
-    if (action === "a" && focused) { press(focused); return; }
-    return false;
-  }, Layer.view + 1, active);
-  return [focused, setFocused] as const;
-}
 
 // ---- The top: his mark, his line, who answers --------------------------------------------------------------------------
 

@@ -199,6 +199,8 @@ pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and th
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor drives the dock
 pub mod parsec; // Core 3.4.0 (tour 37): Play together through Parsec
+pub mod backlog; // Core 4.1.0 (M41Backlog, M41Journal): his backlog and journal, one file on this PC
+pub mod pc_versions; // Core 4.1.0 (M41Forge): PC versions of console games, from RecompLauncher's own catalog
 pub mod dated_log; // Core 3.4.0 (build notes): Core's dated log, on this PC only
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 pub mod safe_files; // Core 3.4.0 (code check 1, 5, 60): files written through a temporary file and a rename, never in place
@@ -1662,6 +1664,7 @@ pub fn init() -> TauriPlugin<Wry> {
             recycled::recycled_list, recycled::recycled_clear, amd_driver_newest,
             sharper::sharper_shaders, sharper::yt_picture_set,
             dated_log_add, dated_log_starts,
+            backlog::backlog_load, backlog::backlog_save, backlog::journal_days, pc_versions::pc_versions, pc_versions::pc_version_open,
             ytm_page::ytm_history_days,
             pip_youtube_time, skip_preview::stremio_skip_want,
             adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after,

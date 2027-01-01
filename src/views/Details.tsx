@@ -17,6 +17,7 @@ import { ScrollingDescription } from "../components/ScrollingDescription";
 import { isEmulatedGame } from "./libraryView";
 import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
 import { usePlayCheck, withPlayCheck } from "../eternal/emulation/readiness"; // Core 3.1.0 (emulation item 4)
+import { LastNote } from "../eternal/backlog/LastNote"; // Core 4.1.0 (M41Journal)
 import { CoreTrailerView } from "../eternal/game/trailerView"; // Core 3.2.0 (G1): the page fades into its trailer
 import { CancelIcon } from "../components/ShortcutGlyph";
 import { activityOrigin, type ActivityOrigin } from "../activityFlights";
@@ -1072,6 +1073,7 @@ export function Details() {
           <Img srcs={game.art.logo.length ? game.art.logo : info?.logo ?? []} className="details-logo" trim />
           <GameName name={game.name} />
         </motion.div>
+        <LastNote game={game} />{/* Core 4.1.0: his own last words about it */}
 
         {isStoreItem(game) && (game.price || info?.metacritic != null || info?.userScore != null) && <motion.div ref={storeRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {isSteamStoreGame(game) ? <CoreStoreStats game={game} userScore={info?.userScore} />/* Core 2.5.0: prices as stats (src/eternal/storefront/details.tsx) */

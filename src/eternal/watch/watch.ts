@@ -173,18 +173,22 @@ export function useDiscoverPreset(filter: DiscoverFilter, find: (type: string, i
 /** Core's search (src/eternal/search/CoreSearch.tsx) sends "core:open-title" {type, id, name} for a Watch result
  *  as it switches to this tab. The tab may not be mounted yet, so the ask waits here until the tab takes it. */
 let pendingTitle: Meta | null = null;
+/** Core 4.1.0 (M41Picks): play it at once, and from the start when asked ("Finish it", "From the start"). */
+export type OpenPlay = { videoId?: string; fromStart?: boolean };
+let pendingPlay: OpenPlay | undefined;
 const titleListeners = new Set<() => void>();
 if (typeof window !== "undefined") {
   window.addEventListener("core:open-title", (event) => {
-    const detail = (event as CustomEvent<Partial<Meta> | undefined>).detail;
+    const detail = (event as CustomEvent<(Partial<Meta> & { play?: OpenPlay }) | undefined>).detail;
     if (!detail?.id || (detail.type !== "movie" && detail.type !== "series")) return;
     pendingTitle = { id: detail.id, type: detail.type, name: detail.name ?? "", poster: detail.poster, background: detail.background };
+    pendingPlay = detail.play;
     titleListeners.forEach((listen) => listen());
   });
 }
 
 /** The tab, once it's ready to open a page: calls open with the asked-for title, now and whenever another arrives. */
-export function useOpenTitleRequests(ready: boolean, open: (meta: Meta) => void) {
+export function useOpenTitleRequests(ready: boolean, open: (meta: Meta, play?: OpenPlay) => void) {
   const latest = useRef(open);
   latest.current = open;
   useEffect(() => {
@@ -192,8 +196,10 @@ export function useOpenTitleRequests(ready: boolean, open: (meta: Meta) => void)
     const take = () => {
       const meta = pendingTitle;
       if (!meta) return;
+      const play = pendingPlay;
       pendingTitle = null;
-      latest.current(meta);
+      pendingPlay = undefined;
+      latest.current(meta, play);
     };
     take();
     titleListeners.add(take);

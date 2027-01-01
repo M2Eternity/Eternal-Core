@@ -88,6 +88,15 @@ export function storyLeft(list: readonly StoryAchievement[] | null | undefined):
   return { left: story.length - done, done, total: story.length };
 }
 
+/** Core 4.1.0 (M41Backlog): the same story achievements, counted plainly: how many are his, and whether the one for the ending
+ *  is. Null when they don't tell a story (fewer than three). The backlog asks "did you finish it?" from this, never decides. */
+export function storyState(list: readonly StoryAchievement[] | null | undefined): { done: number; total: number; ended: boolean } | null {
+  const text = (item: StoryAchievement) => `${item.name} ${item.description ?? ""}`;
+  const story = (list ?? []).filter((item) => STORY.test(text(item)) || ENDING.test(text(item)));
+  if (story.length < 3) return null;
+  return { done: story.filter((item) => item.unlocked).length, total: story.length, ended: story.some((item) => item.unlocked && ENDING.test(text(item))) };
+}
+
 /** Games close to their end, closest first: played recently, not marked complete or at 100 %, not "Not this one", and
  *  either their story achievements say so (`story(game)`) or he said so (`saidNear`, keys from finishKey). `now` in seconds. */
 export function closeToFinishing(games: readonly FinishGame[], story: (game: FinishGame) => ReturnType<typeof storyLeft>, now: number,

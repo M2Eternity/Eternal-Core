@@ -143,6 +143,7 @@ tauri_build::try_build(
                 "sharper_shaders", "yt_picture_set",
                 "parsec_state", "parsec_set_hosting", "parsec_open", "parsec_accept", "dated_log_add", "dated_log_starts",
                 "ytm_history_days",
+                "backlog_load", "backlog_save", "journal_days", "pc_versions", "pc_version_open",
                 "pip_youtube_time", "stremio_skip_want",
                 "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
                 "core_forza_listen", "core_forza_stop", "core_forza_state", "core_forza_gate", "core_missable_progression", "core_button_names",
