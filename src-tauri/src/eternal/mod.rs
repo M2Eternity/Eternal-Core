@@ -28,6 +28,7 @@ pub mod ggdeals;
 pub mod buy;
 pub mod storefront;
 pub mod vault;
+pub mod win_parts; // Core 4.1.0 (drawing 120): which Windows parts his games need, one at a time
 pub mod wishlist;
 pub mod performance;
 pub mod mixer;
@@ -51,6 +52,7 @@ pub mod vr;
 // Core 1.4.0, the Steam store: key shops and fees, gg.deals' page, a new game after a Buy.
 pub mod keyshops;
 pub mod library_watch;
+pub mod remote; // Core 4.1.0 (drawing 113): the Sofabaton X2 and its small button, over the home network
 pub mod retro;
 pub mod shell_takeover;
 pub mod power;
@@ -129,6 +131,7 @@ pub mod home_keys; // Core 3.0.0: the one reader of Home, and Steam's and Game B
 pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
+pub mod pad_talk; // Core 4.1.0 (drawing 118): the DualSense's microphone and speaker over Bluetooth, for Jarvis
 pub mod pads; // Core 2.4.0: which controller is this (one list, src/eternal/pads/kinds.json), Steam stand-in dedupe, [core:pads] lines
 pub mod web_profiles; // Core 2.4.0: each sign-in and store window keeps its own browser storage
 pub mod settings_recovery; // Core 2.4.0: a start on blank settings asks to restore, never starts fresh by itself
@@ -1540,6 +1543,7 @@ pub fn start(app: &AppHandle) {
     two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
     duck_pending::start(); // Core 3.4.0 (code check 54): levels lowered for a game that closed while lowered come back
     hang_watch::start(app); // Core 4.0.0 (tour 27): holds over 2 s recorded, with the windows opened meanwhile
+    remote::start(app); // Core 4.1.0: only when a remote was paired
     amd_driver::watch(app.clone(), None); // Core 4.0.0 (tour 22): a driver watch a restart interrupted carries on
 }
 
@@ -1672,6 +1676,9 @@ pub fn init() -> TauriPlugin<Wry> {
             youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
             tour_report::core_activities_picture,
             amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note,
+            win_parts::parts_list, win_parts::parts_for_game, win_parts::parts_install,
+            remote::remote_state, remote::remote_pair, remote::remote_pair_stop, remote::remote_forget,
+            pad_talk::core_pad_talk, pad_talk::core_pad_say, pad_talk::core_pad_hush, pad_talk::core_pad_try,
             emulation_file_gone])
         .build()
 }

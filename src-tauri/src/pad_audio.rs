@@ -110,6 +110,7 @@ fn read(mut pad: File, over: &AtomicBool) {
             loudest = frame.iter().fold(loudest, |top, value| top.max(value.abs()));
             let mut frame = *frame;
             guard.hear(&mut frame, played());
+            if crate::eternal::mic::is_muted() { frame.fill(0.0); } // Core 4.1.0: one mute covers every microphone
             for (_, ear) in &mut lock(&MICROPHONES).ears { ear(&frame); }
         });
     }
@@ -214,7 +215,8 @@ fn speak(pad: &mut File) -> bool {
 /// A choice of the person in Aster's settings, off until they make it.
 pub(crate) fn chosen(app: &AppHandle, name: &str) -> bool {
     // Core 4.1.0
-    if !(if name == "padCallSpeaker" { crate::eternal::aster_guards::DUALSENSE_BT_SPEAKER_READY } else { crate::eternal::aster_guards::DUALSENSE_BT_MIC_READY }) { return false; }
+    if name == "padCallMicrophone" { return crate::eternal::pad_talk::party(app); }
+    if name == "padCallSpeaker" && !crate::eternal::aster_guards::DUALSENSE_SPEAKER_IN_CALLS { return false; }
     app.state::<crate::store::AppState>().user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
         .and_then(|prefs| prefs.get(name)).and_then(serde_json::Value::as_bool) == Some(true)
 }
@@ -229,7 +231,7 @@ pub(crate) fn microphone_state(app: &AppHandle) -> Result<(), &'static str> {
 
 #[tauri::command(async)]
 pub fn pad_audio_state(app: AppHandle) -> serde_json::Value {
-    if !crate::eternal::aster_guards::DUALSENSE_BT_MIC_READY && !crate::eternal::aster_guards::DUALSENSE_BT_SPEAKER_READY { return serde_json::json!({ "wireless": false, "microphone": "none" }); } // Core 4.1.0
+    if !crate::eternal::aster_guards::dualsense_bt_ready() { return serde_json::json!({ "wireless": false, "microphone": "none" }); } // Core 4.1.0
     serde_json::json!({ "wireless": crate::guide::dualsense_wireless(), "microphone": microphone_state(&app).err() })
 }
 

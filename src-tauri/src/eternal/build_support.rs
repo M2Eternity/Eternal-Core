@@ -119,6 +119,9 @@ tauri_build::try_build(
                 "ps4_setup", "ps4_modules", "romm_collections",
                 "saves_history", "saves_go_back", "saves_overview", "handhelds_list",
                 "romm_pair_start", "romm_pair_poll", "romm_pair_cancel",
+                "parts_list", "parts_for_game", "parts_install", // Core 4.1.0 (drawing 120)
+                "remote_state", "remote_pair", "remote_pair_stop", "remote_forget", // Core 4.1.0 (drawing 113)
+                "core_pad_talk", "core_pad_say", "core_pad_hush", "core_pad_try", // Core 4.1.0 (drawing 118)
                 "core_mic_list", "core_mic_order", "core_mic_meter", "core_mic_hear_yourself",
                 "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
                 "phone_send_start", "phone_send_status", "phone_send_stop",

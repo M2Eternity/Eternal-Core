@@ -8,7 +8,7 @@ import { errorText, t } from "../../i18n";
 import { toast } from "../../store";
 import { core } from "../coreApi";
 import type { DeviceRow } from "./controllers";
-import { newerToTell, newestWords, watchWords, type AmdNewest, type AmdWatch } from "./amdRules";
+import { newerToTell, newestWords, updateReady, watchWords, youHave, type AmdNewest, type AmdWatch } from "./amdRules";
 import { api } from "../../api";
 import { notify } from "../../notifications";
 
@@ -77,12 +77,17 @@ export function amdRows(): DeviceRow[] {
   const { driver, newest, checking, watch } = useAmdDriver.getState();
   if (!driver) return [];
   const words = watchWords(watch, Date.now() / 1000) ?? newestWords(newest, checking); // Core 4.0.0 (tour 22): follows AMD Software
+  const follows = watchWords(watch, Date.now() / 1000); // Core 4.1.0 (drawing 110)
+  const ready = driver.software ? updateReady(newest, checking, !!follows) : null;
+  const have = youHave(driver.version, driver.date, t);
   const installed = [driver.driverVersion && t("Driver {version}", { version: driver.driverVersion }), driver.date].filter(Boolean).join(" · ");
   return [
     { kind: "group", label: t("Graphics card") },
     { kind: "button", id: "core-amd-driver", label: driver.name, value: driver.version ?? driver.driverVersion ?? undefined,
       detail: installed || undefined, description: t("The driver installed now for your graphics card."), run: () => void checkAmdNewest() },
-    { kind: "button", id: "core-amd-update", label: t("Check for driver updates"), value: t(words.value), detail: t(words.detail),
+    ready ? { kind: "button", id: "core-amd-update", label: t("Graphics driver"), value: t("Update"), detail: [t("{version} is ready", { version: ready }), have].filter(Boolean).join(". "),
+      description: t("AMD's own app installs it, and Core follows along here. The screen may go dark for a moment."), run: openAmdSoftware }
+      : { kind: "button", id: "core-amd-update", label: t("Check for driver updates"), value: t(words.value), detail: t(words.detail),
       description: t("Core looks on AMD's own page for this card. It says up to date only when AMD's page says so."), run: () => void checkAmdNewest() },
     ...(driver.software ? [{ kind: "button", id: "core-amd-software", label: t("AMD Software"),
       detail: t("Opens it. It installs new drivers itself"), run: openAmdSoftware } satisfies DeviceRow] : []),

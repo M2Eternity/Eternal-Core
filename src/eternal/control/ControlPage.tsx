@@ -16,6 +16,7 @@
 // when Core can't tell (an 8BitDo that came in as a plain Xbox pad), the Wii Remote listed with its battery, Nunchuk and buzz,
 // the DualSense's back buttons, and a line or two on what each controller can and can't do (padNotes.ts).
 // Core 3.1.0 (board M31Guitar): the guitar's own page (guitar/GuitarPage.tsx) in place of this one's remap controls.
+import { openRemotePage } from "../remote/state"; // Core 4.1.0
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHints, type Hint } from "../../components/Hints";
@@ -464,6 +465,7 @@ export function ControlPage({ active }: { active: boolean }) {
   // L1/R1), Start the page's menu, Y search and hold Y Jarvis like everywhere.
   const [sheet, setSheet] = useState(false);
   const sheetRows: SheetRow[] = [
+    { id: "remote", label: t("Your remote"), sub: t("Your Sofabaton X2, and what each button does"), icon: SHEET_ICONS.list, chevron: true, run: openRemotePage }, // Core 4.1.0
     { id: "test", label: t("Check this controller"), sub: t("Every button, stick, trigger, rumble and the battery; hold B to leave"), icon: SHEET_ICONS.play, run: () => setTester(true) },
     ...(pad && !isWiiKey(pad.key) && ask.canAsk ? [{ id: "which", label: t("Which controller is this?"), sub: t("Tell Core which of yours it is"), icon: SHEET_ICONS.list,
       run: () => { ask.open(); } }] : []),

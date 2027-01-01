@@ -1,0 +1,57 @@
+/* Core 4.1.0 (drawing 113, M41Remote). Board px at 1080p (1rem = 16px). Pure black, hairlines, the crimson ring for the focus. */
+.core-remote { position: fixed; inset: 0; z-index: 70; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
+.core-remote-sky { position: absolute; inset: 0; z-index: 0; }
+.core-remote > :not(.core-remote-sky) { z-index: 1; }
+.core-remote-head { position: absolute; left: 6.5rem; top: 7.75rem; }
+.core-remote-head > span { font-size: 1.1875rem; font-weight: 650; color: rgb(244 244 241 / .58); }
+.core-remote-head h1 { margin: .25rem 0 0; font-size: 3.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.core-remote-left { position: absolute; left: 9.375rem; top: 16.375rem; width: 16.25rem; display: flex; justify-content: center; }
+.core-remote-drawing { width: 16.25rem; height: 46rem; overflow: visible; }
+.core-remote-small { width: 12.5rem; height: 12.5rem; margin-top: 12rem; overflow: visible; }
+.core-remote-left text { fill: #f4f4f1; text-anchor: middle; font-family: inherit; font-weight: 650; }
+.core-remote-left text.is-quiet { fill: rgb(244 244 241 / .72); }
+.core-remote-screen { fill: #050506; stroke: rgb(255 255 255 / .1); stroke-width: 2; }
+.core-remote-ring { fill: #23262c; stroke: rgb(255 255 255 / .12); stroke-width: 2; }
+.core-remote-key { fill: #2a2d33; stroke: rgb(255 255 255 / .12); stroke-width: 2; transition: fill 200ms var(--core-ease-std, ease-out); }
+.core-remote-dot { fill: transparent; transition: fill 200ms var(--core-ease-std, ease-out); }
+.core-remote-line { fill: none; stroke: #f4f4f1; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.core-remote-loop { fill: none; stroke: #E0314A; stroke-width: 5; }
+/* It lights at once; the dark comes back slowly. */
+.core-remote-left .is-lit .core-remote-key, .core-remote-left .is-lit .core-remote-dot { fill: #E0314A; transition-duration: 20ms; }
+.core-remote-left .is-lit .core-remote-screen { stroke: #E0314A; stroke-width: 4; }
+.core-remote-left .is-lit .core-remote-loop { stroke: #f4f4f1; }
+.core-remote-main, .core-remote-setup { position: absolute; left: 32.5rem; right: 6.875rem; top: 16.25rem; bottom: var(--core-page-bottom, 2.25rem); }
+.core-remote-say { margin: 0; font-size: 1.625rem; line-height: 1.25; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-remote-group h2, .core-remote-setup h2 { margin: 1.25rem 0 0; font-size: 2.5rem; line-height: 1.25; font-weight: 700; }
+.core-remote-just { display: block; height: 1.75rem; margin-top: .25rem; font-size: 1.375rem; line-height: 1.25; font-weight: 600; color: #FF8A9C; opacity: 0; transition: opacity 200ms linear; }
+.core-remote-just.is-on { opacity: 1; }
+.core-remote-slots { margin: .75rem -.875rem 0; }
+.core-remote-slots.is-wide, .core-remote-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+.core-remote-row { position: relative; display: flex; align-items: center; gap: .75rem; height: 5.5rem; padding: 0 1.75rem 0 1.125rem; border-radius: 1.375rem; box-shadow: inset 0 -1.4px rgb(244 244 241 / .11); }
+.is-wide > .core-remote-row { height: 4.375rem; }
+.core-remote-row > b { flex: 1; font-size: 1.75rem; font-weight: 650; }
+.core-remote-row > span { font-size: 1.5rem; font-weight: 650; color: rgb(244 244 241 / .72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-remote-row > svg, .core-remote-row > i { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: rgb(244 244 241 / .72); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-remote-row.is-focused, .core-remote-cell.is-focused, .core-remote-go.is-focused { box-shadow: 0 0 0 .1875rem var(--accent, #E0314A), 0 0 1.5rem rgb(224 49 74 / .35); }
+.core-remote-main h3 { margin: 1.5rem 0 .25rem; font-size: 1.375rem; font-weight: 700; color: rgb(244 244 241 / .58); }
+.core-remote-grid { margin: 0 -.875rem; }
+.core-remote-cell { display: flex; align-items: center; gap: 1rem; height: 4.5rem; padding: 0 1rem 0 1.125rem; border-radius: 1.125rem; box-shadow: inset 0 -1.4px rgb(244 244 241 / .11); }
+.core-remote-cell > b { flex: none; font-size: 1.5625rem; font-weight: 650; }
+.core-remote-cell > span { flex: 1; text-align: right; font-size: 1.34rem; font-weight: 650; color: rgb(244 244 241 / .72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-remote-limits { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin-top: 1.25rem; font-size: 1.25rem; font-weight: 600; color: rgb(244 244 241 / .58); }
+.core-remote-limits > span { display: inline-flex; align-items: center; gap: .625rem; }
+.core-remote-limits svg { width: 1.625rem; height: 1.625rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.core-remote .is-warn { color: #F5B84B; }
+.core-remote-setup > p { margin: .5rem 0 2rem; font-size: 1.5rem; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-remote-steps { display: flex; align-items: center; gap: 3rem; }
+.core-remote-code { flex: none; width: 20rem; height: 20rem; padding: 1.25rem; border-radius: 1.5rem; background: #f4f4f1; }
+.core-remote-code svg { width: 100%; height: 100%; fill: #050506; }
+.core-remote-steps ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2.5rem; }
+.core-remote-steps li > b { display: block; font-size: 2rem; font-weight: 700; }
+.core-remote-steps li > span { display: block; margin-top: .375rem; font-size: 1.5rem; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-remote-steps li > span.is-waiting { color: #FF8A9C; animation: core-remote-wait 2.4s ease-in-out infinite; }
+@keyframes core-remote-wait { 50% { opacity: .55; } }
+.core-remote.is-still .is-waiting { animation: none; }
+.core-remote-go { height: 4.5rem; padding: 0 2rem; border: 0; border-radius: 1.125rem; background: #f4f4f1; color: #0b0b0c; font: inherit; font-size: 1.625rem; font-weight: 650; }
+.core-remote-notes { margin: 2.5rem 0 0; padding: 0; list-style: none; display: grid; gap: .75rem; max-width: 62rem; font-size: 1.375rem; line-height: 1.4; font-weight: 550; color: rgb(244 244 241 / .58); }
+@media (prefers-reduced-motion: reduce) { .core-remote .is-waiting { animation: none; } }

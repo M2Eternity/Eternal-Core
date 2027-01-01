@@ -64,3 +64,32 @@
 .core-mics-hints > span { display: inline-flex; align-items: center; gap: .5rem; }
 .core-mics.is-still .core-mics-bars > i, .core-mics.is-still .core-mics-row.is-moving { transition: none; }
 @media (prefers-reduced-motion: reduce) { .core-mics-bars > i, .core-mics-row.is-moving { transition: none; } }
+
+/* Core 4.1.0 (drawing 118, M41DualSense): the DualSense without a cable, and its trial. */
+.core-mics-row.is-pad { height: 5.75rem; }
+.core-mics-go { width: 1.75rem; height: 1.75rem; fill: none; stroke: rgb(244 244 241 / .7); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-mics-switch { flex: none; width: 3.625rem; height: 2.125rem; padding: .25rem; border-radius: 999px; background: #3a3c42; transition: background-color var(--core-dur-2, 200ms) ease-out; }
+.core-mics-switch > i { display: block; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: #c9cacd; transition: transform var(--core-dur-2, 200ms) var(--core-ease-out, ease-out); }
+.core-mics-switch.is-on { background: #E0314A; }
+.core-mics-switch.is-on > i { transform: translateX(1.5rem); background: #f4f4f1; }
+.core-mics-state.is-a-game-has-it, .core-mics-state.is-steam-has-it { color: #F5B84B; }
+.core-mics-icon { position: relative; }
+.core-mics-icon.is-saying::before, .core-mics-icon.is-saying::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgb(63 208 224 / .8); animation: core-mics-ring 1.6s ease-out infinite; }
+.core-mics-icon.is-saying::after { animation-delay: .5s; }
+@keyframes core-mics-ring { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+.core-mics.is-still .core-mics-icon.is-saying::before, .core-mics.is-still .core-mics-icon.is-saying::after { animation: none; }
+.core-padtry { position: absolute !important; inset: 0; z-index: 5 !important; display: grid; place-items: center; background: rgb(0 0 0 / .62); }
+.core-padtry > section { width: 62rem; padding: 2.75rem 3.5rem; border-radius: 2rem; background: #08080a; box-shadow: var(--core-frame-outline, inset 0 0 0 1.5px rgb(244 244 241 / .16)), 0 2.5rem 6.875rem rgb(0 0 0 / .6); }
+.core-padtry h2 { margin: 0 0 1.75rem; font-size: 2.5rem; font-weight: 700; }
+.core-padtry-row { display: flex; align-items: center; gap: 2.5rem; }
+.core-padtry-row .core-mics-bars { height: 6rem; }
+.core-padtry p { margin: 0; }
+.core-padtry p > b { display: block; font-size: 2rem; font-weight: 700; }
+.core-padtry p > b.is-good { color: #4fd58b; }
+.core-padtry p > b.is-warn { color: #F5B84B; }
+.core-padtry p > span { display: block; margin-top: .375rem; font-size: 1.5rem; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-padtry-choices { display: flex; gap: 1rem; margin-top: 2.25rem; opacity: 0; transition: opacity var(--core-dur-2, 200ms) ease-out; }
+.core-padtry-choices.is-shown { opacity: 1; }
+.core-padtry-choices > button { min-height: 4.25rem; padding: 0 1.625rem; border: 0; border-radius: 1.125rem; background: rgb(244 244 241 / .09); color: #f4f4f1; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); font: inherit; font-size: 1.5625rem; font-weight: 650; white-space: nowrap; }
+.core-padtry-choices > button.is-first { background: #f4f4f1; color: #0b0b0c; }
+.core-padtry-choices > button.is-focused { box-shadow: var(--core-frame-ring, 0 0 0 3px var(--accent, #E0314A)); }

@@ -1604,6 +1604,9 @@ mod native {
                 let v = version();
                 crate::log::info(&format!("[core:pads] SDL {}.{}.{} (Steam Controller and GameInput on)", v / 1_000_000, v / 1000 % 1000, v % 1000));
             }
+            // Core 4.1.0: whether it is Core's build, which tells a DualSense's microphone from its buttons.
+            let revision = symbol!("SDL_GetRevision", unsafe extern "C" fn() -> *const c_char, optional).map(|read| read()).filter(|text| !text.is_null());
+            crate::eternal::pad_talk::sdl_loaded(&revision.map(|text| std::ffi::CStr::from_ptr(text).to_string_lossy()).unwrap_or_default());
             // Pads that come and go are told to a window of SDL's own, with a thread that answers for it.
             hint(c"SDL_JOYSTICK_THREAD".as_ptr().cast(), c"1".as_ptr().cast());
             let note = crate::paths::get().data().join("slow-pads");

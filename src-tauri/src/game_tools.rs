@@ -215,6 +215,10 @@ pub struct GameToolsOutcome {
     canceled: bool,
 }
 
+/// Core 4.1.0: one package as Core's page reads it (eternal/win_parts.rs).
+pub(crate) struct CorePart { pub id: &'static str, pub size: u64, pub there: bool, pub waits: bool, pub older: bool }
+pub(crate) fn core_parts() -> Vec<CorePart> { #[cfg(windows)] { native::core_parts() } #[cfg(not(windows))] { Vec::new() } }
+
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
@@ -332,6 +336,14 @@ mod native {
         now
     }
 
+    /// Core 4.1.0 (drawing 120): the list for Settings > System > Windows parts (eternal/win_parts.rs).
+    pub(super) fn core_parts() -> Vec<CorePart> {
+        if !supported() { return Vec::new(); }
+        let waiting = WAITING.lock().unwrap_or_else(|error| error.into_inner()).clone();
+        PACKAGES.iter().map(|package| CorePart { id: package.id, size: package.size, there: present(package.sign), waits: waiting.contains(&package.id),
+            older: matches!(package.sign, Sign::Modern(kind, ..) if system(kind == "x64").join("vcruntime140.dll").is_file()) }).collect()
+    }
+
     // ---- What the two copies of Aster tell each other. It is memory, so nothing is left behind.
 
     const DOWNLOAD: u32 = 1;
@@ -442,7 +454,7 @@ mod native {
         if !supported() { return Err(INSTALL_ERROR.into()); }
         if Turn::taken() { return Err(BUSY_ERROR.into()); }
         let waiting = WAITING.lock().unwrap_or_else(|error| error.into_inner()).clone();
-        let wanted: Vec<_> = missing().into_iter().filter(|package| !waiting.contains(&package.id)).collect();
+        let wanted: Vec<_> = missing().into_iter().filter(|package| !waiting.contains(&package.id) && crate::eternal::win_parts::asked_for(package.id)).collect(); // Core 4.1.0: the one he pressed for
         let nothing = GameToolsOutcome { installed: 0, failed: Vec::new(), restart_required: false, canceled: false };
         if wanted.is_empty() { return Ok(nothing); }
         let list = wanted.iter().map(|package| package.id).collect::<Vec<_>>().join(",");
@@ -488,6 +500,7 @@ mod native {
                 OK => "installed", RESTART => "installed, Windows asks for a restart", NOT_DOWNLOADED => "not downloaded",
                 NOT_VERIFIED => "not the pinned file, refused", FAILED => "the installer failed", STUCK => "the installer never ended", _ => "not reached",
             }));
+            if result == NOT_VERIFIED { crate::eternal::win_parts::refused(package.id); } // Core 4.1.0
             match result {
                 OK => outcome.installed += 1,
                 RESTART => {

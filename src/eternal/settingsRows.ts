@@ -29,6 +29,8 @@ import { customizingGame, openGameCustomizationPage } from "./game/customize"; /
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
+import { remoteRows } from "./remote/settingsRow"; // Core 4.1.0
+import { withPartsRow } from "./parts/settingsRow"; // Core 4.1.0
 import { withScreenRows } from "./screens/state"; // Core 3.3.0 (T25Screen)
 import { dockSettingsRows } from "./screens/dock/dockRows"; // Core 4.0.0 (M40Strip): the monitor's three settings
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
@@ -237,6 +239,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // Core 1.3.0: System keeps only system settings. Its controller rows (the list, pairing, DualSense haptics,
   // the controller as a mouse) live in Controllers, which already lists and pairs controllers; the Radeon
   // driver comes here from Video.
+  if (category === "controllers" && coreMarksOn()) out = [...out, ...(remoteRows() as unknown as R[])]; // 4.1.0: his Sofabaton remote (remote/)
+  if (category === "system" && coreMarksOn()) out = withPartsRow(out); // 4.1.0: Aster's Runtime components row opens Core's Windows parts (parts/)
   if (category === "system") {
     const devices = t("Devices");
     out = out.filter((row) => !(row.kind === "group" && row.label === devices)

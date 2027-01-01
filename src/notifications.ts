@@ -1,4 +1,5 @@
 // Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
+import { noticeOnPad } from "./eternal/system/padTalk"; // Core 4.1.0
 import { coreHoldsNotice } from "./eternal/streaming/noticeHold"; // Core 1.4.0
 import { create } from "zustand";
 import { NoticeClocks } from "./noticeQueue";
@@ -294,6 +295,7 @@ async function playNotice(theme: NoticeTheme, kind: string, volume: number) {
     const resume = output.state === "running" ? Promise.resolve() : output.resume();
     const [buffer] = await Promise.all([decodedNotice(output, sound), resume]);
     if (output.state !== "running") return;
+    if (await noticeOnPad(buffer, volume / 100)) return; // Core 4.1.0: from the DualSense's speaker when he switched that on
     const source = output.createBufferSource();
     source.buffer = buffer;
     const gain = output.createGain();

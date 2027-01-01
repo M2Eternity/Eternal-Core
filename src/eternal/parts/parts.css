@@ -1,0 +1,48 @@
+/* Core 4.1.0 (drawing 120, M41Parts). Board px at 1080p (1rem = 16px). */
+.core-parts { position: fixed; inset: 0; z-index: 70; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
+.core-parts-sky { position: absolute; inset: 0; z-index: 0; }
+.core-parts > :not(.core-parts-sky) { z-index: 1; }
+.core-parts-head { position: absolute; left: 6.5rem; top: 7.75rem; }
+.core-parts-head > span { font-size: 1.1875rem; font-weight: 650; color: rgb(244 244 241 / .58); }
+.core-parts-head h1 { margin: .25rem 0 0; font-size: 3.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.core-parts-head p { margin: .5rem 0 0; font-size: 1.5rem; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-parts-list { position: absolute; left: 6.25rem; top: 17.75rem; width: 70.75rem; }
+.core-parts-wait { margin: 2rem 1.5rem; font-size: 1.5rem; color: rgb(244 244 241 / .58); }
+.core-parts-row { display: flex; align-items: center; gap: 1.375rem; height: 7.125rem; padding: 0 1.25rem 0 1.625rem; border-radius: 1.375rem; box-shadow: inset 0 -1.4px rgb(244 244 241 / .11); }
+.core-parts svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-parts-row > svg, .core-parts-row > i { flex: none; width: 1.875rem; height: 1.875rem; color: rgb(244 244 241 / .72); }
+.core-parts-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.core-parts-text b { font-size: 1.8125rem; line-height: 1.25; font-weight: 650; }
+.core-parts-text small { font-size: 1.375rem; line-height: 1.25; font-weight: 550; color: rgb(244 244 241 / .58); }
+.core-parts-state { font-size: 1.5625rem; font-weight: 650; color: rgb(244 244 241 / .72); }
+.core-parts-state.is-missing, .core-parts-state.is-restart { color: #F5B84B; }
+.core-parts-row.is-focused { box-shadow: 0 0 0 .1875rem var(--accent, #E0314A), 0 0 1.5rem rgb(224 49 74 / .35); }
+.core-parts-row.is-open { box-shadow: 0 0 0 1.5px rgb(244 244 241 / .28); }
+.core-parts-panel { position: absolute; left: 80.5rem; top: 17.75rem; width: 32.5rem; padding: 2rem 2.625rem 2.25rem; border-radius: 1.75rem; background: rgb(8 8 10 / .97); box-shadow: var(--core-frame-outline, inset 0 0 0 1.5px rgb(244 244 241 / .14)); }
+.core-parts-panel h2 { margin: 0 0 1.5rem; font-size: 1.9375rem; line-height: 1.25; font-weight: 700; }
+.core-parts-panel dl { margin: 0; }
+.core-parts-panel dt { font-size: 1.3125rem; font-weight: 600; color: rgb(244 244 241 / .58); }
+.core-parts-panel dd { margin: .125rem 0 1.25rem; font-size: 1.625rem; line-height: 1.3; font-weight: 650; }
+.core-parts-panel dd.is-good { color: #4fd58b; }
+.core-parts-buttons { display: flex; gap: 1rem; margin-top: 2rem; }
+.core-parts-buttons > button { display: inline-flex; align-items: center; gap: .875rem; min-height: 4.25rem; padding: 0 1.625rem; border: 0; border-radius: 1.125rem; background: rgb(244 244 241 / .09); color: #f4f4f1;
+  box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); font: inherit; font-size: 1.5625rem; font-weight: 650; white-space: nowrap; }
+.core-parts-buttons > button.is-first { background: #f4f4f1; color: #0b0b0c; }
+.core-parts-buttons > button.is-focused { box-shadow: var(--core-frame-ring, 0 0 0 3px var(--accent, #E0314A)); }
+.core-parts-buttons svg { width: 1.625rem; height: 1.625rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-parts-scrim { position: fixed; inset: 0; z-index: 915; display: grid; place-items: center; background: rgb(0 0 0 / .62); color: #f4f4f1; }
+.core-parts-card { width: 60rem; padding: 2.75rem 3.5rem; border-radius: 2rem; background: #08080a; box-shadow: var(--core-frame-outline, inset 0 0 0 1.5px rgb(244 244 241 / .16)), 0 2.5rem 6.875rem rgb(0 0 0 / .6); }
+.core-parts-card h2 { display: flex; align-items: center; gap: 1.25rem; margin: 0; font-size: 2.5rem; line-height: 1.25; font-weight: 700; }
+.core-parts-card h2 svg { flex: none; width: 2.5rem; height: 2.5rem; fill: none; stroke: #F5B84B; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.core-parts-card > p { margin: .875rem 0 0; font-size: 1.625rem; line-height: 1.4; font-weight: 550; color: rgb(244 244 241 / .72); }
+.core-parts-steps { display: flex; gap: 2.5rem; margin: 2rem 0 0; padding: 0; list-style: none; font-size: 1.5rem; font-weight: 650; }
+.core-parts-steps li { display: flex; align-items: center; gap: .75rem; opacity: .42; transition: opacity var(--core-dur-2, 200ms) ease-out; }
+.core-parts-steps li.is-now, .core-parts-steps li.is-done { opacity: 1; }
+.core-parts-steps li > span { position: relative; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; box-shadow: inset 0 0 0 3px rgb(244 244 241 / .28); color: #04140c; }
+.core-parts-steps li.is-now > span { box-shadow: inset 0 0 0 3px #E0314A; }
+.core-parts-steps li > span::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #4fd58b; transform: scale(0); transition: transform var(--core-dur-2, 200ms) var(--core-ease-pop, ease-out); }
+.core-parts-steps li.is-done > span::before { transform: scale(1); }
+.core-parts-steps svg { position: relative; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity var(--core-dur-2, 200ms) ease-out; }
+.core-parts-steps li.is-done svg { opacity: 1; }
+.core-parts-bar { display: block; height: .625rem; margin-top: 2rem; border-radius: .3125rem; background: rgb(244 244 241 / .16); overflow: hidden; }
+.core-parts-bar > i { display: block; height: 100%; border-radius: inherit; background: #E0314A; transform-origin: 0 50%; transform: scaleX(var(--core-fill, 0)); transition: transform 300ms linear; }

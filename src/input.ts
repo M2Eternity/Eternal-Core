@@ -13,6 +13,7 @@ import { lean } from "./coverLife";
 import { browserPadProfile, genericPad, nativePadProfile, type NativePad, type NativePadState, type PadProfile } from "./padProfiles";
 import { createPadEcho } from "./padKeyEcho";
 import { ASTER_STEAM_ECHO } from "./eternal/asterGuards"; // Core 4.1.0
+import { remotePutDown } from "./eternal/remote/state"; // Core 4.1.0
 import { claimPad, initialPadOwnership, onlyRealPad, PAD_HANDOFF_MS, settlePadClaim, type PadClaim, type PadOwnership } from "./padOwnership";
 
 export type Action =
@@ -299,6 +300,7 @@ export function dispatch(action: Action, repeat = false, origin: InputOrigin = "
   if (inputWindow !== window && inputWindow.document.body?.inert) return;
   // Core: A and B swapped on a Nintendo pad when Settings › Controllers asks for it. Core 3.4.0 (N0614): pad buttons are
   // swapped once in pollFrame (coreSwapAB), before the held map and repeats see them, so not here.
+  if (origin !== "interface") remotePutDown(); // Core 4.1.0: a controller again, so the words leave the remote's
   markActivity();
   const woken = wake();
   if (action === "home") {
