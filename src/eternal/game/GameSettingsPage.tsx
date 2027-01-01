@@ -44,13 +44,16 @@ const LAUNCH_MAX = 2048;
 /** What Core knows about skipping this game's launcher (src-tauri/src/eternal/launch_skip.rs). */
 type LauncherSkip = { known: boolean; how?: string };
 
-export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () => void }) {
+/** Core 4.1.0 (board M41Props): the rows and the pages behind them, for the seven-section page (gameSettings.tsx, in Options) and for
+ *  this page, which Aster mode keeps. `on`: false until the page shows, so Options asks nothing it doesn't need. `full` takes the
+ *  whole screen, `popin` sits over the page, `busy` while either has the buttons. */
+export function useGameSettingsRows(game: Game, on: boolean) {
   const live = useStore((state) => state.games.find((entry) => entry.id === game.id)) ?? game;
   const saved = useCoreGameSettings(live.id);
   const skipAll = useGamePref("skipLaunchers");
-  const rom = isEmulatedGame(live);
+  const rom = on && isEmulatedGame(live);
   const steamAppId = live.source === "steam" ? live.steamAppId ?? Number(live.sourceId) : 0;
-  const pc = !rom && live.kind !== "app" && !live.site && !isSteamUtility(live);
+  const pc = on && !rom && !isEmulatedGame(live) && live.kind !== "app" && !live.site && !isSteamUtility(live);
   const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | "fourk" | null>(null);
   const [launchAvailable, setLaunchAvailable] = useState(false);
   const [skip, setSkip] = useState<LauncherSkip>({ known: false });
@@ -63,7 +66,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const [optiBusy, setOptiBusy] = useState(false);
   const overlay = useGameOverlay(live.id);
   const fourK = useStore((state) => state.settings?.aster?.coreFourK?.[live.id]); // Core 3.4.0
-  const inLibrary = useStore((state) => state.games.some((entry) => entry.id === game.id));
+  const inLibrary = useStore((state) => state.games.some((entry) => entry.id === game.id)) && on;
   const own = useGameFileRows(live, pc, inLibrary); // Core 3.3.0
   const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
 
@@ -76,7 +79,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     if (pc && isTauri) void core<LauncherSkip>("launch_skip_known", { id: live.id }).then((value) => { if (active) setSkip(value); }, () => {});
     if (rom && isTauri) void invoke("emulator_game_settings", { game: live.id }).then(() => { if (active) setOwnEmulatorSettings(true); }, () => {});
     return () => { active = false; };
-  }, [live.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live.id, on]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const optiRun = async (work: () => Promise<unknown>) => {
     if (optiBusy) return;
@@ -122,13 +125,13 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   };
 
   const performance: PanelRow[] = [
-    ...lossless.map((item): PanelRow => ({ id: "lossless", label: t("Lossless Scaling"), detail: t("Frame generation for this game"),
+    ...lossless.map((item): PanelRow => ({ id: "lossless", label: t("Frame generation"), detail: t("With Lossless Scaling, for this game"),
       checked: item.checked, value: toggle(item.checked), run: item.run })),
     ...optiRow(),
     // Core 3.4.0 (board M34Frames): the row starts working, through Radeon Chill while the game runs (perf/frameLimit.ts), and
     // room for Lossless Scaling sits under it.
     ...(pc ? [{
-      id: "frame-limit", label: t("Frame limit"), detail: t("For this game only · through the graphics driver, put back when it closes"),
+      id: "frame-limit", label: t("Frame limit"), detail: t("For this game only, put back when it closes"),
       choice: { value: String(saved.frameLimit ?? 0), options: FRAME_LIMITS.map((fps) => ({ id: String(fps), label: fps ? t("{n} fps", { n: fps }) : t("No limit") })),
         onSelect: (id: string) => change({ frameLimit: Number(id) || undefined }) },
     }, {
@@ -182,11 +185,11 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const rows = [...section(t("Performance"), performance), ...section(t("Launch"), launch), ...section(t("Controls"), controls), ...section(t("Emulator"), emulator),
     ...section(t("Files"), own.files), ...section(t("In your Library"), own.library)];
 
-  if (popin === "emulation") return <EmulatedGameSettings game={live} onClose={() => setPopin(null)} />;
-  if (popin === "fourk") return <FourKPage game={live} opti={opti.state} onClose={() => setPopin(null)} />;
-  if (popin === "emulator") return <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={() => setPopin(null)} />;
-  return <>
-    <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin && !own.open && !visionPower.asking} themedScroll onClose={onClose} />
+  const back = () => setPopin(null);
+  const full = popin === "emulation" ? <EmulatedGameSettings game={live} onClose={back} />
+    : popin === "fourk" ? <FourKPage game={live} opti={opti.state} onClose={back} />
+    : popin === "emulator" ? <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={back} /> : null;
+  return { live, rows, full, busy: !!popin || own.open || visionPower.asking, popins: <>
     {own.popin}
     {visionPower.popup}
     {popin === "opti" && <SettingsPopup label={t("Add OptiScaler to {game}?", { game: live.name })} heading={t("Add OptiScaler to {game}?", { game: live.name })}
@@ -197,5 +200,14 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
       ]} />}
     {popin === "launch" && <TextPrompt title={t("Launch options")} initial={launchOptions} hint={t("Example: -windowed")}
       maxLength={LAUNCH_MAX} onDone={(value) => void saveLaunchOptions(value)} />}
+  </> };
+}
+
+export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () => void }) {
+  const { live, rows, full, popins, busy } = useGameSettingsRows(game, true);
+  if (full) return full;
+  return <>
+    <PanelList game={live} title={t("Game settings")} rows={rows} active={!busy} themedScroll onClose={onClose} />
+    {popins}
   </>;
 }
