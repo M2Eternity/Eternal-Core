@@ -5,7 +5,7 @@ import { COUNTER, COUNTER_PATH, MONOGRAM_BOX, MONOGRAM_PATH, PUPIL, WORDMARK_BOX
 import { eyeSound } from "../sound";
 import "./aster-eye.css";
 import { CoreEye } from "../eternal/shell/eye"; // Core: the living Core orb in the eye's place
-import { useCoreMarks } from "../eternal/shell/marks";
+import { useCoreLogo as useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0: Core's logo in Aster mode too (NOTICE.md 4)
 
 /**
  * The «a» of the Aster mark, alive: the dot is a pupil inside the counter, the counter has lids.

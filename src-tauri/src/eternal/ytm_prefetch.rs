@@ -21,7 +21,7 @@
 //! Core 2.4.0 (2.3.0 review, "playing music", from Legacy's behaviour), for the backup player:
 //! - Four ahead ([`ahead`]): as soon as a song starts, the next four (with shuffle on, the four Core will really play,
 //!   chosen then: [`plan_ahead`]) are looked up one after another on their own worker, which never holds up a press;
-//!   the very next one also starts downloading.
+//!   the next two also start downloading (4.1.0, 4.0.1 tour item 39; before, only the very next one).
 //! - Fresh addresses ([`forget_addresses`]): after the PC slept or Core's player was idle across a restart, and when a
 //!   song's address is refused at its first byte (aster-2.log, 2.3.0 tour: "download stopped at byte 0"), every kept
 //!   address is dropped, so the next lookup is new.
@@ -264,6 +264,11 @@ impl Drop for Busy {
 /// How many songs ahead are made ready (Legacy's AHEAD).
 pub(crate) const AHEAD: usize = 4;
 
+/// How many of them start downloading at once (item 39: "the next two songs should be ready, not one").
+const WARM: usize = 2;
+/// Pure: whether the song at this place in the plan (0: the very next) starts downloading now.
+fn warmed_ahead(place: usize) -> bool { place < WARM }
+
 /// The next songs Core will play, in order: the first four of `upcoming`, or with `shuffle` the picks already made
 /// that are still queued, topped up with new random picks (`pick(n)` gives a number below n).
 pub(crate) fn plan_ahead(upcoming: &[String], shuffle: bool, previous: &[String], mut pick: impl FnMut(usize) -> usize) -> Vec<String> {
@@ -300,21 +305,20 @@ pub(crate) fn ahead(app: &tauri::AppHandle, upcoming: Vec<String>, shuffle: bool
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let current = |gen: u64| STATE.lock().is_ok_and(|state| state.ahead_generation == gen);
-        let (mut readied, mut first) = (0, true);
-        for id in plan {
+        let mut readied = 0;
+        for (place, id) in plan.into_iter().enumerate() {
             if !current(generation) { return; } // a newer song started: its own worker takes over
-            if unplayable(&id).is_some() || is_upload(&id) { first = false; continue; }
+            if unplayable(&id).is_some() || is_upload(&id) { continue; }
             let busy = STATE.lock().is_ok_and(|state| state.busy.contains_key(&id));
-            if busy { first = false; continue; }
+            if busy { continue; }
             match source(app.clone(), id.clone()).await {
                 Ok(Source::Stream(media)) => {
                     readied += 1;
-                    // The very next song's first bytes come in now, so Next starts it at once.
-                    if first { crate::eternal::ytm_native::warm(&media); }
+                    // The next songs' first bytes come in now, so Next (and Next again) starts them at once.
+                    if warmed_ahead(place) { crate::eternal::ytm_native::warm(&media); }
                 }
                 Err(_) => crate::log::info(&format!("[core:music] couldn't make {id} ready ahead; it is skipped or tried again on its turn")),
             }
-            first = false;
         }
         if readied > 0 { crate::log::info(&format!("[core:music] {readied} of the next {} ready", AHEAD.min(upcoming.len()))); }
     });
@@ -394,6 +398,11 @@ mod tests {
         let plan = plan_ahead(&upcoming, true, &ids(&["e", "zz", "b"]), |n| n - 1);
         assert_eq!(plan, ids(&["e", "b", "g", "f"]));
         assert_eq!(plan_ahead(&[], true, &[], |_| 0), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_next_two_start_downloading() {
+        assert_eq!((0..AHEAD).map(warmed_ahead).collect::<Vec<_>>(), [true, true, false, false]);
     }
 
     #[test]

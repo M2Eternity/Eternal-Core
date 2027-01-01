@@ -23,6 +23,7 @@ import {
 } from "./data";
 import { filterPast, isPlainView, movePast, PAST_DEFAULT, PAST_SORTS, pastRows, SORT_LABEL, sortPast, systemsLabel, systemsOf, type PastView } from "./pastModel";
 import { useClubRequest } from "./open";
+import { filedAt } from "./clubTime"; // 4.1.0 (item 17)
 import { keepFocus, monthColumns, movePastYears, newestFocus, pastYears, type PastFocus } from "./pastYears"; // 3.4.0 (tour 25, M34Club); 4.0.0 monthColumns
 import { askWide, catalogWide, useWideArt } from "./wideArt"; // 3.5.0 (tour note 12)
 import { loadRanking, raiseRank, rankingText, rankKey, saveRanking, toggleRank } from "./voteRank"; // 3.4.0 (tour 35)
@@ -531,7 +532,7 @@ function HallOfFame({ active, feed, site, picks }: PanelProps) {
 
 /** "Latest pick · December 2026": the hero's kicker. */
 function latestLine(game: PastGame) {
-  const started = when(latestRun(game)?.starts);
+  const started = filedAt(latestRun(game)); // 4.1.0 (item 17): the month it was made for
   return started ? t("Latest pick · {when}", { when: new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(started) }) : t("Latest pick");
 }
 
@@ -581,7 +582,7 @@ function PastPicks({ active, feed, site, open }: PanelProps) {
   const member = site?.member ?? null;
   const [view, setView] = useState<PastView>(PAST_DEFAULT);
   const [focus, setFocus] = useState({ row: 0, col: 0 });
-  const startOf = (game: PastGame) => when(latestRun(game)?.starts);
+  const startOf = (game: PastGame) => filedAt(latestRun(game)); // 4.1.0 (item 17): the month it was made for
   const all = useMemo(() => sortPast([...(feed?.games ?? [])].filter((game) => game.picks.length), "newest", startOf), [feed]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = (game: PastGame) => !!beatenBy(member, game);
   const shown = useMemo(() => sortPast(filterPast(all, view, mine), view.sort, startOf), [all, view, member]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -614,7 +615,7 @@ function PastPicks({ active, feed, site, open }: PanelProps) {
   useScrollFocus(box, `${row}:${col}`);
   useScrollFocus(strip, `${row}:${col}`, { axis: "x", page: row });
   const systems = useMemo(() => systemsOf(all), [all]);
-  const first = all.map((game) => when(game.picks.reduce((min, run) => (when(run.starts) ?? Infinity) < (when(min?.starts) ?? Infinity) ? run : min, game.picks[0])?.starts))
+  const first = all.map((game) => filedAt(game.picks.reduce((min, run) => (filedAt(run) ?? Infinity) < (filedAt(min) ?? Infinity) ? run : min, game.picks[0])))
     .filter((ms): ms is number => ms !== null).sort((a, b) => a - b)[0];
   const events: string[] = ["all", ...EVENTS];
   const change = (next: Partial<PastView>) => { setView((now) => ({ ...now, ...next })); setFocus({ row: 0, col: 0 }); };

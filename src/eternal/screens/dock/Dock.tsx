@@ -15,6 +15,7 @@
 // Beside a game only the strip (and play's gauges page) move. Presses come from Rust (dock_pad.rs, "core-dock-pad"); what they
 // ask for goes back to the main window (DOCK_ACTION_EVENT), which does the work. No button hints at the foot.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { withParts } from "./feedParts.ts"; // Core 4.1.0
 import { CHAT_CHOICES, CHAT_WORDS, dataHasMissable, dockMarks, firstPage, FIRST_CHOICES, FIRST_WORDS, nextChoice, NEWS_CHOICES, NEWS_WORDS,
   nothingOpen, roomLook, stepMark, type DockFeed, type DockRoom } from "./rules.ts";
 import { EMPTY_STRIP, newsAllows, stripDone, stripHold, stripPush, stripStep, stripWake, type StripState } from "./strip.ts";
@@ -58,7 +59,7 @@ export function Dock() {
     let live = true;
     const channels = [...new Set(DOCK_PAGES.map((def) => def.channel))];
     void import("@tauri-apps/api/event").then(({ listen, emitTo }) => Promise.all([
-      listen<DockFeed>("core-dock-feed", ({ payload }) => setFeed(payload), { target: "core-dock" }),
+      listen<DockFeed>("core-dock-feed", ({ payload }) => setFeed((has) => withParts(has, payload)), { target: "core-dock" }), // 4.1.0 (item 28): only what changed comes
       // A controller moved here (Home twice): "Controller 1 is here", for 2 s.
       listen<{ text: string; detail?: string }>("core-dock-marker", ({ payload }) => setMarker({ text: payload.text, detail: payload.detail, at: Date.now() }), { target: "core-dock" }),
       listen<{ on: boolean }>("core-dock-hands", ({ payload }) => handsRef.current(!!payload?.on), { target: "core-dock" }),
@@ -66,7 +67,7 @@ export function Dock() {
       listen<DockStripItem>(DOCK_STRIP_EVENT, ({ payload }) => stripRef.current(payload), { target: "core-dock" }),
       listen<Partial<DockRoom>>("core-dock-room", ({ payload }) => setRoom(payload ?? null), { target: "core-dock" }),
       listen<{ title: string }>("core-dock-arrive", ({ payload }) => setArrival(payload?.title ? { title: payload.title, at: Date.now() } : null), { target: "core-dock" }),
-      ...channels.map((channel) => listen<unknown>(channel, ({ payload }) => setData((all) => ({ ...all, [channel]: payload })), { target: "core-dock" })),
+      ...channels.map((channel) => listen<unknown>(channel, ({ payload }) => setData((all) => ({ ...all, [channel]: withParts(all[channel] ?? null, payload) })), { target: "core-dock" })),
     ]).then((stops) => {
       // Core 4.0.0 (code check N1413): the main window sends everything again once this window listens, so a first feed sent
       // before it was ready isn't lost (the dock stayed black for about 10 seconds).

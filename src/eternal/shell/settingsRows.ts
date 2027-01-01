@@ -18,7 +18,7 @@ export function shellTabRows(): ToggleRow[] {
 /** Before Core's own display rows (OLED black, starfield). */
 export function shellLookRows(): ToggleRow[] {
   return [{ kind: "toggle", id: "core-aster-mode", label: t("Aster mode"),
-    detail: t("Aster's own logo, animations and look instead of Core's."),
+    detail: t("Aster's own look and ways instead of Core's. The logo stays Core's."),
     value: eternalSettings().asterMode, set: (asterMode) => void setEternal({ asterMode }) },
   // 2.0.0: notices are part of Activities, dropping out of the header from the clock; off, Aster's corner banners.
   { kind: "toggle", id: "core-notices-clock", label: t("Notices from the clock"),

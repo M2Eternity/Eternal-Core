@@ -109,6 +109,7 @@ pub fn blank_window(app: &AppHandle, name: &str) -> Option<tauri::WebviewWindow>
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(Url::parse("about:blank").ok()?))
         .data_directory(profile(name)).visible(false).focused(false).skip_taskbar(true);
     if let Some(args) = crate::login_window::browser_args(app) { builder = builder.additional_browser_args(args); }
+    let _making = crate::eternal::hidden_view::making("a sign-in's storage page"); // Core 4.1.0 (item 27): named for the watch
     builder.build().map_err(|_| crate::log::warn("[core:account] the storage window didn't open")).ok()
 }
 

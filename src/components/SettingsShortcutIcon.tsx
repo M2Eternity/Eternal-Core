@@ -1,6 +1,7 @@
 // Aster, © 2026 LoZazaMastro. GPL-3.0-or-later with the terms in NOTICE.md: keep this line.
 import { ShortcutGlyph, useShortcutIcons } from "./ShortcutGlyph";
 import { AsterVisionIcon } from "./AsterVisionIcon";
+import { HibernateIcon } from "../eternal/shell/hibernateIcon"; // Core 4.1.0
 import { SettingsServiceIcon } from "./SettingsServiceIcons";
 import type { ReactNode } from "react";
 
@@ -426,6 +427,7 @@ export function SettingsShortcutIcon({ id, fallback }: { id: string; fallback?: 
   const name = iconName(id) ?? "adjustments";
   const catalog = useShortcutIcons(!achievementLogo(id) && id !== "in-game");
   if (id === "in-game") return <AsterVisionIcon />;
+  if (id === "system-hibernate") return <HibernateIcon />; // Core 4.1.0
   if (achievementLogo(id)) return <span className="aster-icon" aria-hidden="true"><SettingsServiceIcon service={id} /></span>;
   const icon = catalog?.[name + "-outline"];
   return icon ? <ShortcutGlyph icon={icon} /> : fallback ?? <svg className="aster-icon shortcut-glyph" aria-hidden="true" viewBox="0 0 24 24" />;

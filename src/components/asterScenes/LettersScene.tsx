@@ -5,7 +5,7 @@ import { WORDMARK_BOX, WORDMARK_EYE_OFFSET, WORDMARK_PATH } from "../../brandMar
 import type { EyeLook } from "../AsterEye";
 import { useDirect, useLoop, type SceneProps } from "./director";
 import { CoreName } from "../../eternal/setup/CoreName"; // Core 3.3.0: C, R and E round the orb
-import { useCoreMarks } from "../../eternal/shell/marks";
+import { useCoreLogo as useCoreMarks } from "../../eternal/shell/marks"; // Core 4.1.0: Core's name in Aster mode too (NOTICE.md 4)
 
 /**
  * The rest of the wordmark beside the eye: «s», «t», «e», «r» come in one after another and then

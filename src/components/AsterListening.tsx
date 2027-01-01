@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { AsterEye, type EyeMood } from "./AsterEye";
 import "./aster-listening.css";
 import { CoreListening } from "../eternal/shell/eye"; // Core: the orb's Music pulse
-import { useCoreMarks } from "../eternal/shell/marks";
+import { useCoreLogo as useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0: Core's logo in Aster mode too (NOTICE.md 4)
 
 /**
  * Aster waiting for music: the «a» wears headphones and keeps time, nodding to a beat with a

@@ -73,6 +73,7 @@ fn build(app: &AppHandle) -> Option<WebviewWindow> {
         .initialization_script(UNANNOUNCED)
         .on_navigation(allowed).on_new_window(|_, _| NewWindowResponse::Deny);
     if let Some(args) = crate::login_window::browser_args(app) { builder = builder.additional_browser_args(args); }
+    let _making = crate::eternal::hidden_view::making("Steam's chat page"); // Core 4.1.0 (item 27): named for the watch
     let window = builder.build().ok()?;
     if let Ok(hwnd) = window.hwnd() {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE,

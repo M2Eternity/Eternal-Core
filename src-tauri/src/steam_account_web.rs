@@ -18,7 +18,7 @@ const COMMUNITY: &str = "https://steamcommunity.com";
 const READ_SCRIPT: &str = include_str!("steam_account.js");
 pub(super) const LOGIN: &str = "steam-login";
 pub(super) const STORE_READ: &str = "steam-renew";
-pub(super) const COMMUNITY_READ: &str = "steam-community-read";
+pub(super) const COMMUNITY_READ: &str = crate::eternal::steam_reader::LABEL; // Core 4.1.0: the one kept page, for both sites
 
 #[derive(Clone, Copy)]
 pub(super) enum Site { Store, Community }
@@ -262,22 +262,11 @@ pub(super) async fn read(
     let (label, origin, url) = site.location(login);
     let surface = match label { LOGIN => "login", STORE_READ => "store", _ => "community" };
     let record = |event: &'static str| crate::log::info(&format!("Steam reader {surface}: {event}"));
-    if !login {
-        // Holding the lock, no other reader owns a hidden window: one still there is the last
-        // reader's, closing (a close is not immediate) or left behind by a request given up.
-        // Without this the next background read failed with «Steam sign-in is already open».
-        for attempt in 0..60 {
-            let Some(window) = app.get_webview_window(label) else { break };
-            if attempt == 20 {
-                record("closing");
-                let _ = window.destroy();
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    }
-    if let Some(window) = app.get_webview_window(label) {
+    // Core 4.1.0 (4.0.1 tour, item 27): a hidden read's page is made once and kept (eternal/steam_reader.rs), which also waits
+    // for one still closing; only the sign-in window is made here.
+    if let Some(window) = app.get_webview_window(label).filter(|_| login) {
         record("busy");
-        if login { let _ = window.set_focus(); }
+        let _ = window.set_focus();
         return Err("Steam sign-in is already open".into());
     }
     let mut challenge = [0; 18];
@@ -293,49 +282,62 @@ pub(super) async fn read(
     let (send, mut recv) = mpsc::unbounded_channel();
     let origin = Url::parse(origin).map_err(|_| STEAM_NO_ANSWER)?.origin();
     let url = Url::parse(&url).map_err(|_| STEAM_NO_ANSWER)?;
-    let create = || {
+    // What a finished page and an answer do, for the sign-in window and the kept reader alike.
+    let loaded = {
         let page_send = send.clone();
+        move |view: &tauri::WebviewWindow, url: &Url| {
+            if url.origin() != origin { return; }
+            if site.ready(url.path()) {
+                if let Ok(path) = serde_json::to_string(url.path()) {
+                    let _ = view.eval(format!("{READ_SCRIPT}({parameters},{path})"));
+                }
+            } else if !login && url.path().starts_with("/login") {
+                let _ = page_send.send(Event::LoginRequired);
+            }
+        }
+    };
+    let allowed = {
         let report_send = send.clone();
-        let bridge_url = bridge_url.clone();
-        let origin = origin.clone();
-        let parameters = parameters.clone();
+        move |url: &Url| {
+            if url.host_str() != Some("aster.invalid") { return true; }
+            if url.origin() == bridge_url.origin() && url.path() == bridge_url.path() {
+                let report = url.fragment().filter(|part| part.len() <= 1_600_000)
+                    .and_then(|part| percent_encoding::percent_decode_str(part).decode_utf8().ok())
+                    .and_then(|part| serde_json::from_str::<Report>(&part).ok());
+                if let Some(report) = report {
+                    let _ = report_send.send(Event::Report(report));
+                }
+            }
+            false
+        }
+    };
+    let create = || {
+        let (loaded, allowed) = (loaded.clone(), allowed.clone());
         let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
             .data_directory(crate::eternal::web_profiles::profile(crate::eternal::web_profiles::STEAM)); // Core 2.4.0
         if let Some(args) = crate::login_window::browser_args(app) {
             builder = builder.additional_browser_args(args);
         }
-        if login { builder = crate::login_window::configure(app, builder); }
-        // Hidden library and achievement reads must never take Windows focus from the player's screen.
-        builder.title("Sign in to Steam").inner_size(980.0, 760.0).center()
-            .always_on_top(login).visible(login).focused(login).focusable(login).skip_taskbar(!login)
+        crate::login_window::configure(app, builder)
+            .title("Sign in to Steam").inner_size(980.0, 760.0).center()
+            .always_on_top(true).visible(true).focused(true).focusable(true).skip_taskbar(false)
             .on_page_load(move |view, page| {
                 if page.event() != PageLoadEvent::Finished { return; }
-                if login { crate::login_window::apply_scrollbar(&view); }
-                if page.url().origin() != origin { return; }
-                if site.ready(page.url().path()) {
-                    if let Ok(path) = serde_json::to_string(page.url().path()) {
-                        let _ = view.eval(format!("{READ_SCRIPT}({parameters},{path})"));
-                    }
-                } else if !login && page.url().path().starts_with("/login") {
-                    let _ = page_send.send(Event::LoginRequired);
-                }
+                crate::login_window::apply_scrollbar(&view);
+                loaded(&view, page.url());
             })
-            .on_navigation(move |url| {
-                if url.host_str() != Some("aster.invalid") { return true; }
-                if url.origin() == bridge_url.origin() && url.path() == bridge_url.path() {
-                    let report = url.fragment().filter(|part| part.len() <= 1_600_000)
-                        .and_then(|part| percent_encoding::percent_decode_str(part).decode_utf8().ok())
-                        .and_then(|part| serde_json::from_str::<Report>(&part).ok());
-                    if let Some(report) = report {
-                        let _ = report_send.send(Event::Report(report));
-                    }
-                }
-                false
-            }).build()
+            .on_navigation(allowed).build()
     };
     // Retry only creation. Never replay a page request, user dismissal or sign-in.
     let mut attempts = 0;
-    let window = loop {
+    let window = if !login {
+        let closed = send.clone();
+        let in_front = IN_FRONT.try_with(|_| ()).is_ok();
+        crate::eternal::steam_reader::open(app, &url, crate::eternal::steam_reader::Turn {
+            loaded: std::sync::Arc::new(loaded.clone()), allowed: std::sync::Arc::new(allowed.clone()),
+            closed: std::sync::Arc::new(move || { let _ = closed.send(Event::Closed); }),
+        }, || in_front || WAITING.load(Ordering::Acquire) > 0).await.map_err(|_| { record("failed"); STEAM_NO_ANSWER })?
+    } else { loop {
         attempts += 1;
         match create() {
             Ok(window) => break window,
@@ -349,12 +351,14 @@ pub(super) async fn read(
                 tokio::time::sleep(Duration::from_millis(650)).await;
             }
         }
-    };
+    } };
     if attempts > 1 { record("recovered"); }
-    if login { crate::login_window::track(&window); }
-    window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) { let _ = send.send(Event::Closed); }
-    });
+    if login {
+        crate::login_window::track(&window);
+        window.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Destroyed) { let _ = send.send(Event::Closed); }
+        });
+    }
 
     let deadline = tokio::time::Instant::now() + if login { Duration::from_secs(900) } else { Duration::from_secs(30) };
     let mut login_deadline = None;
@@ -379,6 +383,7 @@ pub(super) async fn read(
             _ => "invalid-reply",
         });
     }
+    if !login { crate::eternal::steam_reader::done(app, &window, result.is_ok()); return result; } // Core 4.1.0
     if window.destroy().is_err() && app.get_webview_window(label).is_some() { record("cleanup"); }
     result
 }

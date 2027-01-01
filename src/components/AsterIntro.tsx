@@ -6,7 +6,7 @@ import { eyeSound } from "../sound";
 import { AsterEye, type EyeLook, type EyeMood } from "./AsterEye";
 import "./aster-intro.css";
 import { CoreBoot, CORE_BOOT_MS, coreBootExtra } from "../eternal/motion/boot"; // Core 1.4.0: the new boot; 2.4.0: it may wait for HDR
-import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks";
+import { coreLogoOn as coreMarksOn, useCoreLogo as useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0: Core's logo in Aster mode too (NOTICE.md 4)
 
 /**
  * Opening of Aster. The startup animation uses the illuminated drawing of the monogram.

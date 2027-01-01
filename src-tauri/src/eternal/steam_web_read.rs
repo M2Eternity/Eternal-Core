@@ -203,7 +203,15 @@ mod reader {
 
 /// How long the hidden reader stays open after its last read (3.3.0, N8).
 #[cfg_attr(not(windows), allow(dead_code))]
-const READER_KEEP: std::time::Duration = std::time::Duration::from_secs(90);
+const READER_KEEP: std::time::Duration = std::time::Duration::from_secs(5 * 60); // 4.1.0 (item 27): 90 s before; reads come about that far apart
+
+const LABEL: &str = "core-steam-read";
+
+/// Core 4.1.0: Core closes; the kept page goes with it (it is kept longer now, and a window left open keeps Core running).
+pub(crate) fn close_window(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window(LABEL) { let _ = window.destroy(); }
+}
 
 #[cfg(windows)]
 async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<PageRead, &'static str> {
@@ -216,7 +224,6 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
 
     // One hidden reader at a time; it shares Steam's own browser profile with Aster's Steam readers (2.4.0).
     let _one = ONE.lock().await;
-    const LABEL: &str = "core-steam-read";
     GENERATION.fetch_add(1, Ordering::AcqRel);
 
     let mut challenge = [0u8; 18];
@@ -240,6 +247,8 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
         other => {
             let this = reader::let_go();
             if let Some(window) = other { let _ = window.destroy(); tokio::time::sleep(Duration::from_millis(200)).await; }
+            // 4.1.0 (item 27): one hidden page at a time, and never while he's moving.
+            let _turn = super::hidden_view::turn("Steam's hidden sign-in page", || false).await;
             let opening = std::time::Instant::now();
             let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(target.clone())).data_directory(profile());
             if let Some(args) = app.config().app.windows.first().and_then(|w| w.additional_browser_args.as_ref()) {

@@ -220,7 +220,8 @@ fn bytes_for(media: &crate::youtube_audio::YouTubeAudio) -> Arc<Bytes> {
     }
     let bytes = Arc::new(Bytes::default());
     kept.retain(|(_, old)| !old.failed.load(Ordering::Acquire));
-    while kept.len() >= 3 {
+    // 4.1.0 (item 39): the song playing, the next two and the one before; three could drop the one playing.
+    while kept.len() >= 4 {
         if let Some((_, old)) = kept.pop_front() { old.cancelled.store(true, Ordering::Release); }
     }
     kept.push_back((media.url.clone(), bytes.clone()));

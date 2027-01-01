@@ -289,3 +289,20 @@ export function shelfProbe(seen: { bodyHeight: number; scrollTop: number; scroll
   const steam = seen.steamShelves == null ? "Steam's front page not read" : seen.steamShelves.length ? `Steam shelves ${seen.steamShelves.join(", ")}` : "Steam shelves none";
   return `body ${px(seen.bodyHeight)}px (scroll ${px(seen.scrollTop)} of ${px(seen.scrollHeight)}), ${steam}; shelves: ${list || "none"}; whole ${whole} of ${seen.shelves.length}`;
 }
+
+// ---- Buy's shops ------------------------------------------------------------------------------------------------------
+// Core 4.1.0 (his 4.0.1 tour, item 21: "stores that sell keys don't show up"): the official shops are there even when a price
+// is missing. These are Core's own names for them (src-tauri/src/eternal/keyshops.rs knows each one's search page).
+
+/** The shops shown without a price when the price services don't give enough, most used first. */
+export const MAIN_SHOPS = ["Humble", "Green Man Gaming", "Fanatical", "GamesPlanet", "GameBillet", "GamersGate"] as const;
+
+/** The shops to show without a price: enough to make six with the ones that have one. */
+export function shopsWithoutPrice(priced: readonly { shop: string }[]): string[] {
+  const has = new Set(priced.map((offer) => offer.shop.toLowerCase()));
+  return MAIN_SHOPS.filter((shop) => !has.has(shop.toLowerCase())).slice(0, Math.max(0, MAIN_SHOPS.length - priced.length));
+}
+
+/** How long an answer stands: half an hour, or one minute when a check in it failed. */
+export const PRICES_KEEP_MS = 30 * 60_000;
+export const pricesStand = (kept: { at: number; failed: boolean } | undefined, now: number) => !!kept && now - kept.at < (kept.failed ? 60_000 : PRICES_KEEP_MS);

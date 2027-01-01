@@ -35,6 +35,7 @@ import { gotoArgs, queueToShow, songEnded, startsNext, ENDED_GRACE_MS, type Goto
 import { skipFadePlan } from "./skipFade"; // 4.0.0 (tour 14)
 import { playlistName, playlistSongs, savedLine } from "./upNextPlaylist"; // 4.0.0 (tour 14)
 import { eternalSettings } from "../settings";
+import { libraryLink } from "./libraryLink"; // 4.1.0 (4.0.1 tour, item 32)
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -268,6 +269,9 @@ async function ytmQueue(change: QueueChange) {
 const asYtm = (item: MusicItem): YouTubeMusicItem => ({ id: item.id, title: item.title, subtitle: item.artist ?? null, art: item.art ?? null,
   kind: "track", path: item.path && item.path.startsWith("/watch") ? item.path : `/watch?v=${videoIdOf(item) ?? item.id}` });
 
+/** 4.1.0 (4.0.1 tour, item 32): files and collections, asked of the library at the press (never kept from the start). */
+const library = () => libraryLink(() => import("./libraryStore"));
+
 /** 3.4.0 (code check N1226): every play press counts; a slow album or playlist read stops if a newer press came. */
 let playRequest = 0;
 /** 3.5.0 (tour 20): the YouTube Music episode Core started, by its video id (null: a song). */
@@ -280,7 +284,10 @@ export const playerActions: PlayerActions = {
     if (!chosen) return false;
     // An album, artist, playlist or station plays from its first song (its page's tracks).
     if (!isPlayable(chosen)) {
-      const tracks = await expand(chosen).catch(() => [] as MusicItem[]);
+      const tracks = await library().then((link) => link.songsOf(chosen)).catch((error) => {
+        console.warn("[core:music] a collection's songs couldn't be read", error);
+        return [] as MusicItem[];
+      });
       if (mine !== playRequest) return false;
       if (!tracks.length) { toast(t("Nothing to play there yet"), "info"); return false; }
       return playerActions.playQueue(tracks, 0);
@@ -288,6 +295,8 @@ export const playerActions: PlayerActions = {
     if (chosen.source === "file") {
       // Files play on their own player for now (they keep Aster's equalizer and surround); only files join this queue.
       const files = items.filter((item) => item.source === "file");
+      const fileTrack = await library().then((link) => link.fileTrack).catch(() => () => undefined);
+      if (mine !== playRequest) return false;
       const tracks = files.map(fileTrack).filter((track): track is Track => !!track);
       const at = tracks.findIndex((track) => track.path === chosen.id);
       if (!tracks.length || at < 0) { toast(t("Those files aren't in the library any more"), "warn"); return false; }
@@ -728,14 +737,6 @@ function queueItem(item: MusicItem, where: "next" | "add") {
   const entry = toEntry(item);
   void ytmQueue({ action: where, id: entry.id, uri: entry.uri, entry });
   toast(t(where === "next" ? "Plays next" : "Added to Up next"), "info");
-}
-
-// ---- Files and collections (bound by libraryStore.ts, which knows the library) ----
-let fileTrack: (item: MusicItem) => Track | undefined = () => undefined;
-let expand: (item: MusicItem) => Promise<MusicItem[]> = async () => [];
-export function bindLibrary(find: (item: MusicItem) => Track | undefined, tracksOf: (item: MusicItem) => Promise<MusicItem[]>) {
-  fileTrack = find;
-  expand = tracksOf;
 }
 
 // ---- Ready on highlight ----

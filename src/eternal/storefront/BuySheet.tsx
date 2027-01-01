@@ -14,7 +14,7 @@
 // Get and opens the same window at Steam's Add to library. The "Also on" line is gone (the page's stat row has the
 // prices); the sources line moved here, small, at the sheet's foot. The Activate prompt adds "Type the key", for a key
 // that was never copied (a pad on a TV rarely copies anything). A DLC or a bundle is bought the same way (useBuy's extra).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TextPrompt } from "../../components/TextPrompt";
 import { createPortal } from "react-dom";
 import { api } from "../../api";
@@ -22,10 +22,11 @@ import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
+import { useScrollFocus } from "../../hooks";
 import { Layer, useInput } from "../../input";
 import { toast } from "../../store";
 import {
-  activateOnSteam, buyAtShop, buyOnSteam, capsuleArt, currencySign, isFree, officialOffers, priceAmount, shownName, sourcesLine, useBuy, useStorePrices,
+  loadPrices, shopOffers, activateOnSteam, buyAtShop, buyOnSteam, capsuleArt, currencySign, isFree, officialOffers, priceAmount, shownName, sourcesLine, useBuy, useStorePrices,
   wasOf, watchBuyReturns, type Offer,
 } from "./data";
 import { KEY_STEP, STEAM_GET_LINE, STEAM_SHEET_LINE, maskKey } from "./storeRules";
@@ -35,7 +36,8 @@ import "./storefront.css";
 
 // 2.4.0 (2.3.0 tour, his Q4 and his 21 Dec "no contact" call): no key is asked for here any more; Compare key sites opens
 // gg.deals' own page for the game. A gg.deals key already stored still shows its lowest key price on that row.
-type MoreRow = { kind: "offer"; offer: Offer } | { kind: "keys"; offer: Offer | null };
+// 4.1.0 (4.0.1 tour, item 21): the official shops are listed without a price too, and a check that failed offers Try again.
+type MoreRow = { kind: "offer"; offer: Offer } | { kind: "keys"; offer: Offer | null } | { kind: "again" };
 
 function FocusLine() {
   return <span className="core-store-line" aria-hidden="true" />;
@@ -87,30 +89,38 @@ function BuySheet({ active }: { active: boolean }) {
   const steam = offers.find((offer) => offer.source === "steam") ?? null;
   const main = offers[0] ?? null;
   const reading = loading && !prices;
+  const failed = !free && !bundle && !!prices?.failed;
+  const retry = () => { if (!loading) void loadPrices(game, true); };
   const moreRows: MoreRow[] = [
     // In the order they're drawn: the official shops, then Steam, then key sites.
     ...offers.slice(1).filter((offer) => offer.source !== "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
+    ...(free || bundle ? [] : shopOffers(prices)).map((offer): MoreRow => ({ kind: "offer", offer })),
+    ...(failed ? [{ kind: "again" } as MoreRow] : []),
     ...offers.slice(1).filter((offer) => offer.source === "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
     { kind: "keys", offer: prices?.keys ?? null },
   ];
-  const others = offers.length - (offers.length ? 1 : 0) + 1; // the other official ways, and Compare key sites
+  const others = moreRows.filter((row) => row.kind !== "again").length; // the other official ways, and Compare key sites
   const official = moreRows.filter((row) => row.kind === "offer" && row.offer.source !== "steam");
   const steamRow = moreRows.find((row) => row.kind === "offer" && row.offer.source === "steam");
-  const mainRows = main ? (free ? 1 : 2) : 1; // the Buy button (when there's a price), then More ways to buy (never for a free game)
+  // The Buy button (when there's a price), then More ways to buy (never for a free game), then Try again (4.1.0, when a check failed).
+  const stops = [...(main ? ["buy"] : []), ...(free ? [] : ["more"]), ...(failed ? ["again"] : [])];
+  const mainRows = stops.length;
   const mainFocus = Math.min(mainAt, mainRows - 1);
-  const onMore = !free && mainFocus === mainRows - 1 && !(main && mainFocus === 0);
+  const onMore = stops[mainFocus] === "more";
+  const onAgain = stops[mainFocus] === "again";
   const moreFocus = Math.min(moreAt, moreRows.length - 1);
 
   const close = () => useBuy.setState({ game: null, extra: {} });
   const sources = free || bundle ? null : sourcesLine(prices);
   const buy = (offer: Offer) => {
     if (offer.source === "steam") void buyOnSteam(game);
-    else void buyAtShop(game, "store", offer.shop, offer.price, offer.cut); // 3.4.0: its price on Core's top line; 4.0.0: its cut
+    else void buyAtShop(game, "store", offer.shop, offer.price || undefined, offer.cut); // 3.4.0: its price on Core's top line; 4.0.0: its cut
   };
   const chooseMore = (n: number) => {
     const row = moreRows[n];
     if (!row) return;
     if (row.kind === "keys") return void buyAtShop(game, "keys");
+    if (row.kind === "again") return retry();
     buy(row.offer);
   };
   useInput((action) => {
@@ -126,7 +136,7 @@ function BuySheet({ active }: { active: boolean }) {
     switch (action) {
       case "b": return close();
       case "y": return free ? "edge" : setMore(true);
-      case "a": return main && mainFocus === 0 ? buy(main) : setMore(true);
+      case "a": return main && mainFocus === 0 ? buy(main) : onAgain ? retry() : setMore(true);
       case "up": return mainFocus > 0 ? setMainAt(mainFocus - 1) : "edge";
       case "down": return mainFocus < mainRows - 1 ? setMainAt(mainFocus + 1) : "edge";
       default: return action === "left" || action === "right" ? "edge" : undefined;
@@ -135,7 +145,9 @@ function BuySheet({ active }: { active: boolean }) {
   const hints: Hint[] = more
     ? [["a", "Choose"], ["b", "Back"]]
     : free ? [["a", "Get"], ["b", "Back"]]
-    : main ? [["a", mainFocus === 0 ? "Buy" : "More ways"], ["y", "More ways"], ["b", "Back"]] : [["y", "More ways"], ["b", "Back"]];
+    : main ? [["a", mainFocus === 0 ? "Buy" : onAgain ? "Try again" : "More ways"], ["y", "More ways"], ["b", "Back"]] : [...(onAgain ? [["a", "Try again"] as Hint] : []), ["y", "More ways"], ["b", "Back"]];
+  const sheet = useRef<HTMLDivElement>(null);
+  useScrollFocus(sheet, more ? moreFocus : -1); // 4.1.0: the list can be longer than the sheet
   useHints(hints, Layer.modal, active);
 
   const name = shownName(game.name);
@@ -143,14 +155,24 @@ function BuySheet({ active }: { active: boolean }) {
     <Img srcs={capsuleArt(game)} className="core-buy-art" fallback={<span className="core-buy-art" />} />
     <div className="core-buy-titles">
       <h2>{free ? t("Get {game}", { game: name }) : t("Buy {game}", { game: name })}</h2>
-      <div className="core-buy-quiet">{more ? t("More ways to buy") : free ? t("Free on Steam") : main ? t("Cheapest right now") : reading ? t("Reading prices…") : t("No store has a price for it right now")}</div>
+      <div className="core-buy-quiet">{more ? t("More ways to buy") : free ? t("Free on Steam") : main ? (failed && !prices?.stores.length ? t("The other shops' prices couldn't be checked") : t("Cheapest right now")) : reading ? t("Reading prices…") : failed ? t("Core couldn't check the prices") : t("No store has a price for it right now")}</div>
     </div>
+  </div>;
+
+  // 4.1.0 (item 21): a check that didn't finish says so, with Try again (in the sheet and in the list).
+  const again = (focused: boolean, pick: () => void) => <div key="again" className={`core-buy-row${focused ? " is-focused" : ""}`} role="button" onClick={pick}>
+    <div className="core-buy-row-text">
+      <div className="core-buy-row-name">{loading ? t("Checking the prices…") : t("Try again")}</div>
+      <div className="core-buy-row-sub">{loading ? t("This takes a few seconds") : prices?.stores.length ? t("Some prices couldn't be checked") : t("The price check didn't work")}</div>
+    </div>
+    {focused && <FocusLine />}
   </div>;
 
   if (more) {
     const row = (entry: MoreRow, n: number) => {
       const focused = n === moreFocus;
       const pick = () => (focused ? chooseMore(n) : setMoreAt(n));
+      if (entry.kind === "again") return again(focused, pick);
       if (entry.kind === "keys") {
         return <div key="keys" className={`core-buy-row${focused ? " is-focused" : ""}`} role="link" onClick={pick}>
           <div className="core-buy-row-text">
@@ -165,21 +187,23 @@ function BuySheet({ active }: { active: boolean }) {
         </div>;
       }
       const offer = entry.offer;
-      const sub = offer.source === "steam" ? t("Opens Steam's page in Core") : offer.source === "cheapshark" && steam && currencySign(steam.price) !== "$"
+      const sub = offer.source === "steam" ? t("Opens Steam's page in Core") : offer.source === "shop" ? t("Opens the shop's search for the game") : offer.source === "cheapshark" && steam && currencySign(steam.price) !== "$"
         ? t("Steam key · official · US dollars") : t("Steam key · official");
       return <div key={offer.shop} className={`core-buy-row${focused ? " is-focused" : ""}`} role="button" onClick={pick}>
         <div className="core-buy-row-text"><div className="core-buy-row-name">{offer.shop}</div><div className="core-buy-row-sub">{sub}</div></div>
-        <span className="core-buy-row-price">{offer.was && <span className="core-buy-was">{offer.was}</span>}{offer.price}</span>
+        {offer.price ? <span className="core-buy-row-price">{offer.was && <span className="core-buy-was">{offer.was}</span>}{offer.price}</span>
+          : <span className="core-buy-row-out">{t("See its price")}{OUT}</span>}
         {focused && <FocusLine />}
       </div>;
     };
     const indexOf = (entry: MoreRow) => moreRows.indexOf(entry);
     return createPortal(<>
       <div className="core-buy-dim" aria-hidden="true" onClick={close} />
-      <div className="core-buy is-sheet" role="dialog" aria-modal="true" aria-label={t("More ways to buy")}>
+      <div ref={sheet} className="core-buy is-sheet" role="dialog" aria-modal="true" aria-label={t("More ways to buy")}>
         {head}
         {official.length > 0 && <div className="core-buy-group"><span>{t("Official stores")}</span><span>{t("Steam keys")}</span></div>}
         {official.map((entry) => row(entry, indexOf(entry)))}
+        {failed && moreRows.filter((entry) => entry.kind === "again").map((entry) => row(entry, indexOf(entry)))}
         {steamRow && <><div className="core-buy-group"><span>Steam</span><span>{t("Steam's page, in Core")}</span></div>{row(steamRow, indexOf(steamRow))}</>}
         <div className="core-buy-group"><span>{t("Key sites")}</span><span>{t("compared on gg.deals")}</span></div>
         {moreRows.filter((entry) => entry.kind === "keys").map((entry) => row(entry, indexOf(entry)))}
@@ -209,11 +233,12 @@ function BuySheet({ active }: { active: boolean }) {
         </button>
       </div>}
 {!free &&       <div className={`core-buy-row is-more${onMore ? " is-focused" : ""}`} role="button"
-        onClick={() => (mainFocus === mainRows - 1 ? setMore(true) : setMainAt(mainRows - 1))}>
+        onClick={() => (onMore ? setMore(true) : setMainAt(stops.indexOf("more")))}>
         <div className="core-buy-row-name">{t("More ways to buy")}</div>
         <span className="core-buy-row-side core-buy-quiet">{others}{" · "}<Glyph b="y" size={0.85} /></span>
         {onMore && <FocusLine />}
       </div>}
+      {failed && again(onAgain, () => (onAgain ? retry() : setMainAt(stops.indexOf("again"))))}
       {sources && <div className="core-buy-sources">{sources}</div>}
     </div>
   </>, document.body);

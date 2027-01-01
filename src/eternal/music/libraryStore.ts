@@ -10,7 +10,7 @@ import { core } from "../coreApi";
 import { itemKey, type MusicItem } from "./item";
 import { fromRawList, type RawItem } from "./ytmItem";
 import { useMusicCatalog, loadMusicFiles, tracksFor, type MusicEntry } from "./catalog";
-import { bindLibrary } from "./playerEngine";
+import { setLibraryLink } from "./libraryLink";
 import { collectionPage } from "./ytmCollections";
 import { youTubeStation } from "./ytm";
 import { afterHome } from "./homeFirst";
@@ -146,8 +146,11 @@ const trackItem = (track: import("../../asterApi").Track): MusicItem => ({ key: 
   title: track.title, artist: track.artist ?? null, album: track.album ?? null, art: track.cover ?? null, duration: track.durationSeconds, path: track.path });
 
 // The player finds files' Track objects and a collection's songs through the library.
-bindLibrary((item) => tracksFor([item.id])[0], async (item) => {
-  if (item.source === "file") return fileTracksOf(item).map(trackItem);
+setLibraryLink({ fileTrack: (item) => tracksFor([item.id])[0], songsOf: async (item) => {
+  if (item.source === "file") {
+    if (useMusicCatalog.getState().state !== "ready") await loadMusicFiles().catch(() => undefined); // 4.1.0: pressed before the files were read
+    return fileTracksOf(item).map(trackItem);
+  }
   if (item.kind === "station" || (item.kind === "playlist" && /^RD/.test(item.id))) {
     const url = new URL(item.path ?? `/watch?list=${item.id}`, "https://music.youtube.com");
     const station = await youTubeStation(url.searchParams.get("list") ?? item.id, url.searchParams.get("v"));
@@ -155,4 +158,4 @@ bindLibrary((item) => tracksFor([item.id])[0], async (item) => {
   }
   const page = await collectionPage(item.browseId ?? item.id);
   return page?.tracks ?? [];
-});
+} });

@@ -1,13 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { DEFAULT_ACCENT } from "../aster";
 import { api } from "../api";
 import { t } from "../i18n";
 import { Layer, useInput } from "../input";
 import { usePanelEntry } from "../panelMotion";
-import { useStore } from "../store";
 import { useScrollFocus } from "../hooks";
-import { AccentedAsterLogo } from "./AccentedAsterLogo";
+import { ChangedLine } from "../eternal/shell/ChangedLine"; import { CoreOrb } from "../eternal/shell/CoreOrb"; // Core 4.1.0
 import { SetupScroll } from "./SetupScroll";
 import { SetupAction } from "./SetupAction";
 import { useHints } from "./Hints";
@@ -18,7 +16,10 @@ type Project = { name: string; href?: string; translated?: () => string };
 /** One line of the credits: its projects side by side, then who made them. */
 type Credit = { projects: readonly Project[]; by?: string };
 const project = (name: string, href?: string, translated?: () => string): Project => ({ name, href, translated });
-const creator = "https://github.com/LoZazaMastro";
+// Core 4.1.0 (NOTICE.md 1, 2 and 4): the page is Core's, with Core's name and logo; it says what Core is based on, with the link,
+// and that it's changed. The sentence is NOTICE.md's own, so it never goes through t(), which would put Core's name in it.
+const ASTER_PAGE = "https://github.com/LoZazaMastro/Aster";
+const BASED_ON = "Based on Aster by LoZazaMastro";
 const lozaza = (name: string, repository: string): Credit => ({ projects: [project(name, `https://github.com/LoZazaMastro/${repository}`)], by: "LoZazaMastro" });
 
 // Andrea, 17 Dec: every project is a link the pad can reach, also along its own line; no license names here
@@ -26,6 +27,7 @@ const lozaza = (name: string, repository: string): Credit => ({ projects: [proje
 const groups: readonly { title: string; items: readonly Credit[] }[] = [
   { title: "Acknowledgments", items: [
     lozaza("Playhub", "Playhub"),
+    { projects: [project("Aster", ASTER_PAGE)], by: "LoZazaMastro · © 2026" }, // Core 4.1.0
     lozaza("Aster Vision", "Aster"), // Core 3.5.0: its NOTICE.md (section 7b) asks for this credit in the program's credits
     { projects: [project("Mantel", "https://github.com/jarto666/mantel")], by: "jarto666" },
     { projects: [project("Gamescope", "https://github.com/ValveSoftware/gamescope")], by: "Valve" },
@@ -118,9 +120,9 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
   ] },
 ] as const;
 
-/** The pad's map: row 0 is the creator beside the logo, then one row per credit line that has links. */
+/** The pad's map: row 0 is Aster's page beside the logo (Core 4.1.0), then one row per credit line that has links. */
 const lines = groups.flatMap(({ items }) => items);
-const grid: string[][] = [[creator]];
+const grid: string[][] = [[ASTER_PAGE]];
 const lineRow = lines.map(({ projects }) => {
   const links = projects.flatMap(({ href }) => href ? [href] : []);
   if (!links.length) return -1;
@@ -132,7 +134,6 @@ const same = (a: Spot, b: Spot) => a.row === b.row && a.col === b.col;
 
 export function AsterCredits({ version, onClose }: { version: string; onClose: () => void }) {
   const animateEntry = usePanelEntry();
-  const accent = useStore((state) => state.settings?.aster?.accent) ?? DEFAULT_ACCENT;
   const scroll = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [spot, setSpot] = useState<Spot>({ row: 0, col: 0 });
@@ -195,11 +196,13 @@ export function AsterCredits({ version, onClose }: { version: string; onClose: (
   return <motion.section className="aster-credits" role="dialog" aria-modal="true" aria-label={t("Credits")}
     initial={animateEntry ? { opacity: 0, y: 9 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: animateEntry ? .24 : 0 }}>
     <div className="aster-credits-brand">
-      <AccentedAsterLogo className="aster-credits-logo" accent={accent} alt="" large />
-      <p className="aster-credits-version">Aster{version && ` ${version}`}</p>
+      {/* Core 4.1.0: Core's logo and name; Aster's credit and link under it */}
+      <span className="aster-credits-logo core-credits-logo" aria-hidden="true"><CoreOrb mood="rest" form="orb" className="aster-eye" /></span>
+      <p className="aster-credits-version core-credits-name">Core{version && ` ${version}`}</p>
       <div className="aster-credits-creator">
-        <SetupAction compact {...linkProps({ row: 0, col: 0 })}>LoZazaMastro</SetupAction>
-        <span>{t("Development and design")}</span>
+        <SetupAction compact {...linkProps({ row: 0, col: 0 })}>{BASED_ON}</SetupAction>
+        <span>github.com/LoZazaMastro/Aster</span>
+        <ChangedLine />
       </div>
     </div>
     <SetupScroll className="aster-credits-reading" frameClassName="is-panel-list" viewportRef={scroll} label={t("Credits")}>

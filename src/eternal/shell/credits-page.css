@@ -1,0 +1,8 @@
+/* Core 4.1.0: Core's side of the Credits page (components/AsterCredits.tsx): its logo, its name, and Aster's credit under it. */
+.core-credits-logo { display: grid; place-items: center; }
+.core-credits-logo > .core-orb { width: 100%; height: 100%; }
+.aster-credits-version.core-credits-name { color: var(--ink); font-size: max(20px, 2rem); font-weight: 700; }
+.aster-credits-creator .core-credits-changed { max-width: 24rem; margin-top: .5rem; text-align: center; line-height: 1.4; text-wrap: balance; }
+@media (max-width: 680px), (orientation: portrait) {
+  .aster-credits-creator .core-credits-changed { text-align: start; }
+}

@@ -151,7 +151,7 @@ async fn start(app: &AppHandle) -> Result<Session, String> {
         Some(args) => builder.additional_browser_args(args),
         None => builder,
     };
-    builder.build().map_err(|error| format!("hidden page: {error}"))?;
+    { let _making = crate::eternal::hidden_view::making("YouTube's proof page"); builder.build().map_err(|error| format!("hidden page: {error}"))?; } // Core 4.1.0 (item 27)
     close_with_main(app);
     let deadline = Instant::now() + Duration::from_secs(20);
     let ready = format!("location.href === {} && document.readyState === 'complete'", serde_json::to_string(PAGE).unwrap_or_default());

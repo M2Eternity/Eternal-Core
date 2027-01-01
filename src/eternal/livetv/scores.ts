@@ -17,8 +17,8 @@ import { eternalSettings } from "../settings";
 import { firstOfNight, NBA_SCORES, noticeDue, onTop, remember, scoresOn, shownAt, sideIs, type Game, type Snapshot } from "./scoreRules";
 import { gameTeams, matchup, teamOf } from "./sports";
 import { bestChannel } from "./gamePicks";
-import { dropOldGameNotices } from "./gameNotice";
-import { gameEvent, gameLine, groupTitle, LIVE_GAME_BRAND, nightEvent, sameTime, serviceKnows, shownAgain, type KnownGame } from "./gameNoticeRules";
+import { keepGameNotices } from "./gameNotice";
+import { endMark, gameEvent, gameLine, groupTitle, LIVE_GAME_BRAND, nightEvent, sameTime, serviceKnows, shownAgain, type KnownGame, type ScoredGame } from "./gameNoticeRules";
 import { useLiveTv, type Programme } from "./liveTvData";
 import { timeText } from "../../clock";
 import { useLiveNow } from "./liveSession";
@@ -121,7 +121,7 @@ export function shownScores(now = Date.now()): Snapshot[] {
 // film like "Sea Hunters: Sea Lions vs. Orcas" is never taken for a Lions game. Sports off (Settings › Stremio › Live TV), or the
 // Live TV tab off: no notices.
 
-type Upcoming = { key: string; teams: string[]; start: number; title: string; league: string; channel?: string };
+type Upcoming = { key: string; teams: string[]; start: number; end?: number; title: string; league: string; channel?: string };
 const told = new Set<string>();
 let nightTold = "";
 let lastRefused = 0;
@@ -171,7 +171,7 @@ async function upcoming(now: number): Promise<Upcoming[]> {
         const [first, second] = pair;
         const at = matchup(programme.subtitle)?.at ?? matchup(programme.title)?.at ?? true;
         out.push({ key: `guide:${pair.map((team) => team.id).sort().join("+")}:${Math.round(programme.start / 1800)}`, teams: pair.map((team) => team.id),
-          start: programme.start, title: `${first.name} ${at ? "at" : "vs"} ${second.name}`, league: first.league.id, channel: channel?.name });
+          start: programme.start, end: programme.stop, title: `${first.name} ${at ? "at" : "vs"} ${second.name}`, league: first.league.id, channel: channel?.name });
       }
     }
     // Code check aid: how many guide lines named a team but weren't a real game of his (counts only, never titles).
@@ -183,15 +183,19 @@ async function upcoming(now: number): Promise<Upcoming[]> {
   for (const entry of out) {
     const seen = unique.find((other) => other.teams.some((team) => entry.teams.includes(team)) && Math.abs(other.start - entry.start) < 3600);
     if (!seen) unique.push(entry);
-    else if (!seen.channel && entry.channel) seen.channel = entry.channel;
+    else { if (!seen.channel && entry.channel) seen.channel = entry.channel; seen.end ??= entry.end; }
   }
   return unique;
 }
 
 const clockText = (seconds: number) => timeText(new Date(seconds * 1000), useStore.getState().settings?.aster?.timeFormat);
 
+/** Core 4.1.0 (item 33): the scores' word on each game of his teams, for a game notice ("On now", or over). */
+function scoredGames(): ScoredGame[] {
+  return Object.values(useScores.getState().games).map((game) => ({ teams: teamsIn(game), start: game.start, state: game.state })).filter((game) => game.teams.length > 0);
+}
+
 async function checkNotices() {
-  dropOldGameNotices();
   const prefs = eternalSettings();
   if (!prefs.liveTvSports || !prefs.liveTvTab) return; // Core 3.5.0 (tour 26): Sports or the Live TV tab is off
   const now = Date.now();
@@ -207,7 +211,7 @@ async function checkNotices() {
     log(group.length === 1 ? `notice: one of his teams plays in ${minutes} min` : `notice: ${group.length} of his teams' games start together in ${minutes} min, one notice`);
     const line = gameLine(first.start, Math.floor(now / 1000), clockText(first.start), channel);
     const title = groupTitle(group.map((game) => game.title));
-    notify(group.length === 1 ? first.title : t(title.key, title.vars), "info", "system", false, { brand: LIVE_GAME_BRAND, eventId: gameEvent(teams, first.start),
+    notify(group.length === 1 ? first.title : t(title.key, title.vars), "info", "system", false, { brand: LIVE_GAME_BRAND, eventId: gameEvent(teams, first.start) + endMark(group.every((game) => game.end) ? Math.max(...group.map((game) => game.end!)) : null),
       detail: t(line.key, line.vars), overGame: prefs.scoreOverGame === "small", duration: prefs.scoreOverGame === "small" ? 8000 : undefined });
   }
   // The rest of the NBA: one notice a night, before the first game, never one for each game.
@@ -234,6 +238,7 @@ export function watchScores() {
   let ticks = 0;
   const tick = () => {
     if (!useStore.getState().settings) return;
+    keepGameNotices(clockText, scoredGames()); // 4.1.0 (item 33): every half minute, Sports on or off
     const now = Date.now();
     for (const league of ["nba", "nfl"] as const) if (wants(league, now)) void look(league);
     // The notices are looked at every minute.

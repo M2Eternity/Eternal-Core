@@ -201,7 +201,7 @@ export function startList<G extends StartGame>(games: readonly G[], suspended: r
   const played = games.filter((game) => game.installed && !game.hidden && game.kind !== "app" && !game.site && (game.lastPlayed ?? 0) > 0
     && (game.lastPlayed ?? 0) * 1000 <= now && !out.some((item) => item.game.id === game.id))
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0));
-  for (const game of played) out.push({ game, line: playedLine(game.lastPlayed ?? 0, game.playtimeMinutes, now) });
+  for (const game of played.slice(0, Math.max(0, count - out.length))) out.push({ game, line: playedLine(game.lastPlayed ?? 0, game.playtimeMinutes, now) });
   return out.slice(0, count);
 }
 

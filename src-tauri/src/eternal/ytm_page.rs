@@ -60,6 +60,7 @@ fn page(app: &AppHandle) -> Option<WebviewWindow> {
         None => {
             let profile = crate::paths::get().webview("youtube-music-webview");
             std::fs::create_dir_all(&profile).ok()?;
+            let _making = crate::eternal::hidden_view::making("YouTube Music's page"); // 4.1.0 (item 27): named for the watch
             let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(HOME.parse().ok()?));
             // Same process options as the other YouTube Music windows, or WebView2 refuses a second environment.
             let builder = match crate::login_window::browser_args(app) { Some(args) => builder.additional_browser_args(args), None => builder };

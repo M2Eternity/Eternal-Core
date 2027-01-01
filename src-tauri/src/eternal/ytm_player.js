@@ -393,7 +393,18 @@
     return out;
   }
 
-  const map = { fadeSteps, gotoPlan, endedPlan, follows, gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
+  /** Core 4.1.0 (4.0.1 tour, item 39): the next two songs to make ready, the second one first, so a player that keeps only
+   *  one keeps the song that comes next. `done`: the ones already asked for while this song plays. */
+  function readyList(songs, playing, done) {
+    const next = [];
+    for (const song of songs) {
+      if (next.length === 2) break;
+      if (ID.test(song?.id ?? "") && song.id !== playing && !next.includes(song.id)) next.push(song.id);
+    }
+    return next.reverse().filter((id) => !done.has(id));
+  }
+
+  const map = { readyList, fadeSteps, gotoPlan, endedPlan, follows, gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
     idsOf, twins, startOf, reloadDue, coverOf, mediaArtOf, radioDue, radioIds, twinEntryOf, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
@@ -1139,8 +1150,32 @@
     if (state === 1 && S.elsewhere) { S.elsewhere = false; post({ kind: "elsewhere", on: false }); }
     schedule();
   }
+  /** Core 4.1.0 (item 39): once a song plays, the next two are made ready through the player's own preload, where it has
+   *  one (a moment later after a new list, which Core puts in place first). A player without it, or one that throws, is
+   *  never asked again in this page. */
+  const ready = { turn: 0, song: null, done: new Set(), off: false };
+  function readyAhead() {
+    if (ready.off) return;
+    const mine = ++ready.turn;
+    setTimeout(() => {
+      if (mine !== ready.turn) return;
+      const player = movie();
+      const playing = playingId();
+      if (!playing || code() !== 1 || S.stopped || S.ad || (S.step && !S.step.result)) return;
+      if (typeof player?.preloadVideoByPlayerVars !== "function") { ready.off = true; say("ready ahead: this player makes only its own next song ready"); return; }
+      if (ready.song !== playing) { ready.song = playing; ready.done = new Set(); }
+      const all = items();
+      const asked = readyList(songsFrom(all, selectedIndex(all, playing) + 1), playing, ready.done);
+      if (!asked.length) return;
+      try {
+        for (const id of asked) { player.preloadVideoByPlayerVars({ videoId: id }); ready.done.add(id); }
+        say(`ready ahead: ${asked.length} of the next 2 songs asked for`);
+      } catch (error) { ready.off = true; say(`ready ahead: stopped, the player refused (${clip(error?.message, 80)})`); }
+    }, now() - S.began < 8000 ? 6000 : 2000);
+  }
   function onSong() {
     S.songAt = now();
+    readyAhead();
     hook();
     checkStarted(code());
     adCheck();

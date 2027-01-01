@@ -227,6 +227,8 @@ pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's Y
 pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
 pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
 pub mod lossless_room; // Core 4.0.0 (tour 18): Lossless Scaling's own program closed quietly for the direct way, or its shortcut beside it
+pub mod hidden_view; // Core 4.1.0 (tour 27): hidden pages made one at a time, in a still moment, and named for the watch
+pub mod steam_reader; // Core 4.1.0 (tour 27): the one hidden page Steam's own reads share, kept between them
 pub mod hang_watch; // Core 4.0.0 (tour 27): every main-thread or page hold over 2 s, recorded for the tour report
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.

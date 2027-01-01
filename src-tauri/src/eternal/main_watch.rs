@@ -99,8 +99,13 @@ fn in_flight(now: u64, command: Option<(String, u64)>) -> String {
     let held = GAME_HELD_SINCE.load(Ordering::Acquire);
     let mut words = describe(now, step, command, (held != 0).then(|| now.saturating_sub(held)));
     if let Some((kind, at)) = event { words.push_str(&format!(", run loop's last event {kind} ({:.1} s ago)", now.saturating_sub(at) as f64 / 1000.0)); }
+    // Core 4.1.0 (4.0.1 tour, item 27): the page being made, by name.
+    if let Some(name) = super::hidden_view::being_made() { words = format!("making {name}; {words}"); }
     words
 }
+
+/// Core 4.1.0 (item 27): what the main thread is doing now, for hang_watch's quarter-second line.
+pub fn doing_now() -> String { in_flight(now_ms(), crate::crash_watch::running_command()) }
 
 /// Pure: the breadcrumb in words.
 pub fn describe(now: u64, step: Option<(&str, u64)>, command: Option<(String, u64)>, held_ms: Option<u64>) -> String {

@@ -102,6 +102,56 @@ fn record(hang: Hang) {
 
 fn labels(app: &AppHandle) -> Vec<String> { app.webviews().into_keys().collect() }
 
+// ——— Core 4.1.0 (his 4.0.1 tour, item 27): holds of a quarter of a second and more, by name ———
+// The watchdog's beat comes once a second, so a hold shorter than that passed unseen or unnamed. A beat of this thread's own
+// goes to the main thread five times a second (a message that does nothing); one that waits over 250 ms is written once it
+// ends, with what was being done while it waited.
+
+/// A hold this long is written.
+pub const SHORT_MS: u64 = 250;
+/// The short ones are written at most this often; the line says how many more there were.
+const EVERY_MS: u64 = 5_000;
+static BEAT_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static BEAT_TOOK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[derive(Default)]
+struct Short { doing: Option<String>, said_at: Option<u64>, unsaid: u32, worst: u64 }
+
+impl Short {
+    /// Pure: a beat still waits at `now` (queued at `since`): whether what's being done should be noted down now.
+    fn should_note(&self, now: u64, since: u64) -> bool { self.doing.is_none() && now.saturating_sub(since) >= SHORT_MS }
+
+    /// Pure: a beat ran after `took` ms: the line for the log, if this one gets one. Longer holds have main_watch's own line.
+    fn ended(&mut self, now: u64, took: u64) -> Option<String> {
+        let doing = self.doing.take();
+        if !(SHORT_MS..super::main_watch::HOLD_LINE_MS).contains(&took) { return None; }
+        if self.said_at.is_some_and(|at| now.saturating_sub(at) < EVERY_MS) { self.unsaid += 1; self.worst = self.worst.max(took); return None; }
+        self.said_at = Some(now);
+        let more = match std::mem::take(&mut self.unsaid) { 0 => String::new(), n => format!("; {n} more since the last line, the longest {} ms", std::mem::take(&mut self.worst)) };
+        Some(format!("[core:watch] main thread held {took} ms ({}{more})", doing.unwrap_or_else(|| "it ended before it could be named".into())))
+    }
+}
+
+/// One look of the quarter-second watch.
+fn short_look(app: &AppHandle, short: &mut Short, clock: &std::time::Instant) {
+    use std::sync::atomic::Ordering;
+    let now = clock.elapsed().as_millis() as u64 + 1;
+    let took = BEAT_TOOK.swap(0, Ordering::AcqRel);
+    if took != 0 { if let Some(line) = short.ended(now, took) { crate::log::info(&line); } }
+    let since = BEAT_AT.load(Ordering::Acquire);
+    if since != 0 {
+        if short.should_note(now, since) { short.doing = Some(super::main_watch::doing_now()); }
+        return;
+    }
+    BEAT_AT.store(now, Ordering::Release);
+    let clock = *clock;
+    let queued = app.run_on_main_thread(move || {
+        let ran = clock.elapsed().as_millis() as u64 + 1;
+        BEAT_TOOK.store(ran.saturating_sub(BEAT_AT.swap(0, Ordering::AcqRel)).max(1), Ordering::Release);
+    });
+    if queued.is_err() { BEAT_AT.store(0, Ordering::Release); }
+}
+
 /// Started once from the plugin's setup: keeps a snapshot of Core's windows while the main thread answers, and writes the
 /// holds main_watch queues, with the windows that appeared during them.
 pub fn start(app: &AppHandle) {
@@ -109,8 +159,12 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("core-hang-watch".into()).spawn(move || {
         let mut before = labels(&app);
+        let (mut short, began, mut looks) = (Short::default(), std::time::Instant::now(), 0u32);
         loop {
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_millis(200));
+            short_look(&app, &mut short, &began); // Core 4.1.0
+            looks = looks.wrapping_add(1);
+            if looks % 3 != 0 { continue; } // the windows are looked at about twice a second, as before
             let stalled = super::main_watch::waiting_ms() >= 1_000;
             let pending = PENDING.lock().map(|mut pending| std::mem::take(&mut *pending)).unwrap_or_default();
             // A window made by the held task is there once the main thread answers again.
@@ -144,6 +198,22 @@ pub fn report_text() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quarter_second_hold_is_named_once_it_ends() {
+        let mut short = Short::default();
+        assert!(!short.should_note(1_200, 1_000));
+        assert!(short.should_note(1_250, 1_000));
+        short.doing = Some("making Steam's hidden page; no step yet".into());
+        assert!(!short.should_note(1_450, 1_000), "named once");
+        assert_eq!(short.ended(1_500, 480).as_deref(), Some("[core:watch] main thread held 480 ms (making Steam's hidden page; no step yet)"));
+        assert_eq!(short.ended(1_700, 40), None);
+        assert_eq!(short.ended(2_500, 300), None, "one line in five seconds");
+        assert_eq!(short.ended(3_500, 700), None);
+        let line = short.ended(7_000, 260).unwrap();
+        assert!(line.ends_with("; 2 more since the last line, the longest 700 ms)"), "{line}");
+        assert_eq!(short.ended(20_000, 2_400), None, "main_watch writes the long ones");
+    }
 
     #[test]
     fn only_holds_over_two_seconds_are_recorded() {

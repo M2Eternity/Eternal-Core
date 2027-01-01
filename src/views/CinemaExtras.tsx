@@ -569,10 +569,12 @@ type TrailerPlayerReport = { currentTime?: number; muted?: boolean; volume?: num
 
 /** The trailer of the title in focus, over its picture: muted, without controls, shown only once YouTube
  *  says it is really playing (a video that cannot be embedded is never seen) and faded away when it ends. */
-export function CinemaBackdropTrailer({ id, active, audio = false, dwell = TRAILER_DWELL, onShown, priming = false, showcase = false, onReady, onUnavailable }: {
+export function CinemaBackdropTrailer({ id, active, audio = false, dwell = TRAILER_DWELL, onShown, priming = false, showcase = false, onReady, onUnavailable, onFailed }: {
   id?: string; active: boolean; audio?: boolean; priming?: boolean; showcase?: boolean;
   onReady?: (ready: boolean) => void;
   onUnavailable?: () => void;
+  /** Core 4.1.0 (4.0.1 tour, item 40): it didn't play or stopped by itself: the title's picture stays for this visit. */
+  onFailed?: (why: string) => void;
   /** How long the title waits in focus before its trailer is asked for (0: the screensaver chose it). */
   dwell?: number;
   /** The picture came on screen (true) or left it (false). */
@@ -644,6 +646,8 @@ export function CinemaBackdropTrailer({ id, active, audio = false, dwell = TRAIL
   }, [leaving]);
   const unavailable = useRef(onUnavailable);
   unavailable.current = onUnavailable;
+  const failed = useRef(onFailed); // Core 4.1.0 (item 40)
+  failed.current = onFailed;
   useEffect(() => {
     const watch = () => setVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", watch);
@@ -690,6 +694,7 @@ export function CinemaBackdropTrailer({ id, active, audio = false, dwell = TRAIL
       setCut(true);
       setPlaying(undefined);
       if (isTauri) void api.log("info", `cinema trailer: taken away at once (${reason})`);
+      if (reason !== "player state 0") failed.current?.(reason); // Core 4.1.0 (item 40): 0 is its own end
     };
     const watchdog = window.setInterval(() => {
       if (held.current) return; // Core 3.3.0: paused on purpose under the Control Center
@@ -748,7 +753,7 @@ export function CinemaBackdropTrailer({ id, active, audio = false, dwell = TRAIL
     const pingPlayer = () => player.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YOUTUBE);
     pingPlayer();
     const ping = window.setInterval(() => {
-      if (heardPlayback || ++tries > 40) { window.clearInterval(ping); return; }
+      if (heardPlayback || ++tries > 40) { window.clearInterval(ping); if (!heardPlayback && !held.current) failed.current?.("no answer"); return; } // Core 4.1.0 (item 40)
       pingPlayer();
     }, 400);
     return () => { window.removeEventListener("message", listen); window.clearInterval(ping); window.clearInterval(watchdog); };

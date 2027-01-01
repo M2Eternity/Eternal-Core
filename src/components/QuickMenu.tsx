@@ -43,6 +43,7 @@ import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter
 import { meaningOf } from "../eternal/controls/map"; // Core 2.3.0: the controls map
 
 import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
+import { HIBERNATE_PATH } from "../eternal/shell/hibernateIcon"; // Core 4.1.0
 import { hibernatePc, useCorePowerButton, useCoreRestartButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
@@ -91,6 +92,7 @@ const ICONS: Record<string, React.ReactNode> = {
   overlay: <><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M13.41 10.59l2.59 -2.59" /><path d="M7 12a5 5 0 0 1 5 -5" /></>,
   // Tabler's moon, the icon Hibernate and Sleep have in Settings and on the Home tile.
   sleep: <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" />,
+  hibernate: HIBERNATE_PATH, // Core 4.1.0: never Sleep's moon, with Sleep beside it
   restart: <path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5" />,
   shutdown: <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />,
   quit: <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />,
@@ -492,7 +494,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     } }]),
     { id: "restart", label: t("Restart"), confirm: true, run: () => requestShellPowerAction("restart") },
     { id: "shutdown", label: t("Power off"), confirm: true, danger: true, run: () => requestShellPowerAction("shutdown") },
-    ...(mode?.hibernates ? [{ id: "hibernate", icon: "sleep", label: t("Hibernate"), confirm: true, run: () => void hibernatePc() }] : []), // Core 4.1.0: beside Sleep (HIBERNATE_IN_SLEEPS_PLACE)
+    ...(mode?.hibernates ? [{ id: "hibernate", label: t("Hibernate"), confirm: true, run: () => void hibernatePc() }] : []), // Core 4.1.0: beside Sleep (HIBERNATE_IN_SLEEPS_PLACE)
     ...(canQuit ? [{ id: "quit", label: t("Quit Aster"), confirm: true, run: () => requestShellPowerAction("quit") }] : []),
   ];
   const kept = items.findIndex((item) => item.id === itemId);
