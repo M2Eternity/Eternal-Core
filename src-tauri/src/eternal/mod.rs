@@ -42,6 +42,7 @@ pub mod wiimote;
 pub mod steam_tools;
 pub mod lossless;
 pub mod amd_driver;
+pub(crate) mod paths_guard; // Core 4.0.1: the folders are set before anything reads them
 pub mod hold;
 
 // Core 1.3.0: Steam downloads, VR, RetroAchievements extras.
