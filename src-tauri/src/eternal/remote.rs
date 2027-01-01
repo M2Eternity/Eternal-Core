@@ -240,9 +240,13 @@ fn listen(app: &AppHandle) {
     if LISTENING.swap(true, Ordering::SeqCst) { return; }
     let (app, generation) = (app.clone(), GENERATION.fetch_add(1, Ordering::SeqCst) + 1);
     tauri::async_runtime::spawn(async move {
-        keep(&app, generation).await;
-        LISTENING.store(false, Ordering::SeqCst);
-        with(|state| { state.address = None; state.runs = Runs::default(); });
+        loop {
+            keep(&app, generation).await;
+            with(|state| { state.address = None; state.runs = Runs::default(); });
+            LISTENING.store(false, Ordering::SeqCst);
+            // Paired again just as it stopped: that call saw it still listening.
+            if !wanted(generation) || LISTENING.swap(true, Ordering::SeqCst) { break; }
+        }
         log("stopped listening");
     });
 }
@@ -286,7 +290,12 @@ async fn keep(app: &AppHandle, generation: u64) {
             let down = with(|state| state.runs.busy());
             let accepted = tokio::time::timeout(Duration::from_millis(if down { 90 } else { 400 }), listener.accept()).await;
             if down { let ended = with(|state| state.runs.tick(Instant::now())); send(app, ended); }
-            let Ok(Ok((stream, peer))) = accepted else { continue };
+            let (stream, peer) = match accepted {
+                Ok(Ok(found)) => found,
+                // Never a busy loop on a port that keeps failing.
+                Ok(Err(_)) => { tokio::time::sleep(Duration::from_millis(200)).await; continue; }
+                Err(_) => continue,
+            };
             if !super::phone_send::same_network(peer.ip(), &nic) { continue; }
             let Ok(permit) = slots.clone().try_acquire_owned() else { continue };
             let app = app.clone();

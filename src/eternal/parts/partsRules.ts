@@ -29,6 +29,11 @@ export function megabytes(bytes: number): string {
 }
 
 /** "Harbor Lights", "Harbor Lights and Ember Reach", "Harbor Lights and 3 more". */
+/** His games by name, a covered (adult) one last and without its name. */
+export function coverNames(games: readonly string[], covered: ReadonlySet<string>, word: string): string[] {
+  return [...games.filter((name) => !covered.has(name)), ...games.filter((name) => covered.has(name)).map(() => word)];
+}
+
 export function gamesLine(games: readonly string[], t: (text: string, values?: Record<string, string | number>) => string): string {
   if (!games.length) return t("No game of yours yet");
   if (games.length === 1) return games[0];

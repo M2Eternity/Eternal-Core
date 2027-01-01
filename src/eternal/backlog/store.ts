@@ -35,7 +35,11 @@ export function loadBacklog(): Promise<void> {
 
 let timer = 0;
 let failed = false;
+let saving = false;
 async function save() {
+  // One save at a time: a slow disk never lets an older one land after a newer one.
+  if (saving) { timer = window.setTimeout(() => void save(), 300); return; }
+  saving = true;
   timer = 0;
   const text = JSON.stringify(backlog());
   try {
@@ -45,8 +49,8 @@ async function save() {
   } catch (error) {
     if (isTauri) void api.log("warn", `[core:backlog] not saved: ${String(error)}`);
     // Once more a little later: a folder busy for a moment; after that, the next change tries again.
-    if (!failed) { failed = true; timer = window.setTimeout(() => void save(), 5_000); }
-  }
+    if (!failed) { failed = true; if (!timer) timer = window.setTimeout(() => void save(), 5_000); }
+  } finally { saving = false; }
 }
 
 /** One change, kept at once in memory and in the file a moment later. Nothing changes before the file was read. */

@@ -28,3 +28,9 @@ test("no dashes in what the pages say, and no :has in their styles", () => {
     for (const [, said] of text.matchAll(/\bt\(\s*"([^"]+)"/g)) assert.doesNotMatch(said, /[–—]| - /, `${file}: ${said}`);
   }
 });
+
+test("the backlog saves one at a time, so an older save never lands after a newer one", () => {
+  const store = readFileSync(new URL("./store.ts", import.meta.url), "utf8");
+  assert.match(store, /if \(saving\) \{ timer = window\.setTimeout\(\(\) => void save\(\), 300\); return; \}/);
+  assert.match(store, /finally \{ saving = false; \}/);
+});

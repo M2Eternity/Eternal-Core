@@ -210,12 +210,13 @@ impl Book {
 pub async fn sync(nuvio: &Nuvio, access: &Secret, profile: u8, origin: &str, book: &mut Book) -> Result<(), Wrong> {
     if book.library_at.is_none() {
         let at = nuvio.library_cursor(access, profile).await?;
-        let mut all = Vec::new();
+        let (mut all, mut offset) = (Vec::new(), 0);
         loop {
-            let page = nuvio.library_page(access, profile, all.len()).await?;
-            let count = page.len();
+            // Until an empty page: Nuvio may give fewer at a time than Core asks for.
+            let (page, count) = nuvio.library_page(access, profile, offset).await?;
             all.extend(page);
-            if count < PAGE || all.len() > 50_000 { break; }
+            offset += count;
+            if count == 0 || offset > 50_000 { break; }
         }
         book.library.clear();
         let waiting: Vec<Item> = book.waiting.iter().filter_map(|job| match job { Waiting::Save { item } => Some(item.clone()), _ => None }).collect();
@@ -254,6 +255,7 @@ pub async fn send(nuvio: &Nuvio, access: &Secret, profile: u8, origin: &str, boo
             Waiting::Place { place } => nuvio.places_add(access, profile, std::slice::from_ref(place)).await,
             Waiting::Clear { keys, .. } => nuvio.places_drop(access, profile, keys).await,
         };
+        if sent == Err(Wrong::Refused) { crate::log::warn("[core:nuvio] Nuvio said no to one change; it stays in the copy on this PC"); }
         match sent { Ok(()) | Err(Wrong::Refused) => { book.waiting.remove(0); } Err(wrong) => return Err(wrong) }
     }
     Ok(())
@@ -340,6 +342,18 @@ mod tests {
         assert_eq!(book.library.len(), 1203);
         assert!(book.library.contains_key("series|tt9") && !book.library.contains_key("movie|tt0000001"));
         assert_eq!(fake.state.lock().unwrap().calls, ["sync_pull_library_delta", "sync_pull_watch_progress_delta"]);
+    }
+
+    #[tokio::test]
+    async fn a_row_core_cant_read_doesnt_end_the_first_read() {
+        let fake = fake::start();
+        for n in 0..1203 { fake.state.lock().unwrap().add_item(json!({ "content_id": format!("tt{n:07}"), "content_type": "movie", "name": format!("Film {n}") })); }
+        fake.state.lock().unwrap().library.get_mut("tt0000007").unwrap()["added_at"] = json!("yesterday");
+        let (nuvio, access) = signed(&fake).await;
+        let mut book = Book::default();
+        sync(&nuvio, &access, 1, "core", &mut book).await.unwrap();
+        assert_eq!(book.library.len(), 1202);
+        assert!(book.library.contains_key("movie|tt0001202"));
     }
 
     #[tokio::test]

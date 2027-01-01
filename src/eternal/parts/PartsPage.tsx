@@ -8,12 +8,13 @@ import { createPortal } from "react-dom";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { pagePopupHost } from "../../surface";
+import { adultGames, coveredTitle, isCovered } from "../adult/adult";
 import { meaningOf } from "../controls/map";
 import { CURVE, fillStyle, SEC } from "../look/motion";
 import { useReducedMotionSetting } from "../shell/marks";
 import { Starfield } from "../Starfield";
 import { closePartsPage, installParts, refreshParts, rememberAnyway, useParts, type Installed } from "./parts";
-import { canInstall, gamesLine, megabytes, STANDING, steps, trouble, wordsOf, type Part } from "./partsRules.ts";
+import { canInstall, coverNames, gamesLine, megabytes, STANDING, steps, trouble, wordsOf, type Part } from "./partsRules.ts";
 import "./parts.css";
 
 const ICON = {
@@ -61,6 +62,7 @@ function PartsPage() {
   }, Layer.modal + 1, !card);
 
   const words = part && wordsOf(part.id);
+  const coveredNames = new Set(adultGames().map(({ game }) => game).filter(isCovered).map((game) => game.name));
   return createPortal(<motion.div className={`core-parts${reduced ? " is-still" : ""}`} role="dialog" aria-label={t("Windows parts")}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease: CURVE.out }}>
     <Starfield density="sparse" backdrop="#000000" className="core-parts-sky" paused={reduced} />
@@ -82,7 +84,7 @@ function PartsPage() {
       <dl>
         <dt>{t("From")}</dt><dd>{t(words.from)}</dd>
         {part.packages.length > 0 && <><dt>{t("Size")}</dt><dd>{megabytes(part.bytes) || t("Already in Windows, switched off")}</dd></>}
-        <dt>{t("Needed by")}</dt><dd>{gamesLine(part.games, t)}</dd>
+        <dt>{t("Needed by")}</dt><dd>{gamesLine(coverNames(part.games, coveredNames, coveredTitle()), t)}</dd>
         <dt>{t("Checked")}</dt><dd className={part.standing === "inPlace" ? "is-good" : ""}>{part.standing === "inPlace" ? t("In place") : part.standing === "restart" ? t("Ready after a restart") : part.bytes ? t("Against the maker's own file, before it runs") : t("By Windows itself")}</dd>
       </dl>
       {may && <div className="core-parts-buttons">
