@@ -16,7 +16,7 @@ import type { ProfileM3 } from "../gyro/api";
 import { closeControlPage, type ControlPageOptions } from "../open";
 import { copied, match, type Match } from "./copyModel";
 import { keepUndo, useUndo } from "./copyUndo";
-import { ChoiceLayer, Icon, MenuPage, nameOfPad, PadPicture, useEntries, useHere, useLayout, usePads, type Choosing } from "./parts";
+import { ChoiceLayer, Icon, MenuPage, nameOfPad, PadPicture, useEntries, useHere, useLayout, usePads, type Choosing, isShells, useOptionsKey } from "./parts";
 
 const PRIORITY = Layer.page;
 const LEFT: Record<Match["left"][number], string> = { motion: "Motion stays behind: this one has none", trackpads: "The trackpads' jobs stay behind", touchpad: "The touchpad's job stays behind", sticks: "The sticks' settings stay behind: this one has none" };
@@ -73,9 +73,8 @@ export function CopyPage({ active, options }: { active: boolean; options: Contro
   };
   const free = here && !list && !sheet;
   useInput((action) => {
-    if (action === "home" || action === "y") return false;
+    if (isShells(action)) return false;
     if (action === "b") { closeControlPage(); return; }
-    if (action === "x" || action === "menu") { setSheet(true); return; } // meaning: options
     if (action === "left" || action === "right") {
       if (stop === "from" && action === "right") { setStop("to"); return; }
       if (stop === "to" && action === "left") { setStop("from"); return; }
@@ -92,6 +91,7 @@ export function CopyPage({ active, options }: { active: boolean; options: Contro
     if (action === "a") { press(stop); return; }
     return "silent";
   }, PRIORITY, free);
+  useOptionsKey(() => setSheet(true), PRIORITY, free);
   useHints([["a", stop === "copy" ? done ? "Done" : "Copy" : "Change"], ["x", "Options"], ["b", "Back"]], PRIORITY, free);
 
   const rows: SheetRow[] = [

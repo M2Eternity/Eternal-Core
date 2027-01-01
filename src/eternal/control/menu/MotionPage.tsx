@@ -10,7 +10,7 @@ import { CalibrateSheet } from "../gyro/Sheets";
 import { closeControlPage, goControl, type ControlPageOptions } from "../open";
 import { AnimatePresence } from "motion/react";
 import { MOTION_WORDS, named, nameOf, presets, type Preset } from "./motionNames";
-import { Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads } from "./parts";
+import { Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads, isShells, useOptionsKey } from "./parts";
 
 const PRIORITY = Layer.page;
 
@@ -34,14 +34,14 @@ export function MotionPage({ active, options }: { active: boolean; options: Cont
   const full = () => { if (!entry?.pad) { toast(t("Switch this controller on first"), "info"); return; } goControl("buttons", { pad: entry.pad.key, control: "m3:gyro" }); };
   const free = here && !sheet;
   useInput((action) => {
-    if (action === "home" || action === "y") return false;
+    if (isShells(action)) return false;
     if (action === "b") { closeControlPage(); return; }
-    if (action === "x" || action === "menu") { setSheet("options"); return; } // meaning: options
     if (action === "left" || action === "right") { const next = focus + (action === "left" ? -1 : 1); if (next < 0 || next >= list.length) return "edge"; setAt(next); return; }
     if (action === "up" || action === "down") return "edge";
     if (action === "a") { pick(focus); return; }
     return "silent";
   }, PRIORITY, free);
+  useOptionsKey(() => setSheet("options"), PRIORITY, free);
   useHints([["a", "Select"], ["x", "Options"], ["b", "Back"]], PRIORITY, free);
   return <MenuPage over={options.game ? `${options.game.name} · ${t("Core Control")}` : entry?.name ?? t("Core Control")} title={t("Motion")} className="core-cm-motion">
     <OptionsSheet open={sheet === "options" && here} title={t("Options")} context={entry?.name} onClose={() => setSheet(null)} sections={[{ rows: [

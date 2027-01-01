@@ -12,7 +12,7 @@ import { buttonLabel } from "../../achievements/controllerMap";
 import { CURVE } from "../../look/motion";
 import { useControl, type Kind } from "../api";
 import { closeControlPage, type ControlPageOptions } from "../open";
-import { Icon, MenuPage, PadPicture, useHere, usePads } from "./parts";
+import { Icon, MenuPage, PadPicture, useHere, usePads, isShells } from "./parts";
 
 const PRIORITY = Layer.page;
 export type ShownAs = { inHands: { kind: string; label: string } | null; inGame: { kind: string; label: string } | null; choices: string[]; choice: string; reason: string | null; gains: string[] };
@@ -46,7 +46,7 @@ export function SeesPage({ active, options }: { active: boolean; options: Contro
     core<ShownAs | null>("control_shown_as_set", { game: ref, choice }).then((next) => { setShown(next); toast(t("It counts from this game's next start"), "info"); }).catch((error) => toast(errorText(error), "warn"));
   };
   useInput((action) => {
-    if (action === "home" || action === "y") return false;
+    if (isShells(action)) return false;
     if (action === "b") { closeControlPage(); return; }
     if (action === "left" || action === "right") { const next = at + (action === "left" ? -1 : 1); if (next < 0 || next >= choices.length) return "edge"; setAt(next); return; }
     if (action === "up" || action === "down") return "edge";

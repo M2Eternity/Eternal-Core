@@ -38,7 +38,7 @@ import { MOTION_WORDS, nameOf as motionName } from "./motionNames";
 import { MotionPage } from "./MotionPage";
 import { NewPad } from "./NewPad";
 import { connectionTip } from "./newSteps";
-import { Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads, type Entry } from "./parts";
+import { Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads, type Entry, isShells, useOptionsKey } from "./parts";
 import { SeesPage } from "./SeesPage";
 
 /** Core Control, whichever page it's on. */
@@ -164,10 +164,8 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
   const busy = !here || !!sheet || !!unpairing || ask.shown || pairing;
   const close = () => { if (opened) { setOpened(false); setZone("cards"); return; } closeControlPage(); };
   useInput((action) => {
-    if (action === "home" || action === "y" || action === "lb" || action === "rb") return false;
+    if (isShells(action, true)) return false;
     if (action === "b") { close(); return; }
-    if (action === "x") { setSheet("options"); return; } // meaning: options
-    if (action === "menu") { setSheet("options"); return; } // meaning: more
     if (!entry) return "silent";
     if (action === "up" || action === "down" || action === "left" || action === "right") {
       if (!inRows) {
@@ -190,6 +188,7 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
     }
     return "silent";
   }, PRIORITY, !busy);
+  useOptionsKey(() => setSheet("options"), PRIORITY, !busy);
   useHints([["a", inRows ? "Select" : "Open"], ["x", "Options"], ["b", "Back"]], PRIORITY, !busy);
 
   const optionRows: SheetRow[] = !entry ? [] : [

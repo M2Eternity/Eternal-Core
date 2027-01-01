@@ -19,7 +19,7 @@ import { closeControlPage, type ControlPageOptions } from "../open";
 import { makeFirstPlayer } from "../widgetModel";
 import { buttonsFor, consoleState, direct, heard, knowsNames, shakes, trouble, type Hears } from "./hearModel";
 import { shortDate } from "./known";
-import { Icon, MenuPage, nameOfPad, PadPicture, useHere, usePads } from "./parts";
+import { Icon, MenuPage, nameOfPad, PadPicture, useHere, usePads, isShells } from "./parts";
 import { isStandIn, type ShownAs } from "./SeesPage";
 
 const PRIORITY = Layer.page;
@@ -47,7 +47,7 @@ export function HearPage({ active, options }: { active: boolean; options: Contro
   }, [consoles, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const free = here && !open;
   useInput((action) => {
-    if (action === "home" || action === "y") return false;
+    if (isShells(action)) return false;
     if (action === "b") { closeControlPage(); return; }
     if (action === "up" || action === "down") { const next = at + (action === "up" ? -1 : 1); if (next < 0 || next >= consoles.length) return "edge"; setAt(next); return; }
     if (action === "a" && consoles[at]) { setOpen(consoles[at]); return; }

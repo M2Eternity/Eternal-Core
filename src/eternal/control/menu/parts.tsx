@@ -4,6 +4,9 @@ import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorText, t } from "../../../i18n";
 import { toast } from "../../../store";
+import type { Action } from "../../../input";
+import { MAP, meaningOf } from "../../controls/map";
+import { useMeanings } from "../../controls/useMeanings";
 import { CoreStarfield } from "../../Starfield";
 import { useWiimote } from "../../devices/wiimote";
 import { useEternal } from "../../settings";
@@ -19,6 +22,17 @@ import { isWiiKey, wiiLivePad } from "../wiiPads";
 import { padId } from "./known";
 import { SEC, CURVE } from "../../look/motion";
 import "./menu.css";
+
+/** Search, Jarvis and the like stay the shell's on these pages (controls/map.ts); `tabs`: L1 and R1 as well. */
+export const isShells = (action: Action, tabs = false) => {
+  if (action === "home") return true;
+  const shell = meaningOf(action, "tap", "shell");
+  return (!!shell && MAP[shell].scopes !== "all") || (tabs && meaningOf(action, "tap", "screen") === "tabs");
+};
+/** X, and Start, open this page's options. Call it after the page's own useInput, so it's asked first. */
+export function useOptionsKey(open: () => void, priority: number, active: boolean) {
+  useMeanings("screen", { options: () => { open(); }, more: () => { open(); } }, priority, active);
+}
 
 /** The controllers on now, in player order, the Wii Remotes Core reads after them. `live`: their buttons too. */
 export function usePads(active: boolean, live = 0): LivePad[] {

@@ -12,7 +12,7 @@ import { OptionsSheet, SHEET_ICONS } from "../../ui/OptionsSheet";
 import { nameOf, padFor } from "../controls";
 import { keepsOwnButtons, menuMap } from "../menuMap";
 import { closeControlPage, type ControlPageOptions } from "../open";
-import { ChoiceLayer, Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads, type Choosing } from "./parts";
+import { ChoiceLayer, Icon, MenuPage, PadPicture, useEntries, useHere, useLayout, usePads, type Choosing, isShells, useOptionsKey } from "./parts";
 
 const PRIORITY = Layer.page;
 
@@ -55,13 +55,13 @@ export function MenusPage({ active, options }: { active: boolean; options: Contr
   };
   const free = here && !list && !sheet;
   useInput((action) => {
-    if (action === "home" || action === "y") return false;
+    if (isShells(action)) return false;
     if (action === "b") { closeControlPage(); return; }
-    if (action === "x" || action === "menu") { setSheet(true); return; } // meaning: options
     if (action === "up" || action === "down") { const next = at + (action === "up" ? -1 : 1); if (next < 0 || next >= rows.length) return "edge"; setAt(next); return; }
     if (action === "a" && rows[at]) { change(rows[at].index); return; }
     return "silent";
   }, PRIORITY, free);
+  useOptionsKey(() => setSheet(true), PRIORITY, free);
   useHints([["a", "Change"], ["x", "Options"], ["b", "Back"]], PRIORITY, free);
   const focused = buttons[at]?.[1];
   const changed = changedButtons(key);
