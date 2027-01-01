@@ -4,6 +4,7 @@
 // Core 2.3.0 (the controls map's stand-ins, map.ts STAND_INS): 1 is X (options), 2 is Y (search; held 0.6 s, Jarvis).
 // Minus is View: tapped alone it is L3 (Orbit), held alone Home; held with another button it is a shortcut (− + ↑
 // Activities, − + ← / → L1 / R1, − + A a screenshot, ../controls/shortcuts.ts).
+import { gripped } from "./wiimoteGrip.ts";
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { dispatch, type Action } from "../../input";
@@ -153,8 +154,8 @@ async function pollStatus() {
 
 export function watchWiimote() {
   if (!isTauri) return;
-  void import("@tauri-apps/api/event").then(({ listen }) => listen<{ action: Action; pressed: boolean }>("core-wiimote",
-    ({ payload }) => press(payload.action, payload.pressed)));
+  void import("@tauri-apps/api/event").then(({ listen }) => listen<{ action: Action; pressed: boolean; nunchuk?: boolean }>("core-wiimote",
+    ({ payload }) => press(gripped(payload.action, eternalSettings().wiimoteHeld, payload.nunchuk), payload.pressed))); // 4.1.0: held sideways
   // Core 2.4.0: a remote turned on or off on the bar shows at once (Rust drops a silent one within 5 s).
   void import("@tauri-apps/api/event").then(({ listen }) => listen<WiimoteState>("core-wiimote-remotes", ({ payload }) => applyState(payload)));
   follow();

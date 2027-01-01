@@ -49,7 +49,7 @@ const ClubTab = lazy(() => import("./club/ClubTab").then((module) => ({ default:
 const MediaPage = lazy(() => import("./media/MediaPage").then((module) => ({ default: module.MediaPage })));
 const ActivitiesPage = lazy(() => import("./activities/ActivitiesPage").then((module) => ({ default: module.ActivitiesPage }))); // 2.0.0: hold R3
 const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").then((module) => ({ default: module.AchievementsPage })));
-const ControlPage = lazy(() => import("./control/ControlPage").then((module) => ({ default: module.ControlPage }))); // Core 2.0.0
+const ControlPage = lazy(() => import("./control/menu/ControlMenu").then((module) => ({ default: module.ControlMenu }))); // Core 2.0.0; 4.1.0: one menu (control/menu/)
 const QuickResumePage = lazy(() => import("./resume/QuickResumePage").then((module) => ({ default: module.QuickResumePage }))); // Core 2.4.0
 const StoreTab = lazy(() => import("./storefront/StoreTab").then((module) => ({ default: memo(module.StoreTab) }))); // Core 2.5.0
 const YouTubePage = lazy(() => import("./youtube/YouTubePage").then((module) => ({ default: module.YouTubePage }))); // Core 4.0.0 (drawing 43)
