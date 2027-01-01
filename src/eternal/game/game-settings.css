@@ -1,0 +1,46 @@
+/* Core 4.1.0 (board M41Props): Game settings in seven sections (gameSettings.tsx draws them in Aster's Properties page). The
+   sections are quiet lines with a count, the one in use has a plate, and one mark slides to it; the rows are lines with a hairline
+   between them, and only the one on focus has a frame. */
+.game-properties[data-core-settings] { --core-section-row: 3.9rem; grid-template-columns: 20rem minmax(0, 1fr); gap: 3.2rem; }
+.game-properties[data-core-settings] .game-sections { position: relative; gap: 0; }
+.game-properties[data-core-settings] .game-section {
+  min-height: var(--core-section-row); height: var(--core-section-row); padding-inline: 1.4rem 1.1rem; background: transparent; box-shadow: none;
+  font-size: 1.3rem; font-weight: 650; text-align: start;
+}
+.game-properties[data-core-settings] .game-section > span { flex: 1 1 auto; white-space: nowrap; }
+.game-properties[data-core-settings] .game-section > b { flex: none; color: var(--ui-ink-3); font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.game-properties[data-core-settings] .game-section.is-current { background: var(--ui-surface-2); }
+.game-properties[data-core-settings] .game-section:is(.is-focused, :focus-visible),
+html[data-pointer-navigation] .game-properties[data-core-settings] .game-section:hover { box-shadow: var(--ui-focus); }
+.game-properties[data-core-settings] .game-section.is-current::before { content: none; }
+.core-section-mark {
+  position: absolute; z-index: 1; inset-block-start: 0; inset-inline-start: 0; width: .24rem; height: 1.5rem; margin-block-start: calc((var(--core-section-row) - 1.5rem) / 2);
+  border-radius: 99px; background: #E0314A; pointer-events: none;
+  transform: translateY(calc(var(--core-at) * var(--core-section-row))); transition: transform .26s cubic-bezier(.2, .8, .2, 1);
+}
+.game-properties[data-core-settings] .core-option-sub {
+  display: block; margin-top: .2rem; color: var(--ui-ink-3); font-size: 1.05rem; font-weight: 500; line-height: 1.25;
+}
+.game-properties[data-core-settings] .setup-input-label { display: grid; align-content: center; gap: .2rem; }
+.game-properties[data-core-settings] .setup-input-label > .aster-preference-detail {
+  margin: 0; margin-inline-start: calc(var(--property-mark) + var(--property-inner)); color: var(--ui-ink-3); font-size: 1.05rem; font-weight: 500; line-height: 1.25;
+}
+.game-properties[data-core-settings] .game-menu-items :is(.setting, .game-launch-options-control) { --property-row: 4.6rem; background: transparent; box-shadow: none; border-radius: var(--ui-radius-md); }
+.game-properties[data-core-settings] .game-menu-items > :is(.setting, .game-launch-options-control)::after {
+  content: ""; position: absolute; inset: auto .6rem calc(var(--property-gap) / -2); height: 1px; background: var(--ui-line); pointer-events: none;
+}
+.game-properties[data-core-settings] .game-menu-items > :is(.setting, .game-launch-options-control) { position: relative; }
+.game-properties[data-core-settings] .game-menu-items > :is(.setting.is-focused, .setting:focus-visible, .game-launch-options-control.is-focused, .game-launch-options-control:focus-within),
+html[data-pointer-navigation] .game-properties[data-core-settings] .game-menu-items > :is(.setting, .game-launch-options-control):hover { background: var(--ui-surface-1); box-shadow: var(--ui-focus); }
+.game-properties[data-core-settings] .setting[aria-disabled] :is(.setting-label, .game-menu-mark) { opacity: .62; }
+/* Another section: its rows follow one by one. */
+@media (prefers-reduced-motion: no-preference) {
+  .game-properties[data-core-settings] .game-menu-items > * { animation: core-setting-in .22s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .game-properties[data-core-settings] .game-menu-items > :nth-child(2) { animation-delay: 30ms; }
+  .game-properties[data-core-settings] .game-menu-items > :nth-child(3) { animation-delay: 60ms; }
+  .game-properties[data-core-settings] .game-menu-items > :nth-child(4) { animation-delay: 90ms; }
+  .game-properties[data-core-settings] .game-menu-items > :nth-child(5) { animation-delay: 120ms; }
+  .game-properties[data-core-settings] .game-menu-items > :nth-child(n + 6) { animation-delay: 150ms; }
+}
+@keyframes core-setting-in { from { opacity: 0; transform: translateY(.7rem); } }
+@media (prefers-reduced-motion: reduce) { .core-section-mark { transition: none; } }

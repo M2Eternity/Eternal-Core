@@ -55,6 +55,8 @@ import { SetupScroll } from "./SetupScroll";
 import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
 import { useEpicOverlayProperty } from "../eternal/game/epicOverlay"; // Core 4.1.0
+import { CoreSectionMark, CoreSettingRow, keepCoreSection, useCoreSettings, type CoreItem } from "../eternal/game/gameSettings"; // Core 4.1.0
+import type { CoreSectionId } from "../eternal/game/gameSections"; // Core 4.1.0
 import { takeCoreMenuPage } from "../eternal/game/customize"; // Core 2.1.0
 import { openForge } from "../eternal/forge/tile"; // Core 3.3.0: cheats and patches are on Forge's page
 import { useCoreControlled } from "../eternal/control/gameMode"; // Core 3.3.0
@@ -281,7 +283,8 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const removed = useRef(false);
   const [menuFocus, setMenuFocus] = useState(() => coreItems.sheet ? "" : "properties"); // Core 3.1.0 (G1): Core's sheet starts on its first row
   const [propertyFocus, setPropertyFocus] = useState("");
-  const [sectionId, setSection] = useState<SectionId>("game");
+  const [sectionId, setSection] = useState<SectionId | CoreSectionId>("game");
+  const coreSettings = useCoreSettings(current, coreItems.sheet && !!libraryGame, page === "properties"); // Core 4.1.0: Game settings in seven sections
   const [zone, setZone] = useState<"sections" | "rows">("sections");
   // Coming from the menu, Properties arrives with a movement; back from one of its own pages it is simply there.
   const [arriving, setArriving] = useState(false);
@@ -330,7 +333,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const { status: compression } = useCompressionStatus(current.id, ASTER_COMPRESSION && eligible && current.installed);
   const compressing = useCompressionJob(current.id);
   // Pieces of the game's files are read only once its Files are in view.
-  const { estimate } = useCompressionEstimate(current.id, !!compression && !compression.packed && page === "properties" && sectionId === "files");
+  const { estimate } = useCompressionEstimate(current.id, !!compression && !compression.packed && page === "properties" && (sectionId === "files" || sectionId === "mods"));
   const cloudPending = useRef(false);
   // The text field whose on-screen keyboard is open: name, «Sort as» or launch options.
   const [editing, setEditing] = useState<string | null>(null);
@@ -441,7 +444,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const present = useIsPresent();
   const reduced = useReducedMotion();
   const ownSurface = present && (page === "menu" || page === "properties" || page === "core-look"); // Core 2.0.0: Artwork and theme
-  const interactive = ownSurface && !removalOpen && !choosingExecutable && !editing && !saving && !moveOpen && !languageOpen && !padTypeOpen && !powerOpen && !optiOpen && !driverNeeded;
+  const interactive = ownSurface && !removalOpen && !choosingExecutable && !editing && !saving && !moveOpen && !languageOpen && !padTypeOpen && !powerOpen && !optiOpen && !driverNeeded && !coreSettings.busy;
   const detailsPage = page === "metadata";
   const focused = page === "properties" ? propertyFocus : menuFocus;
   const setFocused = page === "properties" ? (id: string) => { setPropertyFocus(id); setZone("rows"); } : setMenuFocus;
@@ -531,7 +534,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     if (page === "metadata") setMetadata(undefined);
     setArriving(false);
     // Emulation opens from the menu and from Properties: it goes back where it was opened.
-    setPage(page === "metadata" || page === "association" || page === "lossless" || page === "compression" ? "properties" : "menu");
+    setPage(page === "metadata" || page === "association" || page === "lossless" || page === "compression" || coreSettings.returns(page) ? "properties" : "menu");
   };
 
   const syncCloud = async () => {
@@ -807,7 +810,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     ...coreItems.first, // Core: Game settings, DLC
     { id: "properties", label: t("Properties"), icon: glyph.properties, run: () => {
       setArriving(true);
-      setSection("game");
+      setSection(coreSettings.on ? coreSettings.opening(sections) : "game");
       setPropertyFocus("");
       setZone(sections.length > 1 ? "sections" : "rows");
       setPage("properties");
@@ -956,12 +959,13 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     game: [t(appMenu ? "App" : "Game"), glyph.properties], graphics: [t("Graphics"), glyph.screen],
     controller: [t("Controller"), glyph.controller], launch: [t("Launch"), glyph.play], files: [t("Files"), glyph.folder],
   };
-  const sections = SECTIONS.map(({ id, rows }) => ({ id, rows: [
+  const sections: { id: SectionId | CoreSectionId; rows: CoreItem[] }[] = coreSettings.on ? coreSettings.sections(properties, [...coreItems.first, ...coreItems.mods], asterActions) // Core 4.1.0
+    : SECTIONS.map(({ id, rows }) => ({ id, rows: [
     ...rows.flatMap((row) => properties.filter((item) => item.id === "property-" + row)),
     ...(id === "game" ? properties.filter((item) => !placed.has(item.id)) : []),
   ] })).filter(({ id, rows }) => rows.length > 0 || id === "files" && paths.length > 0);
   const section = sections.find(({ id }) => id === sectionId) ?? sections[0];
-  const chooseSection = (id: SectionId) => { setSection(id); setPropertyFocus(""); setZone("sections"); };
+  const chooseSection = (id: SectionId | CoreSectionId) => { if (coreSettings.on) keepCoreSection(id); setSection(id); setPropertyFocus(""); setZone("sections"); };
   const inRows = page !== "properties" || zone === "rows" || sections.length < 2;
   const rows = page === "properties" ? section?.rows ?? [] : page === "core-look" ? coreLookRows(asterActions) : actions; // Core 2.0.0
   const index = Math.max(0, rows.findIndex((item) => item.id === focused));
@@ -1083,7 +1087,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     [t("Playtime"), playedTime(current.playtimeMinutes)],
     ...(lastSession ? [[t("Last played"), lastSession] as [string, ReactNode]] : []),
   ];
-  const title = t(page === "properties" ? "Properties" : page === "core-look" ? "Customization" : appMenu ? "App options" : coreItems.sheet ? "Options" : "Game options"); // Core 2.0.0
+  const title = page === "properties" && coreSettings.on ? coreSettings.title : t(page === "properties" ? "Properties" : page === "core-look" ? "Customization" : appMenu ? "App options" : coreItems.sheet ? "Options" : "Game options"); // Core 2.0.0
   const facetList = (entries: [string, ReactNode][], className = "") => entries.length > 0 && <dl className={"game-menu-facts" + className}>
     {entries.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
   </dl>;
@@ -1126,6 +1130,8 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
               <div className={`game-property-note${noteRow === item.id ? " is-shown" : ""}`}>
                 <p role="note" className="setting-sub">{item.note}</p>
               </div></Fragment>;
+            if ((item as CoreItem).core) return <CoreSettingRow key={item.id} item={item} focused={selectedField === item.id} open={coreSettings.open === item.id && ownSurface}
+              onOpen={() => coreSettings.setOpen(item.id)} onClose={() => coreSettings.setOpen(null)} onSelect={() => selectRow(item.id)} />; // Core 4.1.0
             const field = fields[item.id];
             if (field) return <PropertyField key={item.id} id={item.id} {...field} selected={selectedField === item.id}
               disabled={saving} keyboard={editing === item.id} onSelect={() => selectRow(item.id)}
@@ -1147,7 +1153,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
               <p id={`${noteId}-${item.id}`} role="note" className="setting-sub">{item.note}</p>
             </div>}</Fragment>;
           })}
-          {page === "properties" && section?.id === "files" && facetList(paths.map(([key, path]) => [key, path === current.installDir ? path
+          {page === "properties" && section?.id === (coreSettings.on ? "mods" : "files") && facetList(paths.map(([key, path]) => [key, path === current.installDir ? path
             : <span className="game-menu-fact-file">
               <span className="game-menu-fact-file-name">{fileName(path)}</span>
               <span className="game-menu-fact-file-path">{path}</span>
@@ -1174,18 +1180,20 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
         initial={executablePath ? parentFolder(executablePath) : current.installDir ?? null}
         onDone={(path) => { void changeExecutable(path); }} />}</AnimatePresence>
     </SetupScroll>;
+  if (coreSettings.full) return coreSettings.full; // Core 4.1.0
   if (page === "properties") return <GameWorkspace game={current} title={title} hero
     className={`game-workspace-quick game-menu${arriving ? " is-arriving" : ""}`}>
-    <div className="game-properties">
+    <div className="game-properties" data-core-settings={coreSettings.on || undefined}>
       <div className="game-properties-side">
         {sections.length > 1 && <div className="game-sections" role="tablist" aria-orientation="vertical" aria-label={title}>
-          {sections.map(({ id }) => {
-            const [name, icon] = sectionNames[id];
+          {coreSettings.on && <CoreSectionMark at={sections.indexOf(section)} />}
+          {sections.map(({ id, rows }) => {
+            const [name, icon] = coreSettings.on ? coreSettings.name(id) : sectionNames[id as SectionId];
             const chosen = id === section.id;
             return <button key={id} type="button" role="tab" aria-selected={chosen} tabIndex={chosen ? 0 : -1}
               className={`game-section${chosen ? " is-current" : ""}${chosen && !inRows ? " is-focused" : ""}`}
               onClick={() => { if (!saving) chooseSection(id); }}>
-              <MenuIcon>{icon}</MenuIcon><span>{name}</span>
+              <MenuIcon>{icon}</MenuIcon><span>{name}</span>{coreSettings.on && <b>{rows.length}</b>}
             </button>;
           })}
         </div>}
@@ -1193,6 +1201,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       </div>
       {content}
     </div>
+    {coreSettings.popins}
   </GameWorkspace>;
   return <motion.div className="game-menu-overlay" data-core-sheet={coreItems.sheet || undefined} {...backdropDismiss(back)} inert={!present}
     initial={false} animate={{ opacity: 1 }}

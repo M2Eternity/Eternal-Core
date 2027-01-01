@@ -23,7 +23,7 @@ export const libraryShows = ["installed", "uninstalled", "favorites"] as const;
 export type LibraryShow = typeof libraryShows[number];
 export type LibraryView = { sort: LibrarySort; first: boolean; show: Record<LibraryShow, boolean> };
 /** `sort: "installed"` was the first version's «Installed first» sort: now A–Z with the switch on. */
-export type StoredLibraryView = { sort?: LibrarySort | "installed"; first?: boolean; show?: Partial<Record<string, boolean>> };
+export type StoredLibraryView = { sort?: LibrarySort | "installed"; first?: boolean; show?: Partial<Record<string, boolean>>; core?: import("../eternal/sorting/filterRules").CoreFilters }; // Core 4.1.0: core (M41Sort)
 
 declare module "../types" {
   interface AsterSettings {

@@ -1,0 +1,16 @@
+/* Core 4.1.0 (board M41Words): the line of words, and a download's thin line at a cover's foot. Sizes from the board at 1080p. */
+.core-words { position: relative; min-width: 0; height: 2.75rem; }
+.core-words-line { position: absolute; inset: 0; display: flex; align-items: baseline; gap: 1.25rem; white-space: nowrap; line-height: 2.75rem; }
+.core-words-name { flex: none; max-width: 62%; overflow: hidden; text-overflow: ellipsis; font-size: 2rem; font-weight: 700; letter-spacing: -.015em; color: #f4f4f1; padding-inline-end: .06em; }
+.core-words-fact { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1.5rem; font-weight: 600; color: #f4f4f1; }
+.core-words-fact.is-second { flex: none; margin-left: -.375rem; color: rgb(244 244 241 / .72); }
+.core-words-fact > i { display: inline-block; vertical-align: .25em; margin-right: .875rem; width: .375rem; height: .375rem; border-radius: 50%; background: rgb(244 244 241 / .58); }
+
+.core-cover-foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: .5rem; background: rgb(0 0 0 / .55); overflow: hidden; }
+.core-cover-foot > i { position: absolute; inset: 0; background: #f4f4f1; transform-origin: left center; transition: transform var(--core-dur-4) var(--core-ease-out); }
+@media (prefers-reduced-motion: reduce) { .core-cover-foot > i { transition: none; } }
+/* Home: under the big name. */
+.hero-words { margin: -2.5rem 0 1.25rem; }
+.core-words-home { display: flex; align-items: baseline; gap: .875rem; white-space: nowrap; line-height: 1.25; }
+.core-words-home .core-words-fact.is-second { margin-left: 0; }
+.hero-words:empty { display: none; }

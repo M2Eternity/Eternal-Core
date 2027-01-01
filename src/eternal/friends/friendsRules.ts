@@ -304,3 +304,18 @@ export function rowsDrawn(drawn: number, at: number, total: number): number {
 export function offerXboxMessages(state: { signedIn: boolean; messages: boolean | undefined; asked: boolean | undefined; embedded: boolean }): boolean {
   return state.signedIn && !state.embedded && state.messages !== true && state.asked !== true;
 }
+
+// ---- 4.1.0 (his 4.0.1 tour 38: three of his eight Steam friends had an empty circle) ------------------------------------
+
+/** Steam's own picture for someone who never chose one: a question mark on grey, as good as none. */
+const STEAM_BLANK = "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb";
+export const realPicture = (src: string | null | undefined): boolean => !!src?.trim() && !src.includes(STEAM_BLANK);
+/** The first letter or digit of a name, "?" for one with neither. */
+export const initialOf = (name: string): string => /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? "?";
+/** A color of their own, always the same for the same name; dark enough for a white letter. */
+const FACES = ["#A62A40", "#2F6FB5", "#2E7D4F", "#7A4BB5", "#B0602A", "#1F7F86", "#9C3F86", "#5D6B2A"];
+export function faceColor(name: string): string {
+  let sum = 0;
+  for (const letter of name) sum = (sum * 31 + letter.codePointAt(0)!) >>> 0;
+  return FACES[sum % FACES.length];
+}

@@ -8,6 +8,7 @@ import { useSourceInstall } from "../eternal/home/rail";
 import { isTool } from "../eternal/utilities"; // Core: one rule for tools
 import { CoreInstallMark } from "../eternal/game/installMark"; // Core 2.0.0: the install mark and download ring
 import { useCoreMarks } from "../eternal/shell/marks";
+import { CoreCoverFoot } from "../eternal/covers/Words"; // Core 4.1.0 (M41Words)
 import "../eternal/aster13/aster13.css"; // Core 3.5.0 (drawing 52): the update mark's landing
 import { SuspendedBadge } from "../eternal/game/suspendedBadge"; // Core 2.5.0: Suspended, not Playing, in Quick Resume
 import { coreNoteArtRatio, useCoreBoxArt } from "../eternal/game/boxArt"; // Core: box art option 2; 2.4.0 the art's own shape
@@ -189,6 +190,7 @@ export const Cover = memo(function Cover({
   // An app being open isn't playing: its tile on the Apps tab shows that quietly.
   const playing = running && isGame(game) && !isTool(game); // Core: tools never show as playing
   const coreMarks = useCoreMarks();
+  const coreBare = coreMarks && !storeArtwork; // Core 4.1.0 (M41Words): nothing on a cover but the cover
   const coreRunLine = coreMarks && playingDot && playing; // Core: Home draws the running game's line in green, no dot
   const coreSuspendLine = coreMarks && playingDot && coreSuspended && isGame(game) && !isTool(game); // Core 2.3.0: a red line in Quick Resume
   const coreSuspendBadge = !playingDot && coreSuspended && isGame(game) && !isTool(game); // Core 2.5.0: Library and Emulation say Suspended
@@ -227,6 +229,7 @@ export const Cover = memo(function Cover({
         <div className="cover-gloss" />
         <span className="core-family-edge" aria-hidden="true" />{/* Core: Mastery edge (src/eternal/family) */}
         <div className="cover-shine" />
+        {coreBare ? <CoreCoverFoot install={install} /> : <>{/* Core 4.1.0: Core's words stand with the name (src/eternal/covers) */}
         {install && !coreDownload ? progress !== undefined && (
           <span className="cover-progress">
             <span style={{ width: `${progress}%` }} />
@@ -263,8 +266,9 @@ export const Cover = memo(function Cover({
             <svg viewBox="0 0 24 24"><path d="M12 3.5l2.5 5.4 5.9.6-4.4 4 1.3 5.8L12 16.4l-5.3 2.9L8 13.5l-4.4-4 5.9-.6z" /></svg>
           </span>
         )}
+        </>}
       </div>
-      {!coreCovered && game.userTag?.trim() && <CoverTag tag={game.userTag.trim()} focused={focused} frame={coverFrame} />}
+      {!coreBare && !coreCovered && game.userTag?.trim() && <CoverTag tag={game.userTag.trim()} focused={focused} frame={coverFrame} />}
       {bottomPassBadge && !install && !playing && passBadge}
       {showName && <div className="cover-caption">{/* Core 4.1.0: the store or console under it is Aster mode's; Core's search has its own rows */}
         <div className="cover-name">{coreCovered ? coveredTitle() : game.name}</div>

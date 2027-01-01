@@ -5,8 +5,8 @@ import { useHints } from "./Hints";
 import { PreferenceDropdown } from "./PreferenceDropdown";
 
 /** A dropdown among a game's Properties. */
-export function GameChoiceField({ id, label, icon, value, options, selected, open, onOpen, onClose, onSelect, onChoose }: {
-  id: string; label: string; icon: ReactNode; value: string; options: { id: string; label: string }[]; selected: boolean; open: boolean;
+export function GameChoiceField({ id, label, detail, icon, value, options, selected, open, onOpen, onClose, onSelect, onChoose }: {
+  id: string; label: string; detail?: string; /* Core 4.1.0 */ icon: ReactNode; value: string; options: { id: string; label: string }[]; selected: boolean; open: boolean;
   onOpen: () => void; onClose: () => void; onSelect: () => void; onChoose: (value: string) => void;
 }) {
   const [focus, setFocus] = useState(value);
@@ -36,7 +36,7 @@ export function GameChoiceField({ id, label, icon, value, options, selected, ope
       // The whole row opens it, like the rows beside it; the list and its own button take their clicks themselves.
       if (!open && target instanceof Element && currentTarget.contains(target) && !target.closest(".setup-input-field")) show();
     }}>
-    <PreferenceDropdown id={id} label={label} leading={icon}
+    <PreferenceDropdown id={id} label={label} detail={detail} leading={icon}
       selected={value} options={options} open={open} focused={selected} optionFocus={focus}
       onOpen={() => open ? onClose() : show()} onFocus={onSelect} onFocusOption={setFocus} onSelect={choose} onDismiss={onClose} />
   </div>;

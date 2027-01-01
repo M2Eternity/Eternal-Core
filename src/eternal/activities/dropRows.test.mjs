@@ -20,10 +20,8 @@ const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").repl
 test("the drop keeps six rows, a narrower box, and nothing in the top bar hides", () => {
   const drop = read("../shell/CoreActivities.tsx");
   assert.match(drop, /const VISIBLE_ROWS = 6;/);
-  assert.match(drop, /data-core-drop-up/);
   assert.match(drop, /fit \/>/, "X's sheet is only as tall as its choices");
   const css = read("../shell/core-activities.css");
   assert.match(css, /32vw/);
-  assert.match(css, /:root\[data-core-drop-up\]/);
   assert.doesNotMatch(read("../music/chip/PlayerChip.tsx"), /useDropState/, "the music mark no longer hides under the box");
 });

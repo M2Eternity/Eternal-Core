@@ -37,11 +37,21 @@ fn needs_headset(item: &Value) -> bool {
     only_flag || only_category
 }
 
+/// Core 4.1.0 (Sort and filter's "Plays with a controller"): Steam's controller categories "Full controller support" (28)
+/// and "Partial Controller Support" (18).
+const PAD_CATEGORIES: [u64; 2] = [28, 18];
+fn takes_pad(item: &Value) -> bool {
+    item.pointer("/categories/controller_categoryids").and_then(Value::as_array)
+        .is_some_and(|ids| ids.iter().filter_map(Value::as_u64).any(|id| PAD_CATEGORIES.contains(&id)))
+}
+
 /// What Steam's store says about a batch: the ids that support VR, and of those the ones that need a headset.
 #[derive(serde::Serialize, Default)]
 pub struct Support {
     pub vr: Vec<u32>,
     pub only: Vec<u32>,
+    /// The ids that take a controller (4.1.0), VR or not.
+    pub pad: Vec<u32>,
 }
 
 /// The ids among `ids` that support VR, and which of them are VR only. Err when Steam couldn't be reached, so
@@ -58,8 +68,10 @@ pub async fn supported(ids: &[u32]) -> Result<Support, String> {
         let answer = crate::art::get_json(crate::art::client().get(ITEMS).query(&[("input_json", query.to_string())])).await
             .ok_or("Steam's store couldn't be reached")?;
         let items = answer.pointer("/response/store_items").and_then(Value::as_array).ok_or("Steam's store answered oddly")?;
-        for item in items.iter().filter(|item| supports_vr(item)) {
+        for item in items {
             let Some(id) = item.get("appid").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+            if takes_pad(item) { found.pad.push(id); }
+            if !supports_vr(item) { continue; }
             found.vr.push(id);
             if needs_headset(item) { found.only.push(id); }
         }
@@ -78,6 +90,14 @@ mod tests {
         assert!(!supports_vr(&json!({ "platforms": { "windows": true, "vr_support": {} }, "tagids": [19] })));
         assert!(!supports_vr(&json!({ "platforms": { "vr_support": { "vrhmd": false } } })));
         assert!(supports_vr(&json!({ "categories": { "feature_categoryids": [2, 54] } })));
+    }
+
+    #[test]
+    fn reads_controllers_from_steams_own_categories() {
+        assert!(takes_pad(&json!({ "categories": { "feature_categoryids": [2], "controller_categoryids": [55, 28] } })));
+        assert!(takes_pad(&json!({ "categories": { "controller_categoryids": [18] } })));
+        assert!(!takes_pad(&json!({ "categories": { "feature_categoryids": [28] } })));
+        assert!(!takes_pad(&json!({})));
     }
 
     #[test]

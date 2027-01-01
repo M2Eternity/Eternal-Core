@@ -26,6 +26,7 @@ import { closeControlCenter } from "./home";
 import { KEEPER_WORDS, shellButtonKeeper, type ShellKeeper } from "./map";
 import { openOverVideo } from "./overVideo";
 import { useCoreShell } from "./state";
+import { r3Means } from "../activities/pressRules"; // Core 4.1.0 (his 4.0.1 tour 8)
 
 type Origin = Parameters<Handler>[3];
 
@@ -119,7 +120,7 @@ function until(ready: () => boolean, ms = 1500): Promise<boolean> {
 const words = (action: "l3" | "r3", held: boolean) =>
   `${action.toUpperCase()}${held ? " held" : ""} → ${action === "l3" ? (held ? "Home" : "Orbit") : (held ? "all activities" : "Activities")}`;
 
-async function act(action: "l3" | "r3", held: boolean, from: From) {
+async function act(action: "l3" | "r3", held: boolean, from: From, press?: { held: boolean }) {
   const shell = env;
   if (!shell) return;
   const line = words(action, held);
@@ -157,6 +158,8 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
   } else if (from.step === "pip") {
     await setBig(false).catch(() => undefined);
   }
+  // Core 4.1.0: the press went on to be a hold while this stepped aside: Home or all activities has it now.
+  if (!held && press?.held) return;
   // Orbit and the drop open over whatever still ranks above them (a dialog, the stage, the window manager).
   const base = action === "l3" ? ORBIT_PRIORITY : ACTIVITIES_PRIORITY;
   const lifted = held ? 0 : coreLiftNext(base);
@@ -172,6 +175,7 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
   log(`${line} (from ${from.name})${lift}${done ? "" : ": not now"}`);
 }
 
+let lastR3Press = -Infinity;
 /** input.ts asks this first for every L3 and R3: true when the shell took it (no screen hears it). */
 export function shellButtons(action: "l3" | "r3", repeat: boolean, phase: "press" | "release" | undefined, origin: Origin): boolean {
   if (!env) return false;
@@ -187,12 +191,20 @@ export function shellButtons(action: "l3" | "r3", repeat: boolean, phase: "press
   const from = whereFrom();
   // Core 3.2.0 (tour P5): R3 opens the drop on the press, not when the thumb comes up (3.1.0 began 150-167 ms late,
   // press_ms in his Motion check). A hold still opens all activities: the drop is its first step, and the page takes
-  // over from it. With the drop open, R3 still waits for the release, so a hold there opens all of them instead.
-  const early = action === "r3" && !activitiesDropOpen();
-  if (early) void act(action, false, from);
+  // over from it. Core 4.1.0 (his 4.0.1 tour 8): it closes on the press too. Waiting for the release lost every press let go
+  // between 0.42 s and 0.6 s, so the menu stayed (activities/pressRules.ts).
+  // Core 4.1.0 (35): Orbit opens on the press of L3 as well; held, it turns into Home. With Orbit open, L3 waits for the release.
+  if (action === "r3") {
+    const since = performance.now() - lastR3Press;
+    lastR3Press = performance.now();
+    if (r3Means(activitiesDropOpen(), since) === "echo") { log(`R3 again after ${Math.round(since)} ms: the same press, ignored`); return true; }
+  }
+  const early = action === "r3" || action === "l3" && !env.orbitOpen();
+  const press = { held: false };
+  if (early) void act(action, false, from, press);
   pressOrHold(action, origin, {
     tap: () => { if (!early) void act(action, false, from); },
-    hold: () => { void act(action, true, early ? whereFrom() : from); },
+    hold: () => { press.held = true; void act(action, true, early ? whereFrom() : from); },
     where: `${action.toUpperCase()} (shell)`,
   });
   return true;

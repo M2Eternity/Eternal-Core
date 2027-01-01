@@ -110,11 +110,6 @@ export function pageOrder<T extends PageGame>(games: readonly T[], onlyHere = fa
   return onlyHere ? first : [...first, ...games.filter((game) => game.server)];
 }
 
-/** Core 3.4.0 (board M34Emulation): the tile that carries "Continue": the console's game on this PC played last. */
-export function continueTile<T extends PageGame>(games: readonly T[]): T | undefined {
-  return continueGames(games, 1)[0];
-}
-
 /** Core 3.4.0 (board M34Emulation, X sheet): the line under the sheet's title, "39 games, 3 on this PC". */
 export function sheetCount(total: number, here: number): string {
   const games = total === 1 ? "1 game" : `${total} games`;

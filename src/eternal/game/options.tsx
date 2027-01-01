@@ -238,8 +238,13 @@ const ASTER_SUBS: Record<string, string> = {
 /** The sheet's order (2.0.0, board T15Game); Aster mode and apps keep Aster's list as it is. */
 export function coreOptionOrder<I extends Item>(core: ReturnType<typeof useCoreOptionItems>, list: I[], openLook: () => void): I[] {
   if (!core.sheet) return list;
+  // 4.1.0 (board M41Props): Game settings and Properties are one page in seven sections, so one row opens it.
+  const properties = list.find((item) => item.id === "properties");
+  const merged = !!properties && core.first.some((item) => item.id === "core-game-settings");
+  const groups = merged ? { ...core, first: core.first.map((item) => item.id === "core-game-settings"
+    ? { ...item, sub: t("How it plays, runs, sounds and looks"), run: properties.run } : item) } : core;
   // 3.4.0 (code check 23): optionOrder.ts keeps every row Core built; before, most of `first` was dropped.
-  return orderOptionSheet(core as unknown as OrderGroups<I>, list,
+  return orderOptionSheet(groups as unknown as OrderGroups<I>, merged ? list.filter((item) => item !== properties) : list,
     () => (core.customize ?? { id: "core-look", label: t("Customization"), icon: IMAGE, chevron: true, run: openLook }) as I,
     (id) => (ASTER_SUBS[id] ? t(ASTER_SUBS[id]) : undefined));
 }

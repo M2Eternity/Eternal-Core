@@ -5,6 +5,8 @@
 // Control Center is out (also in its window over a game: it sits in Aster's banner surface, which Toasts moves there). With Activities open, or its page, the
 // notice joins the top of that list instead (CoreActivities.tsx). Aster mode and Settings › Notifications › "Notices from
 // the clock" off keep Aster's corner banners (components/Toasts.tsx asks coreTakesBanner).
+// 4.1.0 (his 4.0.1 tour 8): a notice, like Activities, never comes up behind the clock: it starts 4 px under it and its shadow
+// only falls down.
 // History: 2.0.0 made the whole top bar glass and hung a 35 rem card from it, right edges only; both are gone.
 // 2.4.0 (2.3.0 tour, "Notifications reverted back to poor position", T23Activities): notices are centred on the time and
 // date again (2.3.0's right edge undone), 14 px under them; the volume is Core's own slim pill there too, never Aster's
@@ -191,9 +193,9 @@ export function NoticeDrop() {
   </div>
   <div className="core-notice-window" ref={card}>
     <AnimatePresence>{shown && showing && <motion.div key={showing.id} className="core-notice-drop"
-      initial={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
+      initial={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-.5rem" }}
       animate={reduced ? { opacity: 1 } : { clipPath: "inset(0 -2rem -2rem -2rem)", y: 0 }}
-      exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
+      exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-.5rem" }}
       transition={{ duration: reduced ? SEC.fast : SEC.move, ease: CURVE.std }}>
       {showing.media?.padControl?.core // 3.3.0: the mouse and keyboard pill, under the clock like the volume's
         ? <MousePill text={noticeText(showing)} mouse={showing.media.padControl.mouse} line={showing.media.padControl.core.line} />

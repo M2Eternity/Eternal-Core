@@ -75,18 +75,15 @@ test("Core draws its own card (Aster's banner stays for Aster mode), hung from t
   assert.ok(!css.includes(":has("), "no :has()");
 });
 
-test("the Activities box: the clock is its header (no second big clock), five rows, R3 rolls it from the clock", () => {
+test("the Activities box hangs under the clock, six rows, R3 slides it out from there", () => {
   const activities = readFileSync(new URL("./CoreActivities.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  assert.match(activities, /<DropClockHead part="clock" \/>/);
-  assert.ok(!activities.includes('<ClockHeader size="drop"'), "2.4.0's big clock header is gone from the drop");
+  assert.match(activities, /<DropHead \/>/, "4.1.0 (M41Activities A): the clock stays in the bar, no copy of it in the box");
   assert.match(activities, /const VISIBLE_ROWS = 6;/, "3.5.0 (T34Activities): six rows that always fit, then the list scrolls");
   // 3.4.0 (tour 19): one clock: the bar's clock is never hidden while the box shows (it blinked as the plate faded in).
   assert.doesNotMatch(activities, /setAttribute\("data-core-clock-open"/);
   assert.match(activities, /groupRows\(\{/, "3.4.0 (tour 20): Needs you, Now, then by day with folds");
   const css = readFileSync(new URL("./core-activities.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  // 3.2.0 (Tour31Activities): the plate round the clock shows at the first frame; the surface slides down from under it.
-  assert.match(css, /--core-drop-room: calc\(var\(--core-clock-bottom, 4\.75rem\) - var\(--core-drop-head-top, 1\.125rem\)\);/);
-  assert.match(css, /\.core-drop-plate \{[^}]*height: var\(--core-drop-room\);/);
+  assert.match(css, /\.core-activity-drop \{\n  top: var\(--core-drop-top, 7rem\);/, "12 px under the clock, where notices hang");
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.core-activity-drop\.is-opening, \.core-activity-drop\.is-closing \{ animation: none; \} \}/);
 });
 

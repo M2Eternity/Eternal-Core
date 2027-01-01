@@ -91,8 +91,9 @@ html[data-pointer-navigation] .core-fr :is(.core-fr-row, .core-fr-card, .core-fr
 
 .core-fr-face { --size: 3.75rem; position: relative; flex: none; display: block; width: var(--size); height: var(--size); }
 .core-fr-photo { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: #343a42; }
-.core-fr-photo .spotify-picture { border-radius: inherit; }
-.core-fr-letters { font-size: calc(var(--size) * .36); font-weight: 650; line-height: 1; color: var(--ui-ink-2, rgb(244 244 241 / .8)); }
+.core-fr-photo .spotify-picture { position: absolute; inset: 0; border-radius: inherit; background: none; }
+.core-fr-photo .spotify-picture-waves { display: none; } /* 4.1.0: the initial waits there instead */
+.core-fr-letters { font-size: calc(var(--size) * .44); font-weight: 700; line-height: 1; color: #f4f4f1; }
 .core-fr-dot { position: absolute; right: -4%; bottom: -4%; width: 30%; height: 30%; box-sizing: border-box; border-radius: 50%; border: .1875rem solid var(--core-fr-panel); background: #5ab8ff; }
 .core-fr-dot.is-playing { background: #4fd58b; }
 .core-fr-dot.is-idle { background: #f0b34a; }

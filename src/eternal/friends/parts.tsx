@@ -2,14 +2,14 @@
 // the corner (board T25FriendsChat: it stays there when he turns to another service).
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AwaitedPicture } from "../../components/SpotifyArtwork";
-import { DiscordIcon, initials } from "../../components/DiscordParts";
+import { DiscordIcon } from "../../components/DiscordParts";
 import { changeCall, coreSteamCall, useCall } from "../../components/SteamFriendsWidget";
 import { discordCallSince, discordVoice, observeDiscordState, refreshDiscordState, type DiscordWidgetState } from "../../discord";
 import { t } from "../../i18n";
 import { steamFriendsFeed } from "../../steamFriends";
 import type { SteamPresence } from "../../steamFriendsModel";
 import { useStore } from "../../store";
-import { callTime } from "./friendsRules";
+import { callTime, faceColor, initialOf, realPicture } from "./friendsRules";
 import { ServiceMark } from "./icon";
 import "./friends.css";
 
@@ -19,9 +19,11 @@ export type Leave = (action: () => void, restore?: boolean, showMain?: boolean) 
 export const presenceText = (status: SteamPresence) => t(({ online: "Online", idle: "Away", dnd: "Busy", offline: "Offline" } as const)[status]);
 
 export function FriendFace({ name, src, status, playing, badge }: { name: string; src?: string | null; status?: SteamPresence; playing?: boolean; badge?: number }) {
-  const letters = <span className="core-fr-letters">{initials(name)}</span>;
   return <span className="core-fr-face" aria-hidden="true">
-    <span className="core-fr-photo">{src ? <AwaitedPicture candidates={[src]} fallback={letters} /> : letters}</span>
+    {/* 4.1.0 (his 4.0.1 tour 38): the initial on the friend's own color stands there from the start, and a picture comes in over it;
+        one that never answers, or Steam's blank default, leaves the initial. */}
+    <span className="core-fr-photo" style={{ background: faceColor(name) }}><span className="core-fr-letters">{initialOf(name)}</span>
+      {realPicture(src) && <AwaitedPicture candidates={[src!]} fallback={null} />}</span>
     {status && status !== "offline" && <i className={"core-fr-dot is-" + (playing ? "playing" : status)} />}
     {!!badge && <b className="core-fr-badge">{badge > 99 ? "99+" : badge}</b>}
   </span>;

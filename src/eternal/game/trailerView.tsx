@@ -147,13 +147,16 @@ export function CoreTrailerView({ game, allowed }: { game: Game | null | undefin
     return followTrailerSound(video, { others: () => otherSoundNow(video, () => pipRef.current), fadeMs: 1000, where: "trailer view", noteSilent: true });
   }, [on]);
 
+  const [marked, setMarked] = useState<string | null>(null);
   if (!live || !game) return null;
   const logo = game.art.logo ?? [];
   return createPortal(<div className={`core-trailer-view${on ? " is-on" : ""}${reduced ? " is-still" : ""}`} aria-hidden={!on || undefined}
     style={{ "--core-trailer-at": at } as CSSProperties}>
     <div className="core-trailer-view-mark">
-      {logo.length ? <Img className="core-trailer-view-logo" srcs={logo} trim fallback={<span className="core-trailer-view-name">{game.name}</span>} />
-        : <span className="core-trailer-view-name">{game.name}</span>}
+      {/* 4.1.0 (his 4.0.1 tour 37): the name stands there until its logo is really in, so a logo that fails, or never answers,
+          leaves the name and not an empty corner. */}
+      {marked !== game.id && <span className="core-trailer-view-name">{game.name}</span>}
+      {logo.length > 0 && <Img key={game.id} className="core-trailer-view-logo" srcs={logo} trim fallback={null} onLoad={() => setMarked(game.id)} />}
       <span className="core-trailer-view-press">{t("Press any button")}</span>
     </div>
     <span className="core-trailer-view-line" aria-hidden="true"><i /></span>

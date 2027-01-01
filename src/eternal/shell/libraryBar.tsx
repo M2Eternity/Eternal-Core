@@ -133,8 +133,3 @@ export function useBarLead(commit: (index: number) => void, count: number, off: 
   const cancel = () => { window.clearTimeout(timer.current); setLead(null); };
   return { lead, step, cancel };
 }
-
-/** The grid's heading when counts are on: "Steam · 1,690 games" (the count left the bar). */
-export function CoreLibraryCount({ name, line }: { name: string; line: string }) {
-  return <div className="core-library-count"><b>{name}</b><span>{line}</span></div>;
-}

@@ -63,7 +63,3 @@ html[data-pointer-navigation]:not(.core-aster-mode) .filter-rail[data-core-bar] 
 }
 :root.core-anim-hold .filter-rail[data-core-bar] button.filter > .core-bar-name > span { animation: none; }
 :root:not(.core-aster-mode) .filter-rail[data-core-bar] button.filter { z-index: 1; }
-/* The grid's heading when counts are on: "Steam  1,690 games". */
-.core-library-count { display: flex; align-items: baseline; gap: .75rem; margin: 0 0 .25rem; }
-.core-library-count > b { font-size: 1.1875rem; font-weight: 700; color: #f4f4f1; }
-.core-library-count > span { font-size: .9375rem; font-weight: 650; color: rgb(244 244 241 / .56); }

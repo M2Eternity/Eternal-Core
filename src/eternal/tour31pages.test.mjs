@@ -14,15 +14,11 @@ test("J1: Talk's pane no longer cuts the focus ring of the card at its top-left"
   for (const rule of talk) assert.doesNotMatch(rule, /overflow: hidden/, rule);
 });
 
-test("L1: Other stores' filter is Core's small pill filter; the chosen chip never draws the focus ring", () => {
-  const css = plain(read("./library-stores.css"));
-  assert.match(read("./libraryStores.tsx"), /import "\.\/library-stores\.css";/);
-  assert.match(css, /\.core-store-filter \.filter-rail button\.filter \{[^}]*font-size: 1\.6rem/);
-  const active = css.match(/\.core-store-filter \.filter-rail button\.filter\.is-active \{[^}]*\}/)[0];
-  assert.match(active, /box-shadow: none/);
-  assert.match(css, /button\.filter:is\(\.is-focused, :focus-visible\) \{[^}]*--ui-focus-ring/);
-  assert.match(css, /\.library-head > \.core-store-filter \{ margin-bottom: 1\.25rem; \}/);
-  for (const rule of css.split("}").map((r) => r.trim()).filter(Boolean)) assert.match(rule, /^:root:not\(\.core-aster-mode\)/, rule.slice(0, 60));
+test("L1: Other stores' store is picked in Sort and filter (4.1.0), with no row of chips over the covers", () => {
+  const library = read("../views/Library.tsx");
+  assert.doesNotMatch(library, /core-store-filter/);
+  assert.match(library, /<SortSheet\b/);
+  assert.match(read("./sorting/SortSheet.tsx"), /store/);
 });
 
 test("L2: Epic items that aren't games are left out in Rust, and logged", () => {

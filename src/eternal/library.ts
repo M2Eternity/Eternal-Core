@@ -1,9 +1,8 @@
 // Core's Library tabs (Vonn, 1.1.0 tour, 19 Dec): Steam is the main store, so its collection leads and is the
 // one the Library opens on. 1.3.0 (Vonn, 1.2.0 tour): Steam, Favorites (always shown), VR, Complete (100% of
 // achievements, with the Mastery edge), Installed, Other stores. Every other store (Xbox, Game Pass, Epic, GOG, ...)
-// is one "Other stores" collection with a store filter inside it (Aster's FilterRibbon on LT/RT), instead of
-// a tab per store. Library.tsx calls coreLibraryCollections(...) and renders <CoreStoreFilter> (Core hooks).
-import { create } from "zustand";
+// is one "Other stores" collection, instead of a tab per store; its store is picked in Sort and filter (4.1.0, board M41Sort;
+// L2 and R2 changed it before, and jump by letter now). Library.tsx calls coreLibraryCollections(...) (Core hook).
 import { libraryIcons } from "../components/libraryIcons";
 import type { Game, Source } from "../types";
 import { isVrGame } from "./vr";
@@ -28,12 +27,6 @@ export const OTHER_STORES = "others";
 export const VR_TAB = "core-vr";
 export const COMPLETE_TAB = "core-complete";
 export const ALL_STORES = "all";
-
-/** Which store the Other stores collection shows; kept while Core runs. */
-export const useCoreStoreFilter = create<{ value: string; set: (value: string) => void }>((set) => ({
-  value: ALL_STORES,
-  set: (value) => set({ value }),
-}));
 
 // Tabler's "Building Store (Outline)", verbatim from assets/shortcuts/icon-catalog.json, for the collection's tab.
 libraryIcons[OTHER_STORES] = ["Building Store (Outline)", 0, [["M3 21l18 0"], ["M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"], ["M5 21l0 -10.15"], ["M19 21l0 -10.15"], ["M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"]]];

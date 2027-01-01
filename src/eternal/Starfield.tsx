@@ -2,6 +2,7 @@
 // black shows (Vonn's override, docs/eternal/DESIGN.md). Based on Gemini's corrected component
 // (19 Dec 2026), with one drawing loop only, Aster's real game and video state, and Core settings.
 import { useEffect, useRef, useState } from "react";
+import { useBarTone } from "./shell/barTone";
 import { create } from "zustand";
 import { useFilmOnScreen } from "./streams/pipHome";
 import { useEternal } from "./settings";
@@ -263,7 +264,10 @@ export function CoreStarfield() {
     return () => useStarStack.setState((state) => ({ ids: state.ids.filter((entry) => entry !== id) }));
   }, [id]);
   const covered = useStarStack((state) => state.ids.length > 0 && state.ids[state.ids.length - 1] !== id);
+  const marker = useRef<HTMLElement>(null);
+  useBarTone(marker); // Core 4.1.0 (his 4.0.1 tour 9 and 34): the top bar's letters follow the picture under them
   return <>
+    <i ref={marker} hidden />
     <Starfield enabled={enabled} density={density} paused={held || covered} backdrop={oled ? "#000000" : "#0b0b0c"} />
     <LaunchDress />{/* 3.4.0 (board M33Launch): launch day's art behind the stars, Home only */}
     <CanonSky />{/* 1.4.0: Canon Events' snow over the stars (motion/canon.tsx) */}
