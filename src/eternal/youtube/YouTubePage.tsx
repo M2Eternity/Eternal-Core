@@ -159,7 +159,7 @@ function YouTubePageInner({ active }: { active: boolean }) {
     sound.move();
     goTo(next);
   }, Layer.view + 1, live && (tab !== "all" || !!sub));
-  useHints(tab === "all" && !sub ? [["a", "Open YouTube"], [["lb", "rb"], "Tabs"]] : sub ? [["a", "Play"], ["x", "Options"], ["b", "Back"]] : [["a", current ? "Play" : "Open"], ["x", "Options"], ["menu", "Your rows"], [["lb", "rb"], "Tabs"]], Layer.view + 1, live);
+  useHints(tab === "all" && !sub ? [["a", "Open YouTube"], [["lb", "rb"], "Tabs"]] : sub ? [["a", "Play"], ["x", "Options"], ["b", "Back"]] : [["a", current ? "Play" : "Open"], ["x", "Options"], ["menu", "More"], [["lb", "rb"], "Tabs"]], Layer.view + 1, live);
 
   const empty = (() => {
     if (sub) return sub.failed ? t("YouTube didn't hand this page over just now.") : sub.kind === "channel" ? sub.page ? rows.length ? null : t("No videos here yet.") : t("Reading the channel…")

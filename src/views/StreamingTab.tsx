@@ -62,7 +62,7 @@ import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
 import { markPosterOpen, neighbours, usePosterOpen, warmWide } from "../eternal/streams/posterOpen";
 import "../eternal/streams/poster-open.css";
 import type { TopMark } from "../eternal/streams/top10Rules";
-import { followShows, freshShow, NEW_EPISODES_ROW, useShowEpisodes } from "../eternal/streams/showEpisodes";
+import { followShows, freshShow, NEW_EPISODES_ROW, newEpisodesTitle, useShowEpisodes } from "../eternal/streams/showEpisodes";
 import { splitFresh } from "../eternal/streams/episodesLeftRules";
 import { backClears, didYouMean } from "../eternal/streams/searchRules";
 import { carryOnPick } from "../eternal/streams/busyRules";
@@ -2689,7 +2689,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           {!route && section === "home" && <>
             {/* Core 3.5.0 (note 25): no count of titles beside Continue watching. */}
             {recent.length > 0 && rail(c("Continue watching"), "history", recent, undefined, true)}
-            {resting.length > 0 && rail(c("New episodes"), NEW_EPISODES_ROW, resting)}{/* Core 4.1.0 (item 22) */}
+            {resting.length > 0 && rail(newEpisodesTitle(), NEW_EPISODES_ROW, resting)}{/* Core 4.1.0 (item 22) */}
             {/* Core 4.0.0 (drawing 71): the two new rows under Continue watching */}
             {core && fitItems.length > 0 && <TimeFitRow row={fitShown} chipFocus={rowFocus(active, focused, FIT_CHIPS, homeRailId)}
               cardFocus={rowFocus(active, focused, FIT_ROW, homeRailId)} onPick={pickFit} onFocusId={focusCard} onOpen={openCard} />}

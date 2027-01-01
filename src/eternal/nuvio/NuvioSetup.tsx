@@ -165,7 +165,7 @@ export function NuvioSetup({ onClose, start }: { onClose: () => void; start?: St
   // In the page's own popup place, so Core's keyboard (one step higher there) comes up over it.
   return createPortal(<motion.div className="core-nv-page" role="dialog" aria-modal="true" aria-label={t("Nuvio")} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: SEC.base } }} exit={{ opacity: 0 }}>
     <CoreStarfield />
-    <div className="core-nv-frame">
+    <div className={`core-nv-frame${typing ? " is-typing" : ""}`}>
       <span className="core-nv-crumb">{t("Stremio · Setting up")}</span>
       <h2>{t(titleOf[step])}</h2>
       <div className="core-nv-steps" aria-label={t("Step {n} of 3", { n: number + 1 })}>{STEPS.map((name, index) => <i key={name} className={index === number ? "is-now" : index < number ? "is-past" : ""} />)}</div>
@@ -192,7 +192,7 @@ function Crossing({ pictures, done, total, reduced }: { pictures: string[]; done
   return <div className="core-nv-cross">
     <div className="core-nv-side"><b>{t("Stremio")}</b></div><div className="core-nv-side is-there"><b>{t("Nuvio")}</b></div>
     {!reduced && row.map((poster, index) => { const share = crossed(index, row.length, done, total || 1);
-      return <span key={poster + index} style={{ "--i": index } as React.CSSProperties}><img src={poster} alt="" /><img className="is-copy" src={poster} alt="" style={{ transform: `translateX(${share * 100}%)`, opacity: share > 0 ? 1 : 0 }} /></span>; })}
+      return <span key={poster + index} style={{ "--i": index } as React.CSSProperties}><img src={poster} alt="" /><b className="is-copy" style={{ transform: `translateX(${share * 100}%)`, opacity: share > 0 ? 1 : 0 }}><img src={poster} alt="" /></b></span>; })}
     <div className="core-nv-number"><strong>{done.toLocaleString()}</strong><small>{total ? t("of {n}", { n: total.toLocaleString() }) : t("Counting")}</small></div>
   </div>;
 }
