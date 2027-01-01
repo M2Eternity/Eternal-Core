@@ -21,26 +21,43 @@ const KEEP: Duration = Duration::from_secs(6 * 3600);
 pub struct AllPrices {
     pub itad: Option<super::itad::Prices>,
     pub ggdeals: Option<super::ggdeals::Prices>,
-    /// Core 2.0.0: CheapShark's Steam-key shops, only when IsThereAnyDeal isn't set up (no key needed).
+    /// CheapShark's Steam-key shops (no key needed). 4.1.0: always asked, beside IsThereAnyDeal.
     pub cheapshark: Option<super::cheapshark::Prices>,
     /// A service that answered with a problem (a key it didn't accept, no answer), in plain words.
     pub problems: Vec<String>,
 }
 
-/// Every service at once; any can be missing (no key, game unknown, no answer). Core 2.1.0: IsThereAnyDeal is the
-/// default; CheapShark stands in when its key isn't set or it doesn't answer. gg.deals (with its key) gives only
-/// its lowest key-shop price, shown with its credit on Buy's "Compare key sites" row.
+/// Every service at once; any can be missing (no key, game unknown, no answer). Core 4.1.0 (his 4.0.1 tour, item 21: no shop
+/// was offered all evening, and nothing said why): IsThereAnyDeal and CheapShark are both asked, every time, where CheapShark
+/// only stood in for the other; a check that fails says so in `problems`, and each one leaves one line in the log (what each
+/// service answered, never a key). gg.deals (with its key) gives only its lowest key-shop price, shown with its credit on
+/// Buy's "Compare key sites" row.
 pub async fn prices(appid: u32, country: &str) -> AllPrices {
-    let has_itad = super::vault::get("itad-key").is_some(); // only whether it's there matters here
-    let (itad, ggdeals) = futures::join!(super::itad::prices(appid, country), super::ggdeals::prices(appid, country));
+    let began = Instant::now();
+    let has = |name: &str| super::vault::get(name).is_some(); // only whether a key is there matters here
+    let (has_itad, has_gg) = (has("itad-key"), has("ggdeals-key"));
+    let (itad, ggdeals, cheapshark) = futures::join!(super::itad::prices(appid, country), super::ggdeals::prices(appid, country), super::cheapshark::prices(appid));
+    let line = [
+        said("IsThereAnyDeal", has_itad, &itad, |found| found.stores.len()), said("CheapShark", true, &cheapshark, |found| found.stores.len()),
+        said("gg.deals", has_gg, &ggdeals, |found| usize::from(found.keys.is_some())),
+    ].join(", ");
+    crate::log::info(&format!("[core:store] price check for app {appid}: {line} ({} ms)", began.elapsed().as_millis()));
     let mut problems = Vec::new();
-    let itad_failed = has_itad && itad.is_err();
-    let itad = itad.unwrap_or_else(|problem| { problems.push(problem); None });
-    let ggdeals = ggdeals.unwrap_or_else(|problem| { problems.push(problem); None });
-    let cheapshark = if !has_itad || itad_failed {
-        super::cheapshark::prices(appid).await.unwrap_or_else(|problem| { problems.push(problem); None })
-    } else { None };
-    AllPrices { itad, ggdeals, cheapshark, problems }
+    AllPrices { itad: kept_or(itad, &mut problems), cheapshark: kept_or(cheapshark, &mut problems), ggdeals: kept_or(ggdeals, &mut problems), problems }
+}
+
+fn kept_or<T>(answer: Result<Option<T>, String>, problems: &mut Vec<String>) -> Option<T> {
+    answer.unwrap_or_else(|problem| { problems.push(problem); None })
+}
+
+/// Pure: one service's part of the log line.
+fn said<T>(service: &str, asked: bool, answer: &Result<Option<T>, String>, shops: impl Fn(&T) -> usize) -> String {
+    match answer {
+        _ if !asked => format!("{service} not set up"),
+        Err(problem) => format!("{service} failed ({problem})"),
+        Ok(None) => format!("{service} doesn't know the game"),
+        Ok(Some(found)) => match shops(found) { 0 => format!("{service} no shop"), 1 => format!("{service} 1 shop"), n => format!("{service} {n} shops") },
+    }
 }
 
 // ---- DLC ----------------------------------------------------------------------------------------
@@ -192,6 +209,19 @@ pub async fn list(list: &str, tag: Option<u32>, start: u32, sort: &str, deck: bo
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn each_price_check_leaves_one_plain_line() {
+        let count = |found: &Vec<u8>| found.len();
+        assert_eq!(super::said("IsThereAnyDeal", false, &Ok(None), count), "IsThereAnyDeal not set up");
+        assert_eq!(super::said("CheapShark", true, &Ok(Some(vec![1, 2])), count), "CheapShark 2 shops");
+        assert_eq!(super::said("CheapShark", true, &Ok(Some(vec![])), count), "CheapShark no shop");
+        assert_eq!(super::said("CheapShark", true, &Err::<Option<Vec<u8>>, _>("Couldn't reach CheapShark".into()), count), "CheapShark failed (Couldn't reach CheapShark)");
+        assert_eq!(super::said("gg.deals", true, &Ok(None), count), "gg.deals doesn't know the game");
+        let mut problems = Vec::new();
+        assert_eq!(super::kept_or(Err::<Option<u8>, _>("no answer".into()), &mut problems), None);
+        assert_eq!(problems, ["no answer"]);
+    }
 
     #[test]
     fn a_package_on_sale_with_every_dlc_counts_as_all_dlc() {
