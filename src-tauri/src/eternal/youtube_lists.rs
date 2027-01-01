@@ -245,6 +245,7 @@ fn window(app: &AppHandle, first: &str) -> Option<WebviewWindow> {
     crate::eternal::window_lookup::main_window(app)?;
     let profile = crate::paths::get().webview(crate::eternal::youtube_tv::SHARED_PROFILE);
     std::fs::create_dir_all(&profile).ok()?;
+    let _making = super::hidden_view::making("YouTube's lists page"); // Core 4.1.0 (item 27): named for the watch
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(first.parse().ok()?));
     // The same process options as the other windows on this profile, or WebView2 refuses a second environment.
     let builder = match crate::login_window::browser_args(app) { Some(args) => builder.additional_browser_args(args), None => builder };
