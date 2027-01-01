@@ -18,8 +18,9 @@ $work = Join-Path $env:RUNNER_TEMP ('start-check-' + [guid]::NewGuid().ToString(
 New-Item -ItemType Directory -Force "$work\temp" | Out-Null
 $unpack = Start-Process msiexec.exe -ArgumentList '/a', "`"$((Resolve-Path $Msi).Path)`"", '/qn', "TARGETDIR=`"$work\app`"" -Wait -PassThru
 if ($unpack.ExitCode -ne 0) { throw "the MSI didn't unpack ($($unpack.ExitCode))" }
-$exe = (Get-ChildItem "$work\app" -Recurse -Filter Core.exe | Select-Object -First 1).FullName
-if (-not $exe) { throw 'no Core.exe in the MSI' }
+# The app is by far the largest program in it that isn't a tool it carries; its own name is Core.exe or aster.exe.
+$exe = (Get-ChildItem "$work\app" -Recurse -Filter *.exe | Where-Object { $_.Name -in 'Core.exe', 'aster.exe' } | Select-Object -First 1).FullName
+if (-not $exe) { Get-ChildItem "$work\app" -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }; throw "the app isn't in the MSI" }
 
 $root = Join-Path $env:LOCALAPPDATA 'Aster'
 $folder = Join-Path $root 'Cache\Core Rollback'
