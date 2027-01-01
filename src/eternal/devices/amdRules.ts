@@ -14,6 +14,21 @@ export function newestWords(newest: AmdNewest | null, checking: boolean): { valu
   return { value: "Not known", detail: "AMD's page couldn't be read and Windows Update offers no AMD driver" };
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Core 4.1.0 (drawing 110): "You have 26.11.1, from November". The driver's date is Windows' own, "11-20-2026". */
+export function youHave(version: string | null, date: string | null | undefined, t: (text: string, values?: Record<string, string>) => string): string {
+  if (!version) return "";
+  const month = MONTHS[Number(/^(\d{1,2})[-/.]/.exec(date ?? "")?.[1]) - 1];
+  return month ? t("You have {version}, from {month}", { version, month: t(month) }) : t("You have {version}", { version });
+}
+
+/** Core 4.1.0 (drawing 110, in its smaller form: docs/eternal/core-4.1.0/devices.md): a newer driver is known, so the row's press
+ *  opens AMD's app, which installs it while Core follows along. Anything else, and while it is being followed: the row looks again. */
+export function updateReady(newest: AmdNewest | null, checking: boolean, following: boolean): string | null {
+  return !checking && !following && newest?.source === "amd" && !newest.upToDate && newest.version ? newest.version : null;
+}
+
 // ——— Core 4.0.0 (his 3.5.0 tour, item 22: "no way to tell if amd drivers are updating") ———
 // After he opens AMD Software from Core, the row follows along (src-tauri/src/eternal/amd_driver.rs `Watch`). AMD shares no
 // percentage, so the row never shows one.

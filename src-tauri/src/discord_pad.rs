@@ -22,7 +22,7 @@ impl State {
             let microphone = chosen && pad_audio::microphone_state(app).is_ok();
             let speaker = speaker && crate::guide::dualsense_wireless();
             if !microphone { rest(); }
-            pad_audio::speaker(speaker);
+            if crate::eternal::aster_guards::DUALSENSE_SPEAKER_IN_CALLS { pad_audio::speaker(speaker); } // Core 4.1.0
             self.now = json!({ "chosen": chosen, "microphone": microphone, "speaker": speaker });
         }
         &self.now
@@ -63,7 +63,7 @@ pub(super) fn told(app: &AppHandle, text: &str) -> bool {
 /// The page is gone or loaded again: whoever comes next asks again.
 pub(super) fn over() {
     rest();
-    pad_audio::speaker(false);
+    if crate::eternal::aster_guards::DUALSENSE_SPEAKER_IN_CALLS { pad_audio::speaker(false); } // Core 4.1.0
 }
 
 fn post(app: &AppHandle, text: String) {

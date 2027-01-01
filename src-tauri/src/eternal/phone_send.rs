@@ -194,7 +194,7 @@ pub fn same_network(peer: IpAddr, nic: &Nic) -> bool {
 }
 
 #[cfg(windows)]
-fn adapters() -> (Vec<Nic>, Option<u32>) {
+pub(crate) fn adapters() -> (Vec<Nic>, Option<u32>) {
     use windows_sys::Win32::NetworkManagement::IpHelper::{GetBestInterface, GetIfEntry, GetIpAddrTable, IF_OPER_STATUS_CONNECTED,
         IF_OPER_STATUS_OPERATIONAL, MIB_IFROW, MIB_IPADDRROW_XP, MIB_IPADDRTABLE};
     const DISCONNECTED: u16 = 0x0008;
@@ -229,7 +229,7 @@ fn adapters() -> (Vec<Nic>, Option<u32>) {
 }
 
 #[cfg(not(windows))]
-fn adapters() -> (Vec<Nic>, Option<u32>) {
+pub(crate) fn adapters() -> (Vec<Nic>, Option<u32>) {
     // Core runs on Windows; elsewhere (tests, a developer's machine) the address of the way out stands in for Wi-Fi.
     let address = std::net::UdpSocket::bind("0.0.0.0:0").ok()
         .and_then(|socket| socket.connect("192.0.2.1:9").ok().and_then(|_| socket.local_addr().ok()))

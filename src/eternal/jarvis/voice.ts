@@ -8,6 +8,7 @@ import { api, isTauri } from "../../api";
 import { claimGameThemePreview } from "../../gameThemePreviewAudio";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
+import { hushPad, padSpeaks, sayOnPad } from "../system/padTalk"; // 4.1.0
 import { haConfigured } from "../system/homeAssistant";
 
 type Spoken = { mime: string; audio: string; ms: number };
@@ -51,6 +52,7 @@ export function stopSpeaking() {
   const current = playing;
   playing = null;
   if (!current) return;
+  hushPad(); // 4.1.0: he may be speaking from the DualSense
   current.audio.pause();
   current.audio.removeAttribute("src");
   URL.revokeObjectURL(current.url);
@@ -93,6 +95,15 @@ export async function speakHome(text: string): Promise<boolean> {
     void Promise.race([lease.ready, new Promise((done) => window.setTimeout(done, 1200))]).then(() => {
       if (playing?.audio !== audio) return;
       duck(true);
+      // 4.1.0 (drawing 118): from the DualSense's speaker when he switched that on; if the pad doesn't take it, from the TV as always.
+      if (padSpeaks()) {
+        started = true;
+        void sayOnPad(spoken!.audio).then((said) => {
+          if (playing?.audio !== audio) return;
+          if (said) { log("spoke from the DualSense"); stopSpeaking(); } else void audio.play().catch(() => { if (playing?.audio === audio) stopSpeaking(); });
+        });
+        return;
+      }
       audio.play().then(() => { started = true; log(`speaking in home's voice (ready in ${spoken!.ms} ms)`); },
         (error) => { if (playing?.audio !== audio) return; log(`home's audio didn't play: ${String(error).slice(0, 80)}`, "warn"); stopSpeaking(); }); // a newer answer stopped it
     });

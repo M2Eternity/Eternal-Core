@@ -36,7 +36,7 @@ function shell() {
     markActivity() {}, wake: () => false, textEntryBlocksHome: () => false, prepareControlFeedback: () => undefined,
     window, inputWindow: window, soundRevision: () => 0, sound: new Proxy({}, { get: () => () => {} }),
     sendHaptic() {}, coreNavigated() {}, SOUND_FOR: {}, HAPTIC_CUES: {}, coreNintendoSwap: false, padOwnership: {},
-    lastPadHome: null, SAME_HOME_PRESS: 650, coreHomePress: undefined, onHome() {}, dispatching: undefined, routed: null,
+    lastPadHome: null, SAME_HOME_PRESS: 650, coreHomePress: undefined, corePadPressed: undefined, onHome() {}, dispatching: undefined, routed: null,
   };
   const api = runInNewContext(script + "\n({ dispatch, topPriority, setCoreShellButtons, coreLiftNext, coreLiftCancel, liftOnRegister, liftOnUnregister, orderedEntries })", context);
   const add = (name, priority, handler = () => "silent", passThrough = false) => {

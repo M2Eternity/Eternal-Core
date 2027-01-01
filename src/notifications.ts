@@ -280,6 +280,10 @@ function decodedNotice(output: AudioContext, url: string) {
   return decoded;
 }
 
+/** Core 4.1.0: the DualSense's speaker, when he switched that on (eternal/system/padTalk.ts). True: it played there. */
+let coreNoticeSpeaker: ((sound: AudioBuffer, volume: number) => Promise<boolean>) | undefined;
+export function setCoreNoticeSpeaker(speaker: typeof coreNoticeSpeaker) { coreNoticeSpeaker = speaker; }
+
 async function playNotice(theme: NoticeTheme, kind: string, volume: number) {
   const pack = `./assets/notifications/${theme}/`;
   const sound = noticeSounds[`${pack}${kind}.wav`] ?? noticeSounds[`${pack}system.wav`];
@@ -294,6 +298,7 @@ async function playNotice(theme: NoticeTheme, kind: string, volume: number) {
     const resume = output.state === "running" ? Promise.resolve() : output.resume();
     const [buffer] = await Promise.all([decodedNotice(output, sound), resume]);
     if (output.state !== "running") return;
+    if (await coreNoticeSpeaker?.(buffer, volume / 100)) return; // Core 4.1.0
     const source = output.createBufferSource();
     source.buffer = buffer;
     const gain = output.createGain();

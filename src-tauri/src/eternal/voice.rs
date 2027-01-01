@@ -386,7 +386,7 @@ pub(crate) fn start(app: &AppHandle, source: &str, auto: Option<Auto>) -> Result
         finish(app, &turn, engine, Some(Reason::Muted), Some("Your mic is muted".into()));
         return Err("Your mic is muted".into());
     }
-    let guess = mic.device;
+    let guess = if engine == Engine::Core && super::pad_talk::in_use() { Some("DualSense".into()) } else { mic.device }; // Core 4.1.0
     crate::log::info(&format!("[core:voice] listening ({source}, {} engine{})", engine.as_str(),
         match auto { Some(a) if a == FOLLOW => ", ends by itself: follow-up", Some(_) => ", ends by itself: dictation", None => "" }));
     tell(app, Heard::Preparing { mic: guess.clone(), turn: id });
@@ -465,7 +465,7 @@ fn interim_words(app: &AppHandle, turn: &Arc<Turn>, mut samples: Vec<f32>) {
 fn run_core(app: &AppHandle, turn: &Arc<Turn>, guess: Option<String>, started: mpsc::Sender<Started>, auto: Option<Auto>) {
     let _com = capture::platform::Com::join();
     model::warm_up();
-    let mut mic = match capture::platform::open() {
+    let mut mic = match super::pad_talk::open() { // Core 4.1.0: the DualSense over Bluetooth while it is first
         Ok(mic) => mic,
         Err(failure) => {
             let (reason, detail) = open_detail(failure.reason, guess.as_deref());
@@ -475,7 +475,7 @@ fn run_core(app: &AppHandle, turn: &Arc<Turn>, guess: Option<String>, started: m
             return;
         }
     };
-    let name = mic.name.clone().or(guess);
+    let name = mic.name().or(guess);
     let mut take = Take::new(CAP_SECS);
     let mut meter = capture::Meter::default();
     let mut chunk = Vec::with_capacity(4096);

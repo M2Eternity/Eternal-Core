@@ -67,8 +67,9 @@ export const ASTER_COMPRESSION: boolean = false;
  *  say. RecompLauncher comes in. Asked by storeSwitchRules.ts `storeHidden` and Settings.tsx. */
 export const ASTER_LAUNCHERS_OFF: readonly string[] = ["hydra", "kryoto", "ascendara"];
 
-/** The DualSense's microphone and speaker in calls over Bluetooth (Settings › Audio, two rows). Off until tried on Vonn's PC:
- *  SDL 3.4.16 reads the microphone's sound as buttons and sticks (Settings.tsx). */
+/** The DualSense's microphone and speaker in calls over Bluetooth (Settings › Audio, two rows). Aster's rows stay
+ *  hidden: Core has its own two switches on Settings › Audio › Microphones (system/padTalk.ts), shown only when the SDL that is
+ *  loaded is Core's build. Its microphone goes to calls too; its speaker never does (Settings.tsx). */
 export const DUALSENSE_CALL_AUDIO: boolean = false;
 
 /** Aster 1.4 lowers every other sound while a friend speaks, on unless switched off. In Core it starts off, with the same

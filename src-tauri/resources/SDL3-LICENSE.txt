@@ -16,3 +16,6 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
+
+Core's SDL3.dll is an altered build of SDL 3.4.16 when SDL_GetRevision says "core-dualsense-mic-1": a DualSense's
+microphone reports over Bluetooth are not read as buttons. The change: src-tauri/resources/SDL3-core.patch in Core's source.

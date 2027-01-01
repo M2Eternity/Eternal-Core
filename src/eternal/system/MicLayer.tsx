@@ -14,6 +14,7 @@ import { hungLeft } from "../shell/dropRules";
 import { useReducedMotionSetting } from "../shell/marks";
 import { tellMicAuto, useMic, watchMic } from "./mic";
 import { tellMicOrder, watchMicSwitch } from "./mics"; // Core 3.2.0 (M32Mics)
+import { watchPadSpeaker } from "./padTalk"; // Core 4.1.0 (M41DualSense)
 import { MicOffIcon } from "./micBadge";
 import "./mic.css";
 import { CURVE, SEC } from "../look/motion";
@@ -23,7 +24,7 @@ export function MicLayer() {
   const auto = useEternal("controllerMic");
   const order = useEternal("micOrder");
   const pick = useEternal("micPick");
-  useEffect(() => { watchMic(); watchMicSwitch(); }, []);
+  useEffect(() => { watchMic(); watchMicSwitch(); watchPadSpeaker(); }, []);
   // 3.2.0: his order and his pick reach Rust before the switch is turned on, so the first choice is already his.
   useEffect(() => { tellMicOrder(order, pick); }, [order, pick]);
   useEffect(() => { tellMicAuto(auto); }, [auto]);

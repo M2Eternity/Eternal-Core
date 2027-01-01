@@ -309,6 +309,14 @@ export interface EternalSettings {
   micOrder?: string[];
   /** Core 3.2.0 (M32Mics): "Always use this one": the Windows id of the mic he picked, which wins over the order. */
   micPick?: string | null;
+  /** Core 4.1.0 (drawing 118): the DualSense's microphone and speaker over Bluetooth, for Jarvis. Both off at first
+   *  (src-tauri/src/eternal/pad_talk.rs). */
+  padMic?: boolean;
+  padSpeaker?: boolean;
+  /** Core 4.1.0 (drawing 113): what each button of his Sofabaton remote does, where he changed it (remote/remoteRules.ts). */
+  remoteButtons?: Record<string, string>;
+  /** Core 4.1.0 (drawing 120): "Play anyway", per game: the Windows parts not to ask about again. */
+  partsPlayAnyway?: Record<string, string[]>;
   /** Core 3.2.0 (M32Party): turn friends down in a Discord call while he talks to Jarvis and while Jarvis answers (the
    *  Discord card's switch in Control Center). On by default. */
   partyTurnDown?: boolean;
@@ -620,6 +628,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   guitar: {},
   micOrder: [],
   micPick: null,
+  padMic: false,
+  padSpeaker: false,
+  remoteButtons: {},
+  partsPlayAnyway: {},
   partyTurnDown: true,
   partyVolumes: {},
   homeLights: {},

@@ -10,13 +10,14 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
-import { Glyph } from "../../components/Glyph";
 import { Layer, useInput } from "../../input";
 import { pagePopupHost } from "../../surface";
 import { pressOrHold } from "../controls/hold";
 import { meaningOf } from "../controls/map";
 import { fillStyle, CURVE, SEC } from "../look/motion";
-import { eternalSettings, setEternal } from "../settings";
+import { eternalSettings, setEternal, useEternal } from "../settings";
+import { PadTry } from "./PadTry"; // Core 4.1.0
+import { refreshPadTalk, usePadTalk } from "./padTalk"; // Core 4.1.0
 import { useReducedMotionSetting } from "../shell/marks";
 import { Starfield } from "../Starfield";
 import { OptionsSheet, type SheetRow } from "../ui/OptionsSheet";
@@ -32,6 +33,7 @@ const ICONS = {
   other: icon(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M6 11a6 6 0 0 0 12 0M12 17v4" /></>),
   phone: icon(<><rect x="6.5" y="2.5" width="11" height="19" rx="2.8" /><path d="M10.5 18.5h3" /></>),
   play: icon(<path d="M7 4v16l13-8z" />),
+  speaker: icon(<><path d="M4 10v4h3.5L12 18V6L7.5 10z" /><path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10" /></>),
   check: icon(<path d="m5 12.5 4.5 4.5L19 7.5" />),
   sort: icon(<path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4" />),
 };
@@ -81,7 +83,24 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
   };
   useEffect(() => { refresh(); const timer = window.setInterval(refresh, 2500); return () => window.clearInterval(timer); }, []);
   const rows = list?.rows ?? [];
-  const at = Math.min(focus, Math.max(0, rows.length - 1));
+  // Core 4.1.0 (drawing 118): under the list, the DualSense without a cable: two switches and the trial.
+  const pad = usePadTalk((state) => state.pad);
+  const saying = usePadTalk((state) => state.saying);
+  const padMic = useEternal("padMic"), padSpeaker = useEternal("padSpeaker");
+  const [trying, setTrying] = useState(false);
+  const padRows = pad?.ready && (pad.wireless || padMic || padSpeaker) ? 3 : 0;
+  const last = rows.length + padRows - 1;
+  const at = Math.min(focus, Math.max(0, last));
+  const padAt = at - rows.length;
+  useEffect(() => { void refreshPadTalk(); const timer = window.setInterval(() => void refreshPadTalk(), 4000); return () => window.clearInterval(timer); }, []);
+  // A longer list follows the highlight.
+  const listBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { listBox.current?.querySelector(".is-focused")?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }, [at, padRows, reduced]);
+  const padPress = (index: number) => {
+    if (index === 0) void setEternal({ padMic: !padMic }).then(refresh);
+    else if (index === 1) void setEternal({ padSpeaker: !padSpeaker });
+    else setTrying(true);
+  };
   const live = rows.find((row) => row.live) ?? null;
 
   const saveOrder = (next: string[]) => {
@@ -113,21 +132,21 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
       return "silent";
     }
     if (action === "up" || action === "down") {
-      if (!rows.length) return "edge";
       const next = at + (action === "up" ? -1 : 1);
-      if (next < 0 || next >= rows.length) return "edge";
+      if (next < 0 || next > last) return "edge";
       setFocus(next);
       return;
     }
     if (meaning === "back") { onClose(); return; }
     if (meaning === "search") { if (!repeat) hear(); return; }
+    if (padRows && padAt >= 0) { if (meaning === "select" && !repeat) padPress(padAt); return "silent"; }
     if (meaning === "options") { if (rows[at]) setSheet(rows[at]); return "silent"; }
     if (meaning === "select" && rows[at]) {
       pressOrHold(action, origin, { tap: () => setSheet(rows[at]), hold: () => setMoving(at), where: "microphones" });
       return "silent";
     }
     return "silent";
-  }, Layer.modal + 1, !sheet);
+  }, Layer.modal + 1, !sheet && !trying);
 
   const sheetAt = sheet ? rows.findIndex((row) => row.id === sheet.id) : -1;
   const sheetRows: SheetRow[] = !sheet ? [] : [
@@ -150,7 +169,7 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
     </header>
     <p className="core-mics-intro">{t("The first one that's ready is the one in use")}</p>
     <div className="core-mics-body">
-      <div className="core-mics-list" role="list">
+      <div ref={listBox} className="core-mics-list" role="list">
         {list && !rows.length && <div className="core-mics-empty">
           <strong>{t("No microphone yet")}</strong>
           <span>{t("Plug one in, or the DualSense's cable, and it shows up here.")}</span>
@@ -165,6 +184,18 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
             <span className={`core-mics-state is-${word.toLowerCase().replace(/\s+/g, "-")}`}>{t(word)}</span>
           </div>;
         })}
+        {padRows > 0 && <>
+          <h2 className="core-mics-sub">{t("DualSense, without a cable")}</h2>
+          <p className="core-mics-subline">{padMic || padSpeaker ? t("With the cable in, nothing changes.") : t("Both start off. Turn them on once you've tried them here.")}</p>
+          {([["mic", t("Microphone"), t("For Jarvis and party chat"), padMic], ["speaker", t("Speaker"), t("Jarvis's answers and notices, near you"), padSpeaker],
+            ["try", t("Try both"), t("Say something and hear it from the controller"), null]] as const).map(([id, label, sub, on], index) =>
+            <div key={id} role="listitem" className={`core-mics-row is-pad${padAt === index ? " is-focused" : ""}`} onClick={() => padPress(index)}>
+              <span className={`core-mics-icon${id === "speaker" && saying ? " is-saying" : ""}`}>{id === "mic" ? ICONS.other : id === "speaker" ? ICONS.speaker : ICONS.play}</span>
+              <span className="core-mics-text"><b>{label}</b><small>{sub}</small></span>
+              {on === null ? <svg className="core-mics-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                : <span className={`core-mics-switch${on ? " is-on" : ""}`} role="switch" aria-checked={on}><i /></span>}
+            </div>)}
+        </>}
         {haConfigured() && <>
           <h2 className="core-mics-sub">{t("These reach Jarvis only")}</h2>
           <p className="core-mics-subline">{t("They answer where you asked. Friends never hear them.")}</p>
@@ -188,10 +219,7 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
         </div>
       </aside>
     </div>
-    <footer className="core-mics-hints">
-      {moving !== null ? <><span><Glyph b="dpad" />{t("Move")}</span><span><Glyph b="a" />{t("Put it down")}</span></>
-        : <><span><Glyph b="a" />{t("Options")}</span><span><Glyph b="y" />{t("Hear yourself")}</span><span><Glyph b="b" />{t("Back")}</span></>}
-    </footer>
+    <PadTry open={trying} onClose={() => setTrying(false)} levels={levels} />
     <OptionsSheet open={!!sheet} title={sheet ? shortName(sheet.name) : ""} context={sheet ? t(rowLine(sheet)) : undefined}
       note={t("One mute covers them all.")} sections={[{ rows: sheetRows }]} onClose={() => setSheet(null)} priority={Layer.modal + 6} />
   </motion.div>, pagePopupHost());

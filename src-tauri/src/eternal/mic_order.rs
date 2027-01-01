@@ -149,6 +149,17 @@ pub fn choose(devices: &[(String, String, bool)], auto: bool) -> (Option<String>
     (rules::preferred(&list, &order, picked.as_deref(), auto), pick_present)
 }
 
+/// Core 4.1.0 (drawing 118): whether the DualSense over Bluetooth is the first microphone ready. It is no Windows device, so the
+/// default one above is chosen without it, for every other app; Jarvis and party chat use the pad (pad_talk.rs).
+pub fn pad_first(devices: &[(String, String, bool)]) -> bool {
+    let Some((pad, _)) = super::pad_talk::candidate() else { return false };
+    let mut list = candidates(devices);
+    let id = pad.id.clone();
+    list.push(pad);
+    let (order, picked) = with(|state| (super::pad_talk::rules::order_with_pad(&state.order), state.picked.clone()));
+    rules::preferred(&list, &order, picked.as_deref(), true).as_deref() == Some(id.as_str())
+}
+
 /// How often a clip-on's receiver is listened to, and for how long.
 const PROBE_EVERY: Duration = Duration::from_secs(4);
 const PROBE_FOR: Duration = Duration::from_millis(400);

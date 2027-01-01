@@ -1,0 +1,33 @@
+SDL3.dll in Core is SDL 3.4.16 (https://github.com/libsdl-org/SDL, zlib licence) built from the official source release
+(pinned in external-binaries.json, "sdl3-source") with two changes, by scripts/eternal/build_sdl.py in the Windows build:
+1. The sound of a DualSense's microphone is not read as its buttons and sticks. This is Aster's change for SDL 3.2.26
+   (SDL3-aster.patch), moved to 3.4.16.
+2. The build says so in SDL_GetRevision ("core-dualsense-mic-1"). Core offers the microphone only when the SDL it loaded
+   says that (eternal/pad_talk.rs); with libsdl-org's own DLL the rows stay hidden.
+
+--- a/VisualC/SDL/Directory.Build.props
++++ b/VisualC/SDL/Directory.Build.props
+@@ -2,7 +2,7 @@
+ <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+   <ItemDefinitionGroup>
+     <ClCompile>
+-      <PreprocessorDefinitions>SDL_VENDOR_INFO="libsdl.org";%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <PreprocessorDefinitions>SDL_VENDOR_INFO="core-dualsense-mic-1";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+     </ClCompile>
+   </ItemDefinitionGroup>
+ </Project>
+--- a/src/joystick/hidapi/SDL_hidapi_ps5.c
++++ b/src/joystick/hidapi/SDL_hidapi_ps5.c
+@@ -1574,6 +1574,12 @@
+         return true;
+ 
+     case k_EPS5ReportIdBluetoothState:
++        // Changed for Core (not in the original SDL), after Aster's change to SDL 3.2.26: with the microphone
++        // on, its sound comes in reports with this same id, a valid CRC and type 2 in the low nibble of
++        // byte 1. They are not input.
++        if (size > 1 && (data[1] & 0x0F) == 2) {
++            break;
++        }
+         if (VerifyCRC(data, size)) {
+             return true;
+         }

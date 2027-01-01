@@ -2,10 +2,13 @@
 // micsRules.test.mjs runs them with node. Rust decides which mic is live (mic.rs with mic_order.rs); MicsPage.tsx draws it.
 
 export type MicKind = "dji" | "dualsense" | "other";
-export type MicRow = { id: string; name: string; kind: MicKind; live: boolean; silent: boolean; muted: boolean; picked: boolean; entry: string };
+export type MicRow = { id: string; name: string; kind: MicKind; live: boolean; silent: boolean; muted: boolean; picked: boolean; entry: string;
+  /** Core 4.1.0 (drawing 118): the DualSense over Bluetooth, and who else has it now. */
+  wireless?: boolean; taken?: "game" | "steam" | null };
 
 /** The word at a row's right: In use, Ready, Switched off, Muted. */
-export function stateWord(row: MicRow, allMuted: boolean): "In use" | "Ready" | "Switched off" | "Muted" {
+export function stateWord(row: MicRow, allMuted: boolean): "In use" | "Ready" | "Switched off" | "Muted" | "A game has it" | "Steam has it" {
+  if (row.taken) return row.taken === "steam" ? "Steam has it" : "A game has it";
   if (allMuted || row.muted) return "Muted";
   if (row.silent) return "Switched off";
   return row.live ? "In use" : "Ready";
@@ -14,7 +17,7 @@ export function stateWord(row: MicRow, allMuted: boolean): "In use" | "Ready" | 
 /** The plain line under a mic's name. */
 export function rowLine(row: MicRow): string {
   if (row.kind === "dji") return row.silent ? "No sound from the transmitter" : "Its receiver is in the PC";
-  if (row.kind === "dualsense") return "On its USB cable";
+  if (row.kind === "dualsense") return row.wireless ? "Without a cable" : "On its USB cable";
   if (row.picked) return "Your pick";
   return /usb/i.test(row.name) ? "USB" : "Windows' own mic";
 }
@@ -23,7 +26,7 @@ export function rowLine(row: MicRow): string {
 export function inUseLine(row: MicRow): string {
   if (row.picked) return "Your pick, always used";
   if (row.kind === "dji") return "Clipped on, sending sound";
-  if (row.kind === "dualsense") return "On its USB cable";
+  if (row.kind === "dualsense") return row.wireless ? "Without a cable" : "On its USB cable";
   return "The usual mic";
 }
 
@@ -78,4 +81,16 @@ export function pcmSamples(base64: string, decode: (text: string) => string = at
     out[i] = (value >= 0x8000 ? value - 0x10000 : value) / 32768;
   }
   return out;
+}
+
+/** 48 kHz mono as 16-bit base64, what the pad's speaker takes. */
+export function padPcm(samples: Float32Array): string {
+  const bytes = new Uint8Array(samples.length * 2);
+  for (let i = 0; i < samples.length; i++) {
+    const value = Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767) & 0xffff;
+    bytes[i * 2] = value & 0xff; bytes[i * 2 + 1] = value >> 8;
+  }
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
 }

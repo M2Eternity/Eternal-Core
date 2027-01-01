@@ -340,13 +340,15 @@ pub const ASTER_STEAM_PAD_READER: bool = false;
 /// (launcher.rs `EmulatorPad`). Off in Core: Core Control gives the emulator its virtual pad (eternal/control).
 pub const ASTER_STEAM_PAD_IN_EMULATORS: bool = false;
 
-/// Aster 1.4.0 uses a DualSense's microphone over Bluetooth for Discord (pad_audio.rs, discord_pad.rs). Not before Core ships
-/// SDL 3.4.16 with Aster's one change (resources/SDL3-aster.patch): stock SDL reads the microphone's reports as buttons and
-/// sticks. Then it still waits to be tried on his pad.
-pub const DUALSENSE_BT_MIC_READY: bool = false;
+/// Aster 1.4.0 uses a DualSense's microphone over Bluetooth for Discord (pad_audio.rs, discord_pad.rs). In Core only with the
+/// SDL that Core builds itself (resources/SDL3-core.patch: stock SDL reads the microphone's reports as buttons and sticks),
+/// asked of the SDL that is loaded and never assumed; then with his switch, and while it is first in the microphone order
+/// (pad_talk.rs).
+pub fn dualsense_bt_ready() -> bool { crate::eternal::pad_talk::ready() }
 
-/// The same pad's speaker over Bluetooth, for friends' voices. Off until it is tried on his pad.
-pub const DUALSENSE_BT_SPEAKER_READY: bool = false;
+/// Aster 1.4.0 plays friends' voices on the same pad's speaker. Never in Core: that speaker is for Jarvis's answers and
+/// Core's notices (pad_talk.rs), and a call must not switch it off meanwhile.
+pub const DUALSENSE_SPEAKER_IN_CALLS: bool = false;
 
 /// Aster 1.4.0 compresses a game's files with Windows' own compression (game_compression.rs). Off and not shown until the
 /// Storage page of Core 4.4.0.
@@ -406,6 +408,6 @@ mod aster_1_4_tests {
     fn what_aster_1_4_brought_off_stays_off() {
         assert!(!super::ASTER_VOICE_ASSISTANT && !super::ASTER_SHIFT_TAB && !super::CLOSES_STEAM_AFTER_A_GAME);
         assert!(!super::ASTER_STEAM_KEYS && !super::ASTER_STEAM_PAD_READER && !super::GAME_COMPRESSION);
-        assert!(!super::DUALSENSE_BT_MIC_READY && !super::DUALSENSE_BT_SPEAKER_READY);
+        assert!(!super::DUALSENSE_SPEAKER_IN_CALLS);
     }
 }

@@ -314,6 +314,10 @@ fn look(app: &AppHandle) {
     let named = seen.named();
     // Core 3.4.0: while Core's mute is on every mic sends silence, so the clip-on isn't listened to (it would count as off).
     let quiet_changes = super::mic_order::probe(&named, with_state(|state| state.muted));
+    // Core 4.1.0 (drawing 118): the DualSense without a cable, and the one notice when a game takes it.
+    if let Some(game) = super::pad_talk::decided(super::mic_order::pad_first(&named)) {
+        let _ = app.emit("core-mic-switch", Switched { from: game, to: seen.name_of(seen.defaults[0].as_deref()), why: "game" });
+    }
     with_state(|state| {
         // Core 3.4.0: a new hand-picked mic on the Microphones page ends "hands off", so the next step switches to it.
         if super::mic_order::pick_changed() && matches!(state.switching, Switching::HandsOff { .. }) { state.switching = Switching::Idle; }
@@ -542,6 +546,9 @@ pub struct MicRow {
     pub picked: bool,
     /// Its order entry ("dji", "dualsense", "id:<id>").
     pub entry: String,
+    /// Core 4.1.0: the DualSense over Bluetooth (pad_talk.rs), and who else has it ("game", "steam").
+    pub wireless: bool,
+    pub taken: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -554,19 +561,25 @@ pub async fn core_mic_list() -> MicList {
     tauri::async_runtime::spawn_blocking(|| {
         let Some(seen) = platform::snapshot() else { return MicList { muted: is_muted(), ..MicList::default() } };
         let named = seen.named();
-        let list = super::mic_order::candidates(&named);
-        let order = super::mic_order::order();
+        let mut list = super::mic_order::candidates(&named);
+        let mut order = super::mic_order::order();
+        let pad = super::pad_talk::candidate();
+        let taken = pad.as_ref().and_then(|(_, taken)| *taken).map(|who| if who == super::pad_talk::rules::Taken::Steam { "steam" } else { "game" });
+        if let Some((pad, _)) = pad { list.push(pad); order = super::pad_talk::rules::order_with_pad(&order); }
+        let pad_live = super::pad_talk::in_use();
         let picked = super::mic_order::picked();
         let states = seen.mutes();
         let rows = super::mic_order::rules::ranked(&list, &order).into_iter().map(|(candidate, _)| {
-            let name = seen.name_of(Some(&candidate.id));
+            let wireless = candidate.id == super::pad_talk::PAD_ID;
+            let name = if wireless { "DualSense".to_owned() } else { seen.name_of(Some(&candidate.id)) };
             MicRow {
-                live: rules::same(seen.defaults[0].as_deref(), Some(&candidate.id)),
+                wireless, taken: taken.filter(|_| wireless),
+                live: if pad_live { wireless } else { rules::same(seen.defaults[0].as_deref(), Some(&candidate.id)) },
                 muted: states.iter().any(|(id, state)| id.eq_ignore_ascii_case(&candidate.id) && *state == Some(true)),
                 picked: picked.as_deref().is_some_and(|id| id.eq_ignore_ascii_case(&candidate.id)),
                 entry: match candidate.kind { super::mic_order::rules::Kind::Dji => "dji".into(), super::mic_order::rules::Kind::Dualsense => "dualsense".into(),
                     super::mic_order::rules::Kind::Other => format!("id:{}", candidate.id) },
-                id: candidate.id.clone(), name, kind: candidate.kind, silent: candidate.silent,
+                id: candidate.id.clone(), name, kind: candidate.kind, silent: candidate.silent && !wireless,
             }
         }).collect();
         MicList { rows, muted: is_muted() }
@@ -595,11 +608,11 @@ pub fn core_mic_meter(app: AppHandle, on: bool) {
         let _com = capture::Com::join();
         crate::log::info("[core:mic] the Microphones page shows the level");
         while METER_UNTIL.load(Ordering::SeqCst) > now_ms() {
-            let device = status().device;
-            let Ok(mut mic) = capture::open() else { std::thread::sleep(Duration::from_millis(500)); continue };
+            let device = (status().device, super::pad_talk::in_use());
+            let Ok(mut mic) = super::pad_talk::open() else { std::thread::sleep(Duration::from_millis(500)); continue };
             let mut meter = Meter::default();
             let mut chunk = Vec::with_capacity(2048);
-            while METER_UNTIL.load(Ordering::SeqCst) > now_ms() && status().device == device {
+            while METER_UNTIL.load(Ordering::SeqCst) > now_ms() && (status().device, super::pad_talk::in_use()) == device {
                 if mic.read(&mut chunk).is_err() { break; }
                 for level in meter.push(&chunk) { let _ = app.emit_to("main", "core-mic-level", level); }
                 for sample in chunk.iter_mut() { *sample = 0.0; }
@@ -626,7 +639,7 @@ pub async fn core_mic_hear_yourself() -> Result<Heard, String> {
         use base64::Engine as _;
         use super::voice_capture::{platform as capture, RATE};
         let _com = capture::Com::join();
-        let mut mic = capture::open().map_err(|_| "The mic wouldn't open".to_owned())?;
+        let mut mic = super::pad_talk::open().map_err(|_| "The mic wouldn't open".to_owned())?;
         let mut samples: Vec<f32> = Vec::with_capacity(RATE as usize * 3);
         let mut chunk = Vec::with_capacity(2048);
         let began = std::time::Instant::now();

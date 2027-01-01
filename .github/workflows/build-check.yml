@@ -161,6 +161,19 @@ jobs:
           cmp SDL3.dll ../../src-tauri/resources/SDL3.dll || { echo "::error::src-tauri/resources/SDL3.dll is not SDL $version's release DLL"; exit 1; }
           echo "SDL3.dll is libsdl-org's SDL $version release build"
 
+      # Core 4.1.0 (drawing 118): the same SDL built from libsdl-org's pinned source with one change, so that a DualSense's
+      # microphone over Bluetooth isn't read as its buttons (src-tauri/resources/SDL3-core.patch). Kept by patch, script and
+      # pins. If the compiler step fails, the stock DLL above stays and Core hides the microphone's rows by itself.
+      - uses: actions/cache@v4
+        with:
+          path: .cache/sdl3-core
+          key: sdl3-core-${{ hashFiles('src-tauri/resources/SDL3-core.patch', 'scripts/eternal/build_sdl.py', 'src-tauri/external-binaries.json') }}
+
+      - name: Build SDL3.dll with Core's change
+        shell: bash
+        timeout-minutes: 30
+        run: python scripts/eternal/build_sdl.py . --cache .cache/sdl3-core
+
       # Core 2.5.0: Core's own ears. The engine's libraries in src-tauri/resources/voice (linked through .cargo/config.toml and
       # shipped in the installer's voice\ folder) must be byte for byte the ones in sherpa-onnx's own release archive,
       # pinned in external-binaries.json ("sherpa-onnx"). The model itself is not bundled (his PC downloads it on his press).

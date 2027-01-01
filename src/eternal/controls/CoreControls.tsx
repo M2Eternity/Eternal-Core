@@ -12,6 +12,7 @@
 // Core 2.5.0 (his rule, 22 Dec: "Orbit and activities should be openable from ALL pages"): L3 and R3 no longer come through
 // a layer here, which any screen ranked above could swallow. input.ts hands them to ./shellButtons.ts before every screen;
 // this component gives it App's navigation (installShellButtons).
+import { setRemoteGoTo } from "../remote/actions"; // Core 4.1.0
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { coreFastNavigation, coreLeadStep, Layer, topPriority, useInput } from "../../input";
@@ -129,6 +130,7 @@ export function CoreControls({ available, booting, fullScreenVideo, dashboard, o
     };
     registerShell({ orbit, home, activities, activitiesPage, jarvis: () => startTalking("view"), jarvisPage, search: () => openCoreSearch(latest.current.view),
       settings: () => { if (ready()) latest.current.goTo("settings"); } });
+    setRemoteGoTo((view) => { if (ready()) latest.current.goTo(view as Parameters<typeof latest.current.goTo>[0]); }); // Core 4.1.0: his remote's shortcuts (remote/)
     setShellMeaning("jarvis", () => { startTalking("view"); });
     setVideoCheck(() => latest.current.fullScreenVideo);
     watchShortcuts();

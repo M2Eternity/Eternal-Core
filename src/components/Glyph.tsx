@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 import { coreSteamGlyph } from "../eternal/devices/steamGlyph"; // Core
+import { useRemoteWord } from "../eternal/remote/inHand"; // Core 4.1.0
+import { t as coreT } from "../i18n"; // Core 4.1.0
 import { xboxMark } from "../xboxMark";
 import { AmazonGamesIcon } from "./AmazonGamesIcon";
 import { siBattledotnet, siEa, siEpicgames, siItchdotio, siGogdotcom, siPlaystation, siSteam, siUbisoft } from "simple-icons";
@@ -87,6 +89,8 @@ export function Glyph({ b, size = 1, device, keyLabel }: { b: Button; size?: num
   const profile = usePadProfile();
   const shown = device ?? activeDevice;
   const shortcut = useHomeShortcut();
+  const remote = useRemoteWord(b); // Core 4.1.0: OK and Back while his remote is in hand
+  if (remote && !device) return <KeyGlyph label={coreT(remote)} size={size} />;
   if (b === "home" && shown === "pad" && shortcut) return <HomeShortcutGlyph profile={profile} index={shortcut} size={size} />;
   const key = shown === "keys" ? shown : `${profile.family}:${profile.model}:${profile.home}`;
   return <GlyphMark key={key} b={b} size={size} device={shown} profile={profile} keyLabel={keyLabel} />;
