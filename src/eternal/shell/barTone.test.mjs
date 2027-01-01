@@ -31,7 +31,7 @@ test("only the part of the picture under that corner counts", () => {
 
 test("no shade or glow behind the bar on Home and a game's page; the change eases", () => {
   const css = read("./bar-tone.css");
-  assert.match(css, /:is\(\.bg-home, \.bg-page\) > \.bg-shade \{[^}]*mask-image: linear-gradient\(180deg, transparent 0, transparent 8\.5%/);
+  assert.match(css, /:is\(\.bg-home, \.bg-page\) > \.bg-shade \{[^}]*mask-image: linear-gradient\(180deg, transparent 0, transparent 7\.5%/);
   assert.match(css, /\.topbar-clock \{ text-shadow: none; \}/);
   assert.match(css, /\.shell-date \{ filter: none; \}/);
   assert.match(css, /transition: color \.6s/);

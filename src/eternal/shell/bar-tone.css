@@ -3,8 +3,8 @@
 
 /* Home's darkened top, a game page's dark corner and the left column's shade all stop under the bar. */
 :root:not(.core-aster-mode) .app:not(.aster-light) :is(.bg-home, .bg-page) > .bg-shade {
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 8.5%, #000 25%);
-  mask-image: linear-gradient(180deg, transparent 0, transparent 8.5%, #000 25%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 7.5%, rgb(0 0 0 / .4) 17%, #000 36%);
+  mask-image: linear-gradient(180deg, transparent 0, transparent 7.5%, rgb(0 0 0 / .4) 17%, #000 36%);
 }
 :root:not(.core-aster-mode) .app.has-page > .aster-scene > .topbar .topbar-clock { text-shadow: none; }
 :root:not(.core-aster-mode) .app.has-page > .aster-scene > .topbar .shell-date { filter: none; }

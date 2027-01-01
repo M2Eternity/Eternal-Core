@@ -34,7 +34,7 @@
 .core-trailer-view.is-still .core-trailer-view-mark { transform: none; transition: none; }
 .core-trailer-view-logo { display: block; max-height: 2.5rem; max-width: 22rem; width: auto; object-fit: contain; object-position: left center;
   filter: drop-shadow(0 .125rem .75rem rgb(0 0 0 / .6)); }
-.core-trailer-view-name { font-size: 1.75rem; font-weight: 750; color: #f4f4f1; text-shadow: 0 1px .75rem rgb(0 0 0 / .8); }
+.core-trailer-view-name { max-width: 40rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 2.5rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; color: #f4f4f1; text-shadow: 0 1px .75rem rgb(0 0 0 / .8); }
 .core-trailer-view-press { font-size: 1.375rem; font-weight: 600; color: rgb(244 244 241 / .74); text-shadow: 0 1px .75rem rgb(0 0 0 / .8); }
 .core-trailer-view-line { position: absolute; left: 0; right: 0; bottom: 0; height: .375rem; background: rgb(255 255 255 / .12); overflow: hidden; }
 .core-trailer-view-line > i { position: absolute; inset: 0; background: rgb(255 255 255 / .55); transform-origin: left center; transform: scaleX(var(--core-trailer-at, 0));

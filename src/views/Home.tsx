@@ -37,6 +37,8 @@ import { MOTION_WHATEVER_WINDOWS_SAYS } from "../eternal/asterGuards"; // Core 3
 import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
 import { corePicksDown } from "../eternal/motion/canon"; // Core
 import { coreContinueDown } from "../eternal/home/continueWatching"; // Core 2.4.0; 3.0.0: back to 2.4.0's peek and rise (review L3)
+import { useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0
+import { HomeWords } from "../eternal/covers/HomeWords"; // Core 4.1.0 (M41Words)
 import { CoreShelfLabel, useQuickResumeFirst } from "../eternal/home/shelfLabel"; // Core 2.4.0
 
 
@@ -84,6 +86,7 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
   const info = mergeGameMetadata(useHeroGameInfo(game) ?? null, metadata);
   const reduced = useReducedMotion();
   const core = useEternalHome(); // Core: which hero info shows (Settings › Appearance › Home info)
+  const coreMarks = useCoreMarks(); // Core 4.1.0: what it says stands under the name (HomeWords), once
   const suspendedAt = useSuspendedAt(game.id); // Core 2.2.0: in Quick Resume, so not Running
   const eyebrow = useRef<HTMLDivElement>(null);
   const stats = useRef<HTMLDivElement>(null);
@@ -94,15 +97,16 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
       <motion.div ref={eyebrow} className="hero-eyebrow" variants={item}>
         {core.homeStore && (gamePass ? <GamePassMark /> : game.emulationPlatform ? null : <SourceIcon source={game.source} />)}
         {core.homeStore && <span>{gamePass ? "Xbox Game Pass" : sourceLabel(game)}</span>}
-        {game.tags?.includes("leaving") && <span className="hero-eyebrow-tag details-leaving">{t("Leaving soon")}</span>}
-        {game.tags?.includes("new") && <span className="hero-eyebrow-tag">{t("New")}</span>}
+        {!coreMarks && game.tags?.includes("leaving") && <span className="hero-eyebrow-tag details-leaving">{t("Leaving soon")}</span>}
+        {!coreMarks && game.tags?.includes("new") && <span className="hero-eyebrow-tag">{t("New")}</span>}
         {core.homeGenres && info?.genres?.slice(0, 3).map((g) => <span key={g} className="hero-eyebrow-tag">{g}</span>)}
-        {running && !suspendedAt && <span className="live"><span className="live-dot" />{t("Running")}</span>}
-        {suspendedAt && <HomeSuspendedTag at={suspendedAt} plain />}
+        {!coreMarks && running && !suspendedAt && <span className="live"><span className="live-dot" />{t("Running")}</span>}
+        {!coreMarks && suspendedAt && <HomeSuspendedTag at={suspendedAt} plain />}
       </motion.div>
       <motion.div className="hero-title" variants={item}>
         <Img srcs={game.art.logo} className="hero-logo" trim fallback={<GameName name={game.name} />} />
       </motion.div>
+      {coreMarks && <motion.div className="hero-words" variants={item}><HomeWords game={game} running={running} suspendedAt={suspendedAt} /></motion.div>}{/* Core 4.1.0 (M41Words) */}
       <motion.div ref={stats} className="hero-stats" variants={item}>
         {install ? (
           <InstallStat install={install} total={game.sizeBytes} />

@@ -256,16 +256,6 @@
 @media (prefers-reduced-motion: reduce) {
   .core-console-mark, .core-console-mark.is-busy > svg { animation: none !important; }
 }
-
-/* The grid's tiles on a console page: "Continue" on the game played last (top left, a white pill), and a small screen on the
-   games on this PC (top right, 34 px). Sizes at 1080p on a 264 px tile. */
-.core-tile-continue { position: absolute; left: .875rem; top: .875rem; z-index: 4; height: 2rem; padding: 0 .75rem; display: inline-flex; align-items: center;
-  border-radius: .5625rem; background: #f4f4f1; color: #0b0b0c; font-size: 1.0625rem; font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none; }
-.core-tile-here { position: absolute; right: .75rem; top: .75rem; z-index: 4; width: 2.125rem; height: 2.125rem; display: grid; place-items: center;
-  border-radius: .625rem; background: rgb(0 0 0 / .62); color: #4fd58b; pointer-events: none; }
-.core-tile-here svg { width: 1.375rem; height: 1.375rem; }
-:root.core-aster-mode .core-tile-continue, :root.core-aster-mode .core-tile-here { display: none; }
-
 /* ——— Core 3.5.0 (his 3.4.0 tour item 10, board T34Emulation, redrawn 28 Dec): the games start right under the tabs. No
    name, no console drawing, no count. The amber line has its own row (44 px pill, 24 px above the games, at 1080p) only
    while something is missing; with nothing missing the top part has no height at all, so the first row sits where the

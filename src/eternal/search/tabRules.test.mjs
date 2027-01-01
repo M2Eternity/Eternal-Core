@@ -79,7 +79,7 @@ test("Search wires the first pages, the panel and L2/R2 while typing", () => {
   const search = read("./CoreSearch.tsx");
   assert.match(search, /useMeanings\("screen", \{ subTabs: \(direction\) => stepGroup\(direction < 0 \? -1 : 1\) \}, Layer\.overlay \+ 2, open && !picked && !voice\.listening\)/,
     "L2/R2 reach Search above the keys (Layer.overlay + 1), through the controls map");
-  assert.match(search, /group === "all" \? emptyView\(\) : firstView\(group\)/);
+  assert.match(search, /group === "all" \? emptyView\(\) : <>\{recentRow\(\)\}\{firstView\(group\)\}<\/>/);
   assert.match(search, /panelFor\(findItem\(focusKey\)/);
   assert.match(search, /nothingLine\(group, query\)/);
   const css = read("./core-search.css");

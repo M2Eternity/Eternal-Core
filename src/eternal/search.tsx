@@ -13,7 +13,7 @@ import { hltbCached, hltbFor } from "./hltb";
 import { asStrings, readChoice, writeChoice } from "./system/pageChoices"; // Core 2.4.0
 import { isTool } from "./utilities";
 
-const RECENT_MAX = 6;
+const RECENT_MAX = 5; // 4.1.0 (his 4.0.1 tour 36): the last five
 const PLAYED_MAX = 12;
 /** "Short" means a main story under this many hours (the same as typing "under 10 hours"). */
 const SHORT_HOURS = 10;

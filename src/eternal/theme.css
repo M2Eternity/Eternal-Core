@@ -97,8 +97,6 @@
    (1.1.0's were the same size; 1.2.0's one line was too quiet). */
 .details-body > .hero-stats.core-hltb { --stat-size: .58rem; --stat-gap: 1.5rem; margin-top: -.9rem; }
 
-/* Library › Other stores: the store filter sits under the collections, above the grid (libraryStores.tsx). */
-.library-head > .core-store-filter { margin-bottom: .6rem; }
 
 /* Search, nothing typed yet: recent searches (Aster's pill buttons) over the recently played games (search.tsx). */
 .search-results:has(> .core-search-caption) { flex-direction: column; align-items: stretch; justify-content: center; height: auto; min-height: 24rem; }

@@ -161,3 +161,14 @@ test("one Friends widget, Core's card in Core's look and Aster's in Aster mode, 
   assert.match(center, /case "friends": return <CoreFriendsPreview[^]*?aster=\{<FriendsPreview/, "Aster mode keeps its card");
   assert.match(center, /case "friends": return <FriendsExtended[^]*?aster=\{<FriendsWidget/, "Aster mode keeps its page");
 });
+
+test("4.1.0 (tour 38): a friend with no picture gets an initial on a color of their own", async () => {
+  const { faceColor, initialOf, realPicture } = await import("./friendsRules.ts");
+  assert.equal(realPicture("https://avatars.steamstatic.com/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg"), false, "Steam's blank default");
+  assert.equal(realPicture(null), false);
+  assert.equal(realPicture("https://avatars.steamstatic.com/aa.jpg"), true);
+  assert.equal(initialOf("  \u2605 kai"), "K");
+  assert.equal(initialOf("\u2605\u2605"), "?");
+  assert.equal(faceColor("Rhea"), faceColor("Rhea"));
+  assert.notEqual(faceColor("Rhea"), faceColor("Kai"));
+});

@@ -107,7 +107,7 @@ test("E1 E3: Core mode's mixed tabs keep even rows, and the grid leaves the scro
   const page = read("./emulation/consolePage.tsx");
   assert.match(page, /scroll kept at the top as the head became/);
   assert.match(page, /export const FRAMED_TABS/);
-  assert.match(read("./emulation/consoleOptions.tsx"), /id: "only-here"/);
+  assert.match(read("./sorting/filterRules.ts") + read("./sorting/SortSheet.tsx"), /only-here|onlyHere/); // 4.1.0: in Sort and filter
   assert.match(read("./emulation/console-page.css"), /\.core-console-beside \.core-console-card \{ width: 23\.25rem; height: 12\.5rem; \}/);
 });
 

@@ -1,15 +1,16 @@
 import { useShelfFocus } from "../useShelfFocus";
 import { shownInLibrary, useAdultLibraryKey } from "../eternal/adult/adult"; // Core 3.5.0
 import { useShallow } from "zustand/react/shallow";
-import { coreEmptyLine, coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
+import { coreEmptyLine, coreLibraryCollections } from "../eternal/library";
 import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
 import { neighbourTabGames } from "../eternal/libraryAhead"; // Core 4.0.0 (tour 28)
 import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
-import { CoreConsoleBloom, CoreConsolePage, consoleOrder, coreConsoleStart, coreConsoleUp, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
-import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
-import { CONSOLE_PAGE_SLIDE, CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
+import { CoreConsoleBloom, CoreConsolePage, coreConsoleUp, onlyHereFor, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
+import { SortLine } from "../eternal/sorting/SortLine"; import { filterNames, SORT_WORDS, SortSheet } from "../eternal/sorting/SortSheet"; import { JumpRail } from "../eternal/sorting/JumpRail"; // Core 4.1.0 (M41Sort)
+import { coreLineUp, useSortFocus, useSorting } from "../eternal/sorting/useSorting"; import { coreChanges, coreFiltered, coreViewKey, coreViewOptions, useCoreStore, useFilterVersion, useHoursLookup } from "../eternal/sorting/view";
+import { CONSOLE_PAGE_SLIDE, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -60,6 +61,7 @@ interface Filter {
   /** A console's collection on the Emulation tab: its own mark. */
   console?: string;
   games: Game[];
+  all?: Game[]; // Core 4.1.0: before any filter
   /** Stores to sign in to, as tiles after the games. */
   signIn: Account[];
   /** How the player sorted and filtered it (X), and what it offers for that. */
@@ -130,7 +132,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const catalog = useStore((s) => s.catalog);
   const xboxOwned = useStore((s) => s.xboxOwned);
   const gamePass = useStore((s) => !!s.settings?.gamePass && !!s.settings?.sources.xbox);
-  const coreStore = useCoreStoreFilter((s) => s.value); // Core: the store filter inside Other stores
+  const coreStore = useCoreStore(); // Core: the store Other stores shows (4.1.0: kept with its view, picked in Sort and filter)
   const coreTabs = useLibraryTabPrefs(); // Core: the Library tabs' order (Settings › Library)
   // Andrea (E9): emulated games live in the Emulation tab only, never among the PC games («Installed»,
   // «Local games»). Custom collections still see every game.
@@ -221,14 +223,15 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   // Andrea, 11 Dec: IGDB's collections and first releases decide the sagas (sagaOrder.ts, game_series.rs).
   const series = useGameSeries(visible);
   const sagaDates = useSagaReleaseDates(visible, series);
+  const filterVersion = useFilterVersion(); // Core 4.1.0
   const filters = useMemo(() => collections.map((entry): Filter => {
-    const options = libraryViewOptions(entry.id, entry.games, !!entry.source);
+    const options = coreViewOptions(entry.id, libraryViewOptions(entry.id, entry.games, !!entry.source)); // Core 4.1.0 (M41Sort)
     const value = libraryView(options, views[entry.id]);
-    const changes = libraryViewChanges(value, options);
-    return { ...entry, games: consoleOrder(emulation && !custom ? entry.console : undefined, applyLibraryView(entry.games, value, options, sagaDates, series)), // Core 3.3.0: on this PC first
-      view: { value, options, changes, key: changes ? JSON.stringify(value) : "" } };
-  }), [collections, views, language, sagaDates, series]);
-  const [viewPanel, setViewPanel] = useState(false);
+    const changes = libraryViewChanges(value, options) + coreChanges(views[entry.id]);
+    return { ...entry, all: entry.games, games: applyLibraryView(coreFiltered(entry.id, entry.games, views[entry.id]), value, options, sagaDates, series),
+      view: { value, options, changes, key: changes ? JSON.stringify(value) + coreViewKey(views[entry.id]) : "" } };
+  }), [collections, views, language, sagaDates, series, filterVersion]);
+  const [viewPanel, setViewPanel] = useState<false | "sort" | "filter">(false); // Core 4.1.0: which row it opens on
 
   // The chosen collection is kept by id, so one appearing or disappearing (a download that
   // starts or ends) doesn't move the library to another collection.
@@ -278,6 +281,11 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   };
   const tile = tiles[i] as Tile | undefined;
   const game = tile?.kind === "game" ? tile.game : undefined;
+  // Core 4.1.0 (M41Sort): L2 and R2 jump, and the line over the covers (src/eternal/sorting).
+  const tileGames = useMemo(() => tiles.map((entry) => entry.kind === "game" ? entry.game : null), [tiles]);
+  const sorting = useSorting({ games: tileGames, index: i, setIndex, sort: filter.view?.value.sort, dates: sagaDates, series, active: active && coreBar });
+  const lineFocused = useSortFocus((state) => state.at !== null) && coreBar;
+  useHoursLookup(filter.all ?? filter.games, active && coreBar && !!views[filter.id]?.core?.beat);
 
   // Rows as tall as the collection's tallest box: one console's own shape, or, where consoles mix, each
   // box keeps its shape and they stand on the same line.
@@ -435,7 +443,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const rommDownloading = !!useRommInstall(game?.id);
   useCoreTabMover(emulation && !custom ? "emulation" : null, filters.map((entry) => entry.id), active && !viewPanel); // Core 1.4.0
   useInput(
-    (a) => {
+    (a, repeat) => {
       if (a === "y" && emulation && isRommServerGame(game) && !rommDownloading) return void installRommGame(game!); // Core: Y installs a RomM game
       if (tileAspects && justified.rows.length && (a === "left" || a === "right" || a === "up" || a === "down")) {
         const r = justified.rowOf[i] ?? 0;
@@ -451,7 +459,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           return setIndex(i + 1);
         }
         if (a === "up") {
-          if (r === 0) return coreConsoleUp() ? undefined : scrollToEdge(false); // Core 3.1.0: back to the console page
+          if (r === 0) return coreConsoleUp() ? undefined : coreBar ? coreLineUp(scrollToEdge(false)) : scrollToEdge(false); // Core 3.1.0: back to the console page; 4.1.0: then the line
           setDir("u");
           return setIndex(nearestIn(r - 1));
         }
@@ -469,7 +477,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           setDir("r");
           return setIndex(i + 1);
         case "up":
-          if (i < cols) return coreConsoleUp() ? undefined : scrollToEdge(false); // Core 3.1.0
+          if (i < cols) return coreConsoleUp() ? undefined : coreBar ? coreLineUp(scrollToEdge(false)) : scrollToEdge(false); // Core 3.1.0; 4.1.0
           setDir("u");
           return setIndex(i - cols);
         case "down": {
@@ -480,7 +488,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
         }
         case "lt":
         case "rt":
-          return coreStoreStep(filter, a); // Core: the store filter inside Other stores
+          return coreMarksOn() ? sorting.jump(a, repeat) : false; // Core 4.1.0 (M41Sort): a letter, a year or a group
         case "lb":
           return switchFilter(-1);
         case "rb":
@@ -495,9 +503,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           setIndex(i);
           return openGameMenu(game);
         case "menu":
-          if (emulation && !custom && coreConsoleStart(filter.console)) return; // Core 3.5.0 (T34Emulation): the console's own panel
           if (!filter.view) return "edge";
-          return setViewPanel(true);
+          return setViewPanel("sort");
         default:
           return false;
       }
@@ -507,12 +514,11 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   );
   // X opens Sort and filter; while the collection is sorted or filtered, the hint says how many choices are on.
   const changes = filter.view?.changes ?? 0;
-  const viewHint: Hint[] = emulation && !custom && filter.console && coreMarksOn() ? [["menu", "Options"]] // Core 3.5.0 (T34Emulation)
-    : filter.view ? [["menu", changes
+  const viewHint: Hint[] = filter.view ? [["menu", changes
     ? `${t("Sort and filter")} · ${t(changes === 1 ? "1 active" : "{n} active", { n: changes })}` : "Sort and filter"]] : [];
   // With a single collection LB/RB have nowhere to go, so they aren't offered.
   const tabsHint: Hint[] = filters.length > 1 ? [[["lb", "rb"], "Tabs"]] : [];
-  if (coreStoreStep(filter, "peek") !== false) tabsHint.push([["lt", "rt"], "Stores"]); // Core: the store filter
+  if (coreBar) tabsHint.push([["lt", "rt"], "Jump"]); // Core 4.1.0
   useHints(
     custom
       ? [["a", "Details"], ...viewHint, ["x", "Game options"], ["y", "Search"]]
@@ -563,9 +569,6 @@ export function Library({ active, custom, emulation = false }: { active: boolean
             setFilterIndex(filters.findIndex((entry) => entry.id === id));
             setSelection({ index: 0 });
           }} />}
-        {!custom && <CoreStoreFilter filter={filter} showCounts={showCounts} />}{/* Core: store filter inside Other stores */}
-        {!custom && coreBar && showCounts && <CoreLibraryCount name={t(filter.label)}
-          line={t(filter.games.length === 1 ? "1 game" : "{n} games", { n: filter.games.length.toLocaleString(locale()) })} />}{/* Core 2.3.0: the count left the bar */}
       </div>,
     [active, viewPanel, showCounts, custom, f, filter.games.length, filters, language, barValue, coreBar]);
 
@@ -582,10 +585,12 @@ export function Library({ active, custom, emulation = false }: { active: boolean
         }} />}
       <CoreConsoleBloom console={emulation && !custom ? filter.console ?? (filter.id in FRAMED_TABS ? "core" : undefined) : undefined} scroller={scroller} />{/* Core 3.1.0; 3.3.0: the mixed tabs too */}
       {header}
+      {coreBar && filter.view && <SortLine game={game} running={!!game && runningIds.has(game.id)} suspended={!!game && suspendedIds.has(game.id)} mixed={emulation && !filter.console}
+        sort={SORT_WORDS[filter.view.value.sort]} filters={filterNames(filter.id, filter, filter.view.value, views[filter.id]?.core, !!filter.console && onlyHereFor(filter.console))} count={filter.games.length}
+        active={active && !viewPanel} onOpen={setViewPanel} onDown={() => useSortFocus.setState({ at: null })} />}{/* Core 4.1.0 (M41Sort, M41Words) */}
       <div className="library-viewport" ref={filterPage}>
         <div className="grid-scroll library-windowed-scroll" ref={scroller} onScroll={onScroll}>
           <CoreConsolePage console={emulation && !custom ? filter.console : undefined} index={f} active={active && !viewPanel} scroller={scroller}
-            count={filter.games.length} sort={filter.view?.value.sort}
             collection={emulation && !custom && !filter.console ? { id: filter.id, label: filter.label, games: filter.games } : undefined} />
           <div className={`library-scroll-range ${range ? "is-measured" : ""}`} style={range}>
             <div className={`grid library-windowed-grid${tileAspects ? " is-justified" : ""}`} ref={grid} key={page} data-dir={dir} style={position}
@@ -593,7 +598,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
               {(tileEdge ? tiles.slice(start, end) : []).map((x, offset) => {
                 const n = start + offset;
                 if (x.kind === "game") {
-                  const cover = <Cover shelfFocus={shelfFocus} key={x.game.id} game={x.game} focused={n === i} running={runningIds.has(x.game.id)} coreSuspended={suspendedIds.has(x.game.id)} onClick={pick} onOptions={options} artEdge={tileEdge}
+                  const cover = <Cover shelfFocus={shelfFocus} key={x.game.id} game={x.game} focused={n === i && !lineFocused} running={runningIds.has(x.game.id)} coreSuspended={suspendedIds.has(x.game.id)} onClick={pick} onOptions={options} artEdge={tileEdge}
                     storeCoverVisible={active}
                     installMark={!(emulation && !custom && filter.console && coreMarksOn()) /* Core 3.4.0 (M34Emulation): console pages mark what's on this PC instead */}
                     shape={emulation ? (square ? "square" : "original") : undefined}
@@ -626,9 +631,12 @@ export function Library({ active, custom, emulation = false }: { active: boolean
         </div>
       </div>
       <AnimatePresence>
-        {active && viewPanel && filter.view && <LibraryViewPanel key="library-view" id={filter.id}
+        {active && viewPanel && !coreBar && filter.view && <LibraryViewPanel key="library-view" id={filter.id}
           view={filter.view.value} options={filter.view.options} onClose={() => setViewPanel(false)} />}
       </AnimatePresence>
+      {active && viewPanel && coreBar && filter.view && <SortSheet id={filter.id} entry={filter} games={filter.all ?? filter.games} view={filter.view.value} options={filter.view.options}
+        stored={views[filter.id]} initial={viewPanel} onClose={() => setViewPanel(false)} />}{/* Core 4.1.0 */}
+      <JumpRail active={active} />{/* Core 4.1.0 */}
     </main>
   );
 }

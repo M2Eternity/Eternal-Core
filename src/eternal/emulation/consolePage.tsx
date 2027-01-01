@@ -29,20 +29,17 @@
 // console drawing and no count, on every console's page and on All, Favorites and Installed. The amber "needs setup"
 // line takes a row above the games only while something is missing ("BIOS missing. A fixes it"). Start opens the
 // console's panel (Order, Only on this PC, Console options), since the big name was the only way to those.
-import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { useHints, type Hint } from "../../components/Hints";
-import { emulationConsoleName } from "../../components/EmulationConsoleMark";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import type { Game } from "../../types";
 import { core, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { useMeanings } from "../controls/useMeanings";
 import { eternalSettings, useEternal } from "../settings";
-import { coreMarksOn, useCoreMarks, useReducedMotionSetting } from "../shell/marks";
-import type { LibrarySort } from "../../views/libraryView";
+import { useCoreMarks, useReducedMotionSetting } from "../shell/marks";
 import { isRommServerGame, useRommLibrary } from "../romm/rommLibrary";
 import { quiet } from "../notices/problem";
 import { coreLog } from "../downloads/log";
@@ -50,16 +47,15 @@ import { refreshSaves, useSaves } from "../saves/api";
 import { staggerMs, tabDirection } from "../look/motion";
 import { scrollGridTo } from "../../hooks";
 import { navigationScrollBehavior } from "../../input";
-import { consoleShortName, consoleTitle } from "./consoleShort";
 import {
-  collectionChips, consoleColors, continueTile, headRows, pageOrder, pickGames,
+  collectionChips, consoleColors, headRows, pageOrder, pickGames,
   type HeadRow, type PageGame, type RommCollection, type ServerRom,
 } from "./consoleModel";
 import { stateLabel } from "./readinessRules";
-import { useConsoleTileMarks } from "./consoleTileMarks"; // Core 3.4.0 (M34Emulation)
+import { coreLineUp } from "../sorting/useSorting"; // Core 4.1.0 (M41Sort)
 import { fixConsole, refreshReadiness, useReadiness } from "./readiness";
 import { coreTargetFor, setupLine } from "./coreSetupRules"; // Core 3.2.0 (tour E3)
-import { ConsoleOptions, ConsoleStartPanel } from "./consoleOptions";
+import { ConsoleOptions } from "./consoleOptions";
 import "./console-page.css";
 
 type PageState = {
@@ -72,18 +68,8 @@ type PageState = {
   /** The console page on screen and its rows, for Library's Up. */
   shown: { console: string; rows: HeadRow[] } | null;
   options: string | null;
-  /** Core 3.5.0 (T34Emulation): the console whose Start panel is open (Order, Only on this PC, Console options). */
-  panel: string | null;
 };
-export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null, panel: null }));
-
-/** Library's Start on a console's tab (Core 3.5.0, T34Emulation): the console's panel opens in place of Sort and filter.
- *  False when Library keeps Start (Aster mode, the mixed tabs, a custom view). */
-export function coreConsoleStart(console: string | undefined): boolean {
-  if (!console || !coreMarksOn()) return false;
-  useConsolePage.setState({ panel: console, head: null });
-  return true;
-}
+export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null }));
 
 const log = (line: string) => quiet("emulation", line);
 
@@ -133,15 +119,6 @@ export function useConsolePickKey(): string {
   const onlyHere = useEternal("consoleOnlyHere");
   const az = useEternal("consoleOrderAz"); // Core 3.4.0: X › Order
   return JSON.stringify([pick, collections?.length ?? 0, tiles, arcade, onlyHere, az]);
-}
-
-/** Core 3.3.0 (review): the games on this PC first, after Library's own sort (which put every console back in plain A to Z);
- *  each group keeps that sort. Aster mode and the mixed tabs: as Library sorted them. Core 3.4.0 (tour 24, board
- *  M34Emulation): the game played last first, then what's on this PC, then the server's; X › Order › A to Z keeps 3.3.0's. */
-export function consoleOrder(console: string | undefined, games: Game[]): Game[] {
-  if (!console || !coreMarksOn()) return games;
-  const order = (eternalSettings().consoleOrderAz ?? []).includes(console) ? "az" : "played";
-  return pageOrder(games.map((game) => ({ ...pageGame(game), game })), false, order).map((entry) => entry.game);
 }
 
 /** Core 3.3.0 (E3): Library asks whether the head has the focus, so the grid leaves the scroll to it meanwhile. A page whose
@@ -219,13 +196,11 @@ export function CoreConsoleBloom({ console, scroller }: { console: string | unde
  * The page's top part, drawn inside the grid's scroll. `index`: the tab's place on the bar (which side R1 came from),
  * `active`: the tab is on screen and nothing is over it. Its games are the tab's before its chip (consoleGames).
  */
-export function CoreConsolePage({ console, index, active, collection, count, sort = "az" }: {
+export function CoreConsolePage({ console, index, active, collection }: {
   /** `scroller`: Library's ref, kept for its call; the page reads its own parent (tour E1). */
   console: string | undefined; index: number; active: boolean; scroller?: RefObject<HTMLDivElement | null>;
   /** Core 3.3.0 (E1): All, Favorites or Installed, drawn in the same frame (no console: no readiness, chips or On this PC). */
   collection?: { id: string; label: string; games: Game[] };
-  /** 3.3.0 (review): what Library's grid holds after its sort and filter, and that sort, for the line over the grid. */
-  count?: number; sort?: LibrarySort;
 }) {
   const framed = !console && !!collection && collection.id in FRAMED_TABS;
   const key = console ?? (framed ? collection!.id : undefined);
@@ -235,7 +210,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   const box = useRef<HTMLDivElement>(null);
   /** Core 3.2.0 (tour E1): the grid's scroll, found as the page's own parent. */
   const scrollOf = () => box.current?.parentElement ?? null;
-  const { pick, head, collections, options, panel } = useConsolePage();
+  const { pick, head, collections, options } = useConsolePage();
   const onlyHere = useEternal("consoleOnlyHere").includes(console ?? "");
   const readiness = useReadiness((state) => state.list?.find((entry) => entry.console === console));
   useRommLibrary((state) => state.games.length);
@@ -256,13 +231,6 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   const all = useMemo(() => games.map(pageGame), [games]);
   const server = useMemo(() => console ? serverRoms(console) : [], [console, games]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = all.filter((game) => !game.server).length;
-  // Core 3.4.0 (tour 24, board M34Emulation): the game played last carries "Continue" in the grid (consoleTileMarks.tsx).
-  const goOn = useMemo(() => console ? continueTile(all.filter((game) => !isAdult(game.id)))?.id ?? null : null, [console, all]); // 3.5.0: never Continue on an adult game
-  useEffect(() => {
-    if (!on || !console) return;
-    useConsoleTileMarks.setState({ console, continueId: goOn });
-    return () => { if (useConsoleTileMarks.getState().console === console) useConsoleTileMarks.setState({ console: null, continueId: null }); };
-  }, [on, console, goOn]);
   const noGames = !!console && all.length === 0;
   // 3.3.0 (review): Only on this PC with nothing on this PC leaves an empty grid; the card says so and opens the console's
   // options, where the switch is (no tile and no row had the focus, so X did nothing there).
@@ -322,7 +290,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
     };
   }, [on, key]);
 
-  const focus = active && on && !options && !panel ? head : null;
+  const focus = active && on && !options ? head : null;
   const row = focus && rows.length ? (rows.includes(focus.row) ? focus.row : rows[0]) : undefined;
   // Back at the top when the top part takes the focus. Core 3.3.0 (E3): with Core's own glide, the one the grid uses, so
   // the two never fight (a browser smooth scroll read as "someone else moved it" and dropped the grid's target).
@@ -344,7 +312,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   const move = (by: number) => {
     if (!row) return "edge" as const;
     const at = rows.indexOf(row) + by;
-    if (at < 0) return "edge" as const;
+    if (at < 0) { useConsolePage.setState({ head: null }); return coreLineUp("edge" as const); } // Core 4.1.0: the line over the covers
     if (at >= rows.length) { toGrid(); return; }
     useConsolePage.setState({ head: { row: rows[at], col: 0 } });
   };
@@ -363,18 +331,15 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
     if (action === "left" || action === "right") return side();
     return false;
   }, Layer.view + 1, !!row);
-  useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; },
-    more: () => { if (console) useConsolePage.setState({ panel: console }); return "silent"; } },
+  useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; } },
     Layer.view + 1, !!row);
   const hints: Hint[] = [["a", row === "setup" ? "Fix it" : row === "empty" ? "Console options" : "Select"],
     ...(console ? [["x", "Console options"] as Hint, ["menu", "Options"] as Hint] : []), [["lb", "rb"], console ? "Consoles" : "Tabs"]];
   useHints(hints, Layer.view + 1, !!row);
 
   if (!on || !key) return null;
-  const name = console ? consoleTitle(console, readiness?.name, emulationConsoleName(console)) : FRAMED_TABS[collection!.id]; // Core 3.2.0 (tour E2): the catalog's name
   const focused = (which: HeadRow) => row === which;
   const motion = reduced ? "fade" : entry.kind;
-  void count; void sort; // 3.4.0: the count and the order are read in Console options now (X)
 
   // 3.5.0 (T34Emulation): no name, no console drawing (systemMarks.tsx banner) and no count. Only the amber line while something
   // is missing, and the calm card when there's nothing to show.
@@ -393,8 +358,6 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
       <span>{t(onlyEmpty ? "Only on this PC is on for this console. Turn it off in Console options to see them all." : console === "ps4" ? "Put each game's folder (CUSA and its number) in shadPS4's game folder. Core finds them by itself." : "Its games show here once they're on this PC or your RomM.")}</span>
     </div>}
     </div>
-    {console && panel === console && <ConsoleStartPanel console={console} title={t(name === console ? consoleShortName(console, name) : name)}
-      onOptions={() => useConsolePage.setState({ panel: null, options: console })} onClose={() => useConsolePage.setState({ panel: null })} />}
     {console && options === console && <ConsoleOptions console={console} games={all} chips={collectionChips(all, server, collections ?? [])}
       chosen={pick[console] ?? null} onPick={(id) => useConsolePage.setState((state) => ({ pick: { ...state.pick, [console]: id } }))}
       onClose={() => useConsolePage.setState({ options: null })} />}

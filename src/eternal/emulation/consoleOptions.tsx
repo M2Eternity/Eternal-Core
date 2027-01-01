@@ -79,7 +79,7 @@ export function ConsoleOptions({ console, onClose, chips = [], chosen = null, on
     { id: "status", icon: ICONS.status, label: t("Status"), sub: t("Emulator, BIOS and controllers"),
       value: entry ? t(entry.state === "ready" ? "All ready" : stateLabel(entry.state)) : t("Checking…"),
       run: () => { if (entry && entry.state !== "ready") fixConsole(entry); else if (entry) toast(t("{console} has what it needs", { console: name }), "good"); return "stay"; } },
-    // Core 3.5.0 (T34Emulation): Order and Only on this PC moved to the console's Start panel (ConsoleStartPanel below).
+    // Core 3.5.0 (T34Emulation): Order and Only on this PC moved to Sort and filter on Start (4.1.0: ../sorting/SortSheet.tsx).
     { id: "saves", icon: ICONS.saves, label: t("Saves"), sub: t(saveSync ? "With your RomM, each time you stop playing" : "On this PC only"),
       value: t(saveSync ? "Kept in step" : "Off"), chevron: true, run: () => { openAsterSettings("emulation"); } },
     { id: "picture", icon: ICONS.picture, label: t("Picture"),
@@ -128,29 +128,4 @@ export function ConsoleOptions({ console, onClose, chips = [], chosen = null, on
       void savePicture(on ? toggled(current, "blackFrames", scope) : current);
     }} />
   </>;
-}
-
-/** Core 3.5.0 (his 3.4.0 tour item 10, board T34Emulation): Start on a console's page. The console's name, "Options", then
- *  Order (last played or A to Z), Only on this PC (a switch, saved for each console) and Console options (everything
- *  else: emulator, picture, saves and your server). No count anywhere. The same sheet as X, from the right. */
-export function ConsoleStartPanel({ console, title, onOptions, onClose }: { console: string; title: string; onOptions: () => void; onClose: () => void }) {
-  const onlyHere = useEternal("consoleOnlyHere").includes(console);
-  const az = (useEternal("consoleOrderAz") ?? []).includes(console);
-  const rows: SheetRow[] = [
-    { id: "order", icon: ICONS.order, label: t("Order"), value: t(az ? "A to Z" : "Last played"),
-      run: () => {
-        const list = (eternalSettings().consoleOrderAz ?? []).filter((id) => id !== console);
-        void setEternal({ consoleOrderAz: az ? list : [...list, console] });
-        return "stay";
-      } },
-    { id: "only-here", icon: ICONS.here, label: t("Only on this PC"), value: t(onlyHere ? "On" : "Off"),
-      run: () => {
-        const list = eternalSettings().consoleOnlyHere.filter((id) => id !== console);
-        void setEternal({ consoleOnlyHere: onlyHere ? list : [...list, console] });
-        return "stay";
-      } },
-    { id: "console-options", icon: ICONS.options, label: t("Console options"), sub: t("Emulator, picture, saves and your server"), chevron: true,
-      run: () => { onOptions(); } },
-  ];
-  return <OptionsSheet open title={title} context={t("Options")} sections={[{ rows }]} onClose={onClose} initialId="order" />;
 }

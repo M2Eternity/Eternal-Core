@@ -458,6 +458,10 @@ export function CoreSearch() {
   };
   const gridOf = (shape: FirstSection["shape"]) => shape === "covers" || shape === "posters" ? "core-sx-grid is-covers" : shape === "prices" ? "core-sx-grid is-prices"
     : shape === "tiles" ? "core-gt-grid" : shape === "videos" ? "core-sx-grid is-videos" : "core-sr-grid";
+  /** The last searches, one press away on every tab before typing (4.1.0, his 4.0.1 tour 36). */
+  const recentRow = () => recents.length > 0 && <section className="core-s-recents"><span className="core-cap">{t("Recent searches")}</span>
+    <div className="core-s-recent-row">{recents.map((text) => <button key={text} type="button" data-sk={`recent-search:${text}`}
+      className={`core-s-recent${focused(`recent-search:${text}`) ? " is-focused" : ""}`} onClick={() => setQuery(text)}>{text}</button>)}</div></section>;
   /** A tab before typing (drawing 54): its own sections, the panel beside them; Music and Jarvis have their own. */
   const firstView = (id: GroupId) => {
     if (id === "music") return <MusicFirst focusKey={focusKey} focused={focused} panel={zone === "results"} close={close} />;
@@ -546,9 +550,7 @@ export function CoreSearch() {
         <div className="core-s-chiprow">{suggestions.map((text) => <button key={text} type="button" data-sk={`suggest:${text}`}
           className={`core-s-suggest${focused(`suggest:${text}`) ? " is-focused" : ""}`} onClick={() => setQuery(text)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>{text}</button>)}</div></section>}
-      {recents.length > 0 && <section className="core-s-recents"><span className="core-cap">{t("Recent searches")}</span>
-        <div className="core-s-recent-row">{recents.map((text) => <button key={text} type="button" data-sk={`recent-search:${text}`}
-          className={`core-s-recent${focused(`recent-search:${text}`) ? " is-focused" : ""}`} onClick={() => setQuery(text)}>{text}</button>)}</div></section>}
+      {recentRow()}
     </>;
   };
 
@@ -589,7 +591,7 @@ export function CoreSearch() {
         <span className="core-s-live-title">{t("Results for “{query}”", { query: query.trim() })}</span>
         <span className="core-s-live-note">{busy ? t("Live as you type · still asking") : t("Live as you type · {n} found", { n: counts.all })}</span>
       </header>}
-      {empty ? (group === "all" ? emptyView() : firstView(group)) : nothing ? <p className="core-s-empty">{t(nothingSaid.text, { query: nothingSaid.query })}</p>
+      {empty ? (group === "all" ? emptyView() : <>{recentRow()}{firstView(group)}</>) : nothing ? <p className="core-s-empty">{t(nothingSaid.text, { query: nothingSaid.query })}</p>
         : group === "all" ? allView() : groupView(group)}
       {!empty && busy && <p className="core-s-busy">{t("Still asking the stores and catalogs…")}</p>}
     </div>

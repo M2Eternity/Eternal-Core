@@ -121,9 +121,9 @@ const IN_PAGE = `(() => {
   window.__press = (index, down) => { const b = button(); if (down) { b.pressed = b.touched = true; b.value = 1; } pad.buttons[index] = b; pad.timestamp = performance.now(); };
   const box = (node) => { if (!node) return null; const r = node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
   window.__places = [];
-  // Home's picture stays the one the check set, whatever game or trailer Home turns to meanwhile.
+  // Home's picture stays the one the check set, whatever game or trailer Home turns to meanwhile (and its fade).
   window.__picture = "";
-  addEventListener("DOMContentLoaded", () => document.head.insertAdjacentHTML("beforeend", "<style>.bg-trailer-layer { display: none !important; }</style>"));
+  addEventListener("DOMContentLoaded", () => document.head.insertAdjacentHTML("beforeend", "<style>.bg-trailer-layer { display: none !important; } .bg-layer { opacity: 1 !important; }</style>"));
   const look = () => {
     if (window.__picture) for (const image of document.querySelectorAll(".bg .aster-hero-image")) if (image.src !== window.__picture) image.src = window.__picture;
     const menu = document.querySelector(".core-activity-drop");

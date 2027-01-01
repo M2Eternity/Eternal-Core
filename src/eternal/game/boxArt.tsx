@@ -35,9 +35,6 @@ import { useCoreMarks } from "../shell/marks";
 import { gamePref } from "./prefs";
 import { alternateTitle, artTitles } from "./plainTitle";
 import { shapeOf } from "./tileShape";
-import { tileName } from "../emulation/consoleShort"; // Core 3.3.0
-import { SystemTileBadge } from "../emulation/systemMarks";
-import { ConsoleTileMarks } from "../emulation/consoleTileMarks"; // Core 3.4.0
 import "./boxArt.css";
 
 const KEY = "core.boxart.clean.v2"; // 2.1.0: v2 asks again for every miss (libretro boxes need no key)
@@ -228,15 +225,12 @@ export function useCoreBoxArt(game: Game, enabled: boolean): CoreBoxArt {
   const real = useBanners((state) => on ? state.ready[platform] : undefined);
   const keyed = useCoreSecrets((state) => state.set.includes("steamgriddb-key")); // 2.5.0: a new key asks again
   useEffect(() => { if (on && isTauri) { request(key, artTitles(game.name, alternateTitle(game.id)), platform); askBanners(); } }, [on, key, keyed]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Core 3.3.0 (board T25Systems): the four new systems' tiles carry their mark and short name.
-  const badge = enabled && core && tileName(platform) ? <SystemTileBadge console={platform} /> : null;
-  // Core 3.4.0 (tour 24, board M34Emulation): "Continue" and the on-this-PC mark, on a console page's tiles only.
-  const marks = enabled && core && platform ? <ConsoleTileMarks game={game} /> : null;
-  if (!on) return badge || marks ? { ...OFF, banner: <>{badge}{marks}</> } : OFF;
+  // Core 4.1.0 (M41Words): the four new systems' mark, "Continue" and the on-this-PC screen are gone; the real strip stays.
+  if (!on) return OFF;
   const cleanArt = !!found && !isBox(found);
   return {
     mode: cleanArt ? "clean" : "scan",
     sources: (art) => found ? [found, ...art.filter((src) => src !== found)] : art,
-    banner: <>{badge ?? (cleanArt && real ? <ConsoleBanner src={real} /> : null)}{marks}</>,
+    banner: cleanArt && real ? <ConsoleBanner src={real} /> : null,
   };
 }
