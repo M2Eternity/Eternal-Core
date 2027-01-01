@@ -68,6 +68,8 @@ pub(crate) enum Kind { Game, Update, Dlc, Other }
 
 impl RomFile {
     pub(crate) fn kind(&self) -> Kind {
+        // Core 4.1.0: a PS3 game folder's own subfolders can be called "dlc", "patch" or "demo". All of it is the game.
+        if self.relative.iter().next().is_some_and(|top| ["PS3_GAME", "PS3_UPDATE", "PS3_EXTRA", "USRDIR"].iter().any(|own| top.eq_ignore_ascii_case(own))) { return Kind::Game; }
         let named = self.category.as_deref().map(str::to_ascii_lowercase);
         // Older RomM gives no category: the first subfolder's name says it ("update", "dlc"…), as RomM itself reads it.
         let folder = self.relative.components().next().filter(|_| self.relative.components().count() > 1)
@@ -305,11 +307,35 @@ pub(crate) fn part_of(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
+/// What to say when a file can't be written: the file, its folder (the game's name is in it) and why in plain words,
+/// instead of Windows' own "The system cannot find the path specified. (os error 3)".
+pub(crate) fn save_error(path: &Path, error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let why = match error.kind() {
+        ErrorKind::NotFound => "the folder or its drive isn't there".to_string(),
+        ErrorKind::PermissionDenied => "Windows didn't allow it".to_string(),
+        ErrorKind::StorageFull => "the drive is full".to_string(),
+        _ => error.to_string(),
+    };
+    warn(&format!("couldn't save {}: {error}", path.display()));
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name.strip_suffix(".part").unwrap_or(&name);
+    format!("Couldn't save {name} in {}: {why}", path.parent().unwrap_or(path).display())
+}
+
+/// The sign-in a download carries. Tests talk to a server of their own and never open the saved one.
+fn sign_in() -> Result<String, String> { if cfg!(test) { Ok("Basic test".into()) } else { super::romm::authorization() } }
+
 /// One request's answer streamed into the part file. `Ok(true)` when the file is whole.
 async fn stream(url: &str, part: &Path, size: Option<u64>, progress: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<bool, String> {
     let have = tokio::fs::metadata(part).await.map(|meta| meta.len()).unwrap_or(0);
+    if size == Some(0) {
+        // Core 4.1.0: an empty file (PS3 folders have them) has nothing to ask the server for, but it has to be there.
+        tokio::fs::File::create(part).await.map_err(|error| save_error(part, &error))?;
+        return Ok(true);
+    }
     if size.is_some_and(|size| have == size) { return Ok(true); }
-    let mut request = super::romm::client().get(url).header("Authorization", super::romm::authorization()?);
+    let mut request = super::romm::client().get(url).header("Authorization", sign_in()?);
     let range = range_from(have, size);
     if let Some(range) = &range { request = request.header(reqwest::header::RANGE, range.as_str()); }
     let mut response = request.send().await.map_err(|_| BROKE.to_string())?;
@@ -334,7 +360,7 @@ async fn stream(url: &str, part: &Path, size: Option<u64>, progress: &mut (dyn F
         tokio::fs::OpenOptions::new().append(true).open(part).await
     } else {
         tokio::fs::File::create(part).await
-    }.map_err(|error| error.to_string())?;
+    }.map_err(|error| save_error(part, &error))?;
     let mut received = if append { have } else { 0 };
     loop {
         let chunk = match response.chunk().await {
@@ -342,11 +368,11 @@ async fn stream(url: &str, part: &Path, size: Option<u64>, progress: &mut (dyn F
             Ok(None) => break,
             Err(_) => { let _ = file.flush().await; return Err(BROKE.into()); }
         };
-        file.write_all(&chunk).await.map_err(|error| error.to_string())?;
+        file.write_all(&chunk).await.map_err(|error| save_error(part, &error))?;
         received += chunk.len() as u64;
         if !progress(chunk.len() as u64) { let _ = file.flush().await; return Err(CANCELED.into()); }
     }
-    file.flush().await.map_err(|error| error.to_string())?;
+    file.flush().await.map_err(|error| save_error(part, &error))?;
     Ok(size.is_none_or(|size| received >= size))
 }
 
@@ -356,6 +382,9 @@ async fn stream(url: &str, part: &Path, size: Option<u64>, progress: &mut (dyn F
 pub(crate) async fn fetch(url: &str, target: &Path, size: Option<u64>, hashes: &Hashes, label: &str,
     progress: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<Check, String> {
     let part = part_of(target);
+    // Core 4.1.0 (his 1 Jan "System cannot find the path ps3 roms"): the file's folder is made before the download, not after
+    // it. The part file sits in the same folder, so the first file of any game kept as several files had nowhere to go.
+    if let Some(parent) = target.parent() { tokio::fs::create_dir_all(parent).await.map_err(|error| save_error(target, &error))?; }
     // A part file left by an earlier try (a break, or Core closed) counts as already received.
     let earlier = tokio::fs::metadata(&part).await.map(|meta| meta.len()).unwrap_or(0);
     if earlier > 0 && !progress(earlier) { return Err(CANCELED.into()); }
@@ -394,9 +423,8 @@ pub(crate) async fn fetch(url: &str, target: &Path, size: Option<u64>, hashes: &
             }
             _ => {}
         }
-        if let Some(parent) = target.parent() { tokio::fs::create_dir_all(parent).await.map_err(|error| error.to_string())?; }
         let _ = tokio::fs::remove_file(target).await;
-        tokio::fs::rename(&part, target).await.map_err(|error| error.to_string())?;
+        tokio::fs::rename(&part, target).await.map_err(|error| save_error(target, &error))?;
         log(&format!("{label}: in place, {}", match checked { Check::Matched => "matches RomM's hash", Check::SizeOnly => "an archive Core can't look into, so only its size was checked",
             Check::Mismatch => "not checked further", Check::Unchecked => "RomM gave no hash to check" }));
         return Ok(checked);
@@ -681,7 +709,7 @@ pub(crate) async fn install_game(base: &str, settings: &crate::store::Settings, 
     }
     if let Some(name) = &list_name {
         let text = m3u_text(&disc_list);
-        tokio::fs::write(folder.join(name), text).await.map_err(|error| error.to_string())?;
+        tokio::fs::write(folder.join(name), text).await.map_err(|error| save_error(&folder.join(name), &error))?;
         log(&format!("install {id}: disc list written with {} discs", disc_list.len()));
     }
     let launch = if let Some(name) = &list_name { folder.join(name) }
@@ -1002,5 +1030,119 @@ mod tests {
         assert_eq!(extras_line(&[placed.clone()]).unwrap(), "1 update or DLC placed for the emulator");
         assert_eq!(extras_line(&[waiting.clone()]).unwrap(), "1 update or DLC waiting. Eden installs it from File › Install Files to NAND");
         assert_eq!(extras_line(&[placed, waiting.clone(), waiting]).unwrap(), "1 update or DLC placed, 2 waiting. Eden installs it from File › Install Files to NAND");
+    }
+
+    /// A small server of the test's own: answers each request with the file, or the rest of it after a Range, and keeps
+    /// what was asked. Nothing leaves the PC.
+    fn serve(files: Vec<(&'static str, Vec<u8>)>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        std::thread::spawn(move || for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|read| read == 1) { head.push(byte[0]); }
+            let head = String::from_utf8_lossy(&head).to_lowercase();
+            let body = files.iter().find(|(id, _)| head.lines().next().unwrap_or("").contains(&format!("file_ids={id} "))).map(|(_, body)| body.clone()).unwrap_or_default();
+            let from = head.lines().find_map(|line| line.strip_prefix("range: bytes=")?.trim().trim_end_matches('-').parse::<usize>().ok());
+            seen.lock().unwrap().push(head.clone());
+            let (status, extra, rest) = match from {
+                Some(from) => ("206 Partial Content", format!("Content-Range: bytes {from}-{}/{}\r\n", body.len() - 1, body.len()), body[from..].to_vec()),
+                None => ("200 OK", String::new(), body),
+            };
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n", rest.len());
+            let _ = stream.write_all(&rest);
+        });
+        (base, asked)
+    }
+
+    fn fresh(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("core-romm-{name}-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()))
+    }
+
+    /// A PARAM.SFO with a title, as rpcs3_database.rs' tests write one.
+    fn param_sfo(title: &str) -> Vec<u8> {
+        let mut sfo = vec![0u8; 20];
+        sfo[..4].copy_from_slice(b"\0PSF");
+        sfo[4..8].copy_from_slice(&0x101u32.to_le_bytes());
+        sfo[8..12].copy_from_slice(&36u32.to_le_bytes());
+        sfo[12..16].copy_from_slice(&44u32.to_le_bytes());
+        sfo[16..20].copy_from_slice(&1u32.to_le_bytes());
+        sfo.extend_from_slice(&0u16.to_le_bytes());
+        sfo.extend_from_slice(&0x204u16.to_le_bytes());
+        sfo.extend_from_slice(&(title.len() as u32 + 1).to_le_bytes());
+        sfo.extend_from_slice(&(title.len() as u32 + 1).to_le_bytes());
+        sfo.extend_from_slice(&0u32.to_le_bytes());
+        sfo.extend_from_slice(b"TITLE\0\0\0");
+        sfo.extend_from_slice(title.as_bytes());
+        sfo.push(0);
+        sfo
+    }
+
+    /// His 1 Jan "System cannot find the path ps3 roms": nothing of the game's folder is there yet.
+    #[test]
+    fn a_ps3_folder_game_lands_in_folders_that_did_not_exist_and_the_library_finds_it() {
+        let root = fresh("ps3");
+        let game = root.join("ps3").join("Test Game");
+        let sfo = param_sfo("Test Game");
+        let (base, _) = serve(vec![("1", b"the program".to_vec()), ("2", sfo.clone())]);
+        let sized = |id: u64, relative: &str, size: u64| RomFile { size: Some(size), ..file(id, relative, None) };
+        let files = [sized(1, "PS3_GAME/USRDIR/EBOOT.BIN", 11), sized(2, "PS3_GAME/PARAM.SFO", sfo.len() as u64), sized(3, "PS3_GAME/USRDIR/dlc/empty.dat", 0)];
+        assert!(!root.exists());
+        for file in &files {
+            let target = game.join(&file.relative);
+            let got = tauri::async_runtime::block_on(fetch(&file_url(&base, 7, file), &target, file.size, &file.hashes, "test", &mut |_| true));
+            assert_eq!(got, Ok(Check::Unchecked), "{}", file.relative.display());
+            assert_eq!(std::fs::metadata(&target).unwrap().len(), file.size.unwrap());
+            assert!(!part_of(&target).exists());
+        }
+        let boot = game.join(&main_file(&files).unwrap().relative);
+        assert_eq!(std::fs::read(&boot).unwrap(), b"the program");
+        let found = crate::emulators::rom_discovery::ps3_folder_title(&game.join("PS3_GAME"), &root);
+        assert_eq!(found.as_ref().map(|(_, title)| title.as_str()), Some("Test Game"));
+        assert!(found.unwrap().0.replace('\\', "/").ends_with("PS3_GAME/USRDIR/EBOOT.BIN"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_part_file_in_a_game_folder_is_picked_up_where_it_stopped() {
+        let root = fresh("resume");
+        let target = root.join("Test Game").join("PS3_GAME").join("USRDIR").join("EBOOT.BIN");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(part_of(&target), b"the pro").unwrap();
+        let (base, asked) = serve(vec![("1", b"the program".to_vec())]);
+        let mut told = 0;
+        let boot = file(1, "PS3_GAME/USRDIR/EBOOT.BIN", None);
+        let got = tauri::async_runtime::block_on(fetch(&file_url(&base, 7, &boot), &target, Some(11), &Hashes::default(), "test", &mut |bytes| { told += bytes; true }));
+        assert_eq!(got, Ok(Check::Unchecked));
+        assert_eq!(std::fs::read(&target).unwrap(), b"the program");
+        assert_eq!(told, 11, "the part already here counts once");
+        let asked = asked.lock().unwrap();
+        assert!(asked.len() == 1 && asked[0].contains("range: bytes=7-"), "{asked:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_saved_names_itself_its_folder_and_why() {
+        let root = fresh("blocked");
+        std::fs::create_dir_all(&root).unwrap();
+        // A file stands where the game's folder should go.
+        std::fs::write(root.join("Test Game"), b"x").unwrap();
+        let target = root.join("Test Game").join("PS3_GAME").join("PARAM.SFO");
+        let error = tauri::async_runtime::block_on(fetch("http://127.0.0.1:9/x", &target, Some(3), &Hashes::default(), "test", &mut |_| true)).unwrap_err();
+        assert!(error.starts_with("Couldn't save PARAM.SFO in ") && error.contains("Test Game"), "{error}");
+        let gone = save_error(&part_of(&target), &std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert!(gone.starts_with("Couldn't save PARAM.SFO in ") && gone.ends_with("isn't there") && !gone.contains("os error"), "{gone}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_ps3_games_own_folders_are_never_taken_for_updates_or_dlc() {
+        assert_eq!(file(1, "PS3_GAME/USRDIR/dlc/a.dat", Some("dlc")).kind(), Kind::Game);
+        assert_eq!(file(2, "PS3_GAME/USRDIR/patch/a.dat", Some("patch")).kind(), Kind::Game);
+        assert_eq!(file(3, "dlc/pack.pkg", Some("dlc")).kind(), Kind::Dlc);
     }
 }

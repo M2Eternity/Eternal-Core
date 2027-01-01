@@ -284,7 +284,7 @@ pub async fn download_platform(app: tauri::AppHandle, address: String, platform:
                         }
                     };
                     update(|p| p.folder = Some(target.to_string_lossy().into_owned()));
-                    tokio::fs::create_dir_all(&target).await.map_err(|error| error.to_string())?;
+                    tokio::fs::create_dir_all(&target).await.map_err(|error| super::romm_files::save_error(&target.join(&name), &error))?;
                     let file = target.join(&name);
                     let present = tokio::fs::metadata(&file).await.ok().map(|meta| meta.len());
                     if present.is_some() && (size.is_none() || present == size) {
@@ -622,7 +622,7 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64, anyway: bo
         let same_size = |path: &Path| std::fs::metadata(path).ok().filter(|meta| meta.is_file())
             .is_some_and(|meta| game.size.is_none_or(|size| meta.len() == size));
         let result = async {
-            tokio::fs::create_dir_all(&target).await.map_err(|error| error.to_string())?;
+            tokio::fs::create_dir_all(&target).await.map_err(|error| super::romm_files::save_error(&target.join(&game.file_name), &error))?;
             if same_size(&file) {
                 log(&format!("install {id}: already in place, no download needed"));
                 return Ok(());

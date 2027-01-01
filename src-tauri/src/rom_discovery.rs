@@ -306,6 +306,12 @@ fn ps3_game(path: &Path, root: &Path) -> Option<Rom> {
     ps3_games(path, root)
 }
 
+/// Core 4.1.0: what the scan lists a PS3 game folder as, its EBOOT.BIN and title, for the test of RomM's installs.
+#[cfg(test)]
+pub(crate) fn ps3_folder_title(path: &Path, root: &Path) -> Option<(String, String)> {
+    ps3_game(path, root).map(|game| (game.path, game.name))
+}
+
 fn signed_ps3_iso(path: &Path) -> bool {
     // The name first: a file without an extension would be opened to be told what it is.
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("iso")) && detect_platform(path, "iso") == Some("ps3")

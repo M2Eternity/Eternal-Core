@@ -868,6 +868,9 @@ deletes there, and BIOS files come only from his own RomM's firmware.
   `.core-extras\` (Aster's scan skips dot folders), then to Xenia's content folder, Cemu's mlc01 or RPCS3's `--installpkg`
   (Core's managed RPCS3 only, hidden, while closed); Eden and Azahar install theirs from their own menus, and the notice
   says so. `.core-romm.json` beside the game records the ROM, its disc list and its updates and DLC.
+  Core 4.1.0: `fetch` makes the target's folder before the download (the part file sits in it), an empty file is made
+  without asking the server, `save_error` words a failed write (file, folder, why), and a PS3 folder's own `dlc` or
+  `patch` subfolders count as the game. Tests fetch from a server of their own on 127.0.0.1.
 - `src-tauri/src/eternal/readiness.rs` (`emulation_readiness`, `emulation_play_check`): each console "Ready" or the one thing
   missing: an emulator, RetroArch's core, or a required BIOS that Aster's own check (`check_emulator_bios`) doesn't find or
   doesn't verify. `romm_bios.rs` (`romm_fetch_bios`): the console's firmware from his RomM into Core's BIOS folder, hash
