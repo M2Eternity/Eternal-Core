@@ -1847,7 +1847,7 @@ mod session {
     fn fit_frame(session: &mut Session, window: HWND, id: WindowId, game: bool) -> bool {
         // Kept at the game's own size: larger, the game would draw as many pixels as the TV has.
         if crate::in_game::kept_window(window) || emulator_screen::resting(window) { return false; }
-        if crate::eternal::emu_windows::owns(id.process.pid) { return false; } // Core 4.1.0 (item 5): its own full screen, its own rule
+        if crate::eternal::emu_windows::owns(window as isize, id.process.pid) { return false; } // Core 4.1.0 (item 5): its own full screen, its own rule
         let _dpi = FrameDpi::physical();
         if unsafe { !GetWindow(window, GW_OWNER).is_null() || IsWindowVisible(window) == 0
             || windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(window) != 0

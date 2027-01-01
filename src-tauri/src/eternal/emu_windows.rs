@@ -66,8 +66,15 @@ mod native {
 
     fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { mutex.lock().unwrap_or_else(|error| error.into_inner()) }
 
-    /// Whether this process's windows are this file's: Core's fit and frame code then leaves them as they are.
-    pub(crate) fn owns(pid: u32) -> bool {
+    /// The one window the test below owns. Never its whole process: other tests have windows of their own in it.
+    #[cfg(test)]
+    pub(super) static TEST_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    /// Whether this window, of this process, is this file's: Core's fit and frame code then leaves it as it is.
+    pub(crate) fn owns(hwnd: isize, pid: u32) -> bool {
+        #[cfg(test)]
+        if hwnd != 0 && TEST_WINDOW.load(Ordering::Acquire) == hwnd { return true; }
+        let _ = hwnd;
         if !ANY.load(Ordering::Acquire) || pid == 0 { return false; }
         if let Some((_, ours)) = lock(&KNOWN).iter().find(|(known, _)| *known == pid) { return *ours; }
         let Some(program) = crate::launcher::exe_of(pid).and_then(|path| Path::new(&path).file_name().map(|name| name.to_string_lossy().to_lowercase()))
@@ -338,7 +345,7 @@ mod native {
         lock(&KNOWN).clear();
     }
 
-    pub(super) fn register(preset: &str, programs: Vec<String>) -> u64 {
+    fn register(preset: &str, programs: Vec<String>) -> u64 {
         static NUMBER: AtomicU64 = AtomicU64::new(1);
         let number = NUMBER.fetch_add(1, Ordering::Relaxed);
         let mut sessions = lock(&SESSIONS);
@@ -349,8 +356,6 @@ mod native {
         lock(&KNOWN).clear();
         number
     }
-    #[cfg(test)]
-    pub(super) fn unregister(number: u64) { finish(number); }
 
     pub(super) fn begin(game: &str, preset: &str, binary: &Path, args: &[String]) {
         let program = binary.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -484,10 +489,9 @@ mod tests {
         assert_eq!(now(&RIGHT), Some(Look::Elsewhere), "it opened on the other screen");
 
         let me = std::process::id();
-        let program = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().to_lowercase();
-        assert!(!owns(me));
-        let number = native::register("test", vec![program]);
-        assert!(owns(me));
+        assert!(!owns(handle, me));
+        native::TEST_WINDOW.store(handle, Ordering::Release);
+        assert!(owns(handle, me) && !owns(0, me));
         // The screen-filling code runs beside it all along, and never touches it.
         let filler_done = done.clone();
         let filler = std::thread::spawn(move || {
@@ -502,8 +506,7 @@ mod tests {
         done.store(true, Ordering::Relaxed);
         let touched = filler.join().unwrap();
         pump.join().unwrap();
-        native::unregister(number);
-        assert!(!owns(me));
+        native::TEST_WINDOW.store(0, Ordering::Release);
         assert_eq!(ended, Some(Look::Full));
         assert!(stays, "it stays full screen on its own screen");
         assert!(!touched, "Core's fit code touched a window that isn't its own");
