@@ -458,6 +458,8 @@ export interface EternalSettings {
   youtubeHidden?: Record<string, number>;
   /** Core 4.1.0 (M41Tube): Home's rows on the YouTube page, in his order, and the ones he turned off. */
   youtubeRows?: { order: string[]; off: string[] };
+  /** 4.1.0 (M35Skip): intros, recaps and credits in the Stremio player. */
+  introSkip?: "off" | "ask" | "auto";
   /** Core 4.0.0 (his 3.5.0 tour 8, "Messages not integrated"): he chose about Xbox messages (turned them on or off, or "Not
    *  now" on the Xbox page's first row), so the page stops offering "Turn on messages". */
   xboxMessagesAsked?: boolean;
@@ -687,6 +689,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   youtubeTab: "home",
   youtubeHidden: {},
   youtubeRows: { order: [], off: [] },
+  introSkip: "ask",
   xboxMessagesAsked: false,
   healthForgotten: [],
 };

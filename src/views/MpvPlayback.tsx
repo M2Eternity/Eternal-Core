@@ -23,6 +23,7 @@ import { toast, useStore } from "../store";
 import { optionsPriority, PlaybackShell, PlaybackTransport, playerPriority, seekHints, subtitleChoiceOrder, type CinemaPlaying } from "./CinemaPlayer";
 import { CinemaLoadingError, CinemaLoadingScreen } from "./CinemaLoadingScreen";
 import { CinemaOptions, type CinemaOptionSection } from "./CinemaOptions";
+import { IntroSkip } from "../eternal/streams/IntroSkip"; // Core 4.1.0 (M35Skip)
 import { NextEpisodeCard, type UpNext } from "../eternal/streams/NextEpisodeCard"; // Core 2.0.0: play the next episode
 import { creditsStart } from "../eternal/streams/nextUpRules"; // Core 2.4.0: early only at marked credits
 import { streamSeeThrough, usePipHoldsStream } from "../eternal/streams/pipHome"; // Core 2.3.0
@@ -45,6 +46,7 @@ type Props = {
   onUnavailable: (reason: string) => void;
   /** Core 2.0.0: the Next episode card and word of a failed stream (src/eternal/streams). */
   upNext?: UpNext;
+  runtime?: number; // Core 4.1.0 (M35Skip)
   onFailed?: (reason: string) => void | boolean; // Core 3.4.0: true, the caller takes over
   onStarted?: () => void;
   onPaused?: (paused: boolean) => void; // Core 3.4.0 (Simkl)
@@ -134,7 +136,7 @@ async function logMpvState(reason: string, engine: CinemaEngineSettings) {
   return state;
 }
 
-export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, onFailed, onStarted, onPaused, onLength }: Props) {
+export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, runtime, onFailed, onStarted, onPaused, onLength }: Props) {
   const engine = useCinemaEngine();
   const saved = useStore((state) => state.settings?.aster?.cinemaCaptions);
   const captions = cinemaCaptions(saved);
@@ -796,6 +798,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
       </OpeningUntilStarted>}
     {started && buffering && !failure && <span className="cinema-player-buffering" role="status">{c("Buffering")}</span>}
     {started && !failure && skip && <SkipStrip skip={skip} duration={duration} link={data.url} store={skipPictures.current} />}
+    {started && !failure && <IntroSkip id={data.id} elapsed={elapsed} duration={duration} ended={ended} playing={!paused && !skip} blocked={options || !!skip} mpv runtime={runtime} upNext={upNext} credits={creditsStart(chapters, duration)} seek={(time) => { setElapsed(time); void command("seek", [time, "absolute+exact"]).catch(() => {}); }} />}{/* Core 4.1.0 */}
     {started && !failure && <NextEpisodeCard upNext={upNext} elapsed={elapsed} duration={duration} ended={ended} playing={!paused} blocked={options} credits={creditsStart(chapters, duration)} />}
     {options && <CinemaOptions sections={sections} priority={optionsPriority} active={active} onClose={() => setOptions(false)} />}
   </PlaybackShell>;
