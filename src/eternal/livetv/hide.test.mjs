@@ -5,7 +5,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { classify, gameTeams, notSportsCategory } from "./classify.ts";
 import { gameHidden, groupKey, hideChannel, leagueOn, leaguesSummary, setOff, showChannel, sportOf, withoutHidden } from "./hideRules.ts";
-import { gameEvent, gameLine, gameOver, nightEvent, readGameEvent, GAME_KEEP_S, LIVE_GAME_BRAND } from "./gameNoticeRules.ts";
+import { gameEvent, gameLine, gameOver, endMark, nightEvent, readGameEvent, startedLine, GAME_KEEP_S, LIVE_GAME_BRAND } from "./gameNoticeRules.ts";
 import { needsYou } from "../activities/sortRules.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -118,4 +118,25 @@ test("3.5.0 review: undoing a hidden channel gives back the star it had", () => 
   assert.match(data, /const wasFavourite = prefs\.liveTvFavourites\.includes\(channel\.key\);/);
   assert.match(data, /bringBackChannel\(channel\.key, wasFavourite\)/);
   assert.match(data, /favourite && !prefs\.liveTvFavourites\.includes\(key\) \? \{ liveTvFavourites: \[\.\.\.prefs\.liveTvFavourites, key\] \}/);
+});
+
+test("4.1.0 (4.0.1 tour, item 33): a game that has started says On now, and leaves when it ends", () => {
+  const start = 1_767_243_600; // 12:00 AM ET, 1 January
+  const game = readGameEvent(gameEvent(["nba:pistons", "nba:timberwolves"], start) + endMark(start + 9000));
+  assert.deepEqual([game.teams.length, game.start, game.end], [2, start, start + 9000]);
+  assert.equal(readGameEvent(gameEvent(["nba:pistons"], start) + endMark(null)).end, undefined, "an older notice has no end");
+  const starts = "Starts at 12:00 AM";
+  assert.equal(startedLine(game, `${starts}, Arena One HD`, start - 1, starts), null, "not before it starts");
+  assert.deepEqual(startedLine(game, `${starts}, Arena One HD`, start + 1500, starts), { key: "On now, {channel}", vars: { channel: "Arena One HD" } });
+  assert.deepEqual(startedLine(game, starts, start, starts), { key: "On now", vars: {} });
+  assert.equal(startedLine(game, "On now, Arena One HD", start + 1500, starts), null, "said once");
+  assert.deepEqual(startedLine(readGameEvent(nightEvent(start)), "First of 6 at 12:00 AM", start + 60, starts), { key: "On now", vars: {} });
+  // Over: the score service's word first, else the guide's end and a quarter of an hour.
+  const scored = (state) => [{ teams: ["nba:pistons"], start: start + 600, state }];
+  assert.equal(gameOver(game, start + 8000, scored("live")), false);
+  assert.equal(gameOver(game, start + 8000, scored("final")), true);
+  assert.equal(gameOver(game, start + 12_000, scored("live")), false, "overtime");
+  assert.equal(gameOver(game, start + 9000 + 900), false);
+  assert.equal(gameOver(game, start + 9000 + 901), true);
+  assert.equal(gameOver(game, start - 60, scored("final")), false, "yesterday's game of the same team");
 });

@@ -247,6 +247,14 @@ export function removeNotification(id: string) {
   useNotifications.setState({ history: readHistory(), banners: state.banners.filter((entry) => entry.id !== id) });
 }
 
+/** Core 4.1.0 (4.0.1 tour, item 33): a kept notice's second line, said again as time passes ("Starts at" becomes "On now"). */
+export function setNoticeDetail(id: string, detail: string) {
+  const again = <N extends Notice>(entry: N): N => entry.id === id ? { ...entry, media: { ...entry.media, detail } } : entry;
+  noticeArchive = noticeArchive.map(again);
+  save(HISTORY_KEY, noticeArchive);
+  useNotifications.setState((state) => ({ history: readHistory(), banners: state.banners.map(again) }));
+}
+
 export function clearNotificationHistory() {
   noticeArchive = noticeArchive.filter(entry => !visibleNotice(entry));
   save(HISTORY_KEY, noticeArchive);

@@ -8,13 +8,13 @@
 // Hooks: Activities asks liveNoticeAction (the A word) and runLiveNotice (the press) in activities/model.tsx and
 // ActivitiesPage.tsx; shell/notices.ts keeps the brand; activities/sortRules.ts puts it under Needs you.
 import { api } from "../../api";
-import { removeNotification, useNotifications, type Notice } from "../../notifications";
+import { removeNotification, setNoticeDetail, useNotifications, type Notice } from "../../notifications";
 import { gamesRunning, useStore } from "../../store";
 import { t } from "../../i18n";
 import { openInPip } from "../media/pipPlayer";
 import { suspendGame } from "../resume/api";
 import { bestChannel } from "./gamePicks";
-import { gameOver, LIVE_GAME_BRAND, readGameEvent } from "./gameNoticeRules";
+import { gameOver, LIVE_GAME_BRAND, readGameEvent, startedLine, type ScoredGame } from "./gameNoticeRules";
 import { openLiveGame } from "./liveRequest";
 
 const log = (line: string) => { try { api.log("info", `[core:livetv] ${line}`); } catch { /* outside the app */ } };
@@ -45,10 +45,15 @@ export function runLiveNotice(notice: Pick<Notice, "media">, close: () => void):
   return true;
 }
 
-/** Game notices whose game is surely over leave Activities by themselves (Needs you never keeps a finished game). */
-export function dropOldGameNotices(nowS = Math.floor(Date.now() / 1000)) {
+/** Game notices keep up with the clock (4.1.0, item 33): "On now" once the game starts, and one whose game is over leaves
+ *  Activities by itself (Needs you never keeps a finished game). `timeOf`: a start in his clock's words. */
+export function keepGameNotices(timeOf: (seconds: number) => string, scored: readonly ScoredGame[] = [], nowS = Math.floor(Date.now() / 1000)) {
   for (const notice of useNotifications.getState().history) {
     const game = gameOf(notice);
-    if (game && gameOver(game, nowS)) removeNotification(notice.id);
+    if (!game) continue;
+    if (gameOver(game, nowS, scored)) { removeNotification(notice.id); continue; }
+    const line = startedLine(game, notice.media?.detail, nowS, t("Starts at {time}", { time: timeOf(game.start) }));
+    const detail = line && t(line.key, line.vars);
+    if (detail && detail !== notice.media?.detail) setNoticeDetail(notice.id, detail);
   }
 }
