@@ -213,25 +213,28 @@ export type Port = {
   achievements: boolean;
   /** The port shows its own achievement pop-up, so Core stays quiet. */
   ownPopups: boolean;
+  /** 4.1.0 (M41Forge): which version of the game file it's made from: the US one, or null when Core doesn't know (its own
+   *  check says). */
+  needs: "us" | null;
 };
 
 /** Core's list of native PC versions it can link to a ROM he owns. A port joins the list once it's known to run from its own
  *  folder with its own saves; RecompLauncher (beta) installs many of them. */
 export const PORTS: readonly Port[] = [
   { id: "zelda64recomp", name: "Zelda 64: Recompiled", original: "The Legend of Zelda: Majora's Mask", console: "n64",
-    names: ["zelda 64 recompiled", "zelda64recompiled", "zelda64recomp"], romNames: ["majora s mask", "majoras mask"], note: "PC port · up to 120 fps", achievements: false, ownPopups: false },
+    names: ["zelda 64 recompiled", "zelda64recompiled", "zelda64recomp"], romNames: ["majora s mask", "majoras mask"], note: "PC port · up to 120 fps", achievements: false, ownPopups: false, needs: "us" },
   { id: "2ship2harkinian", name: "2 Ship 2 Harkinian", original: "The Legend of Zelda: Majora's Mask", console: "n64",
-    names: ["2 ship 2 harkinian", "2ship2harkinian", "2ship"], romNames: ["majora s mask", "majoras mask"], note: "PC port · its own saves", achievements: false, ownPopups: false },
+    names: ["2 ship 2 harkinian", "2ship2harkinian", "2ship"], romNames: ["majora s mask", "majoras mask"], note: "PC port · its own saves", achievements: false, ownPopups: false, needs: "us" },
   { id: "shipofharkinian", name: "Ship of Harkinian", original: "The Legend of Zelda: Ocarina of Time", console: "n64",
-    names: ["ship of harkinian", "soh"], romNames: ["ocarina of time"], note: "PC port · its own saves", achievements: false, ownPopups: false },
+    names: ["ship of harkinian", "soh"], romNames: ["ocarina of time"], note: "PC port · its own saves", achievements: false, ownPopups: false, needs: null },
   { id: "starship", name: "Starship", original: "Star Fox 64", console: "n64",
-    names: ["starship"], romNames: ["star fox 64", "starfox 64", "lylat wars"], note: "PC port · its own saves", achievements: false, ownPopups: false },
+    names: ["starship"], romNames: ["star fox 64", "starfox 64", "lylat wars"], note: "PC port · its own saves", achievements: false, ownPopups: false, needs: "us" },
   { id: "spaghettikart", name: "SpaghettiKart", original: "Mario Kart 64", console: "n64",
-    names: ["spaghettikart", "spaghetti kart"], romNames: ["mario kart 64"], note: "PC port · its own saves", achievements: false, ownPopups: false },
+    names: ["spaghettikart", "spaghetti kart"], romNames: ["mario kart 64"], note: "PC port · its own saves", achievements: false, ownPopups: false, needs: "us" },
   { id: "sm64coopdx", name: "sm64coopdx", original: "Super Mario 64", console: "n64",
-    names: ["sm64coopdx", "sm64ex", "super mario 64 pc"], romNames: ["super mario 64"], note: "PC port · its own saves", achievements: false, ownPopups: false },
+    names: ["sm64coopdx", "sm64ex", "super mario 64 pc"], romNames: ["super mario 64"], note: "PC port · its own saves", achievements: false, ownPopups: false, needs: "us" },
   { id: "bof3", name: "Breath of Fire III (PC port)", original: "Breath of Fire III", console: "ps1",
-    names: ["breath of fire iii pc", "bof3", "breath of fire 3 pc"], romNames: ["breath of fire iii", "breath of fire 3"], note: "PC port · RetroAchievements in the port", achievements: true, ownPopups: false },
+    names: ["breath of fire iii pc", "bof3", "breath of fire 3 pc"], romNames: ["breath of fire iii", "breath of fire 3"], note: "PC port · RetroAchievements in the port", achievements: true, ownPopups: false, needs: null },
 ];
 
 /** Letters and digits only, lower case, single spaces: how names are compared. */

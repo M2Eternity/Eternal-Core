@@ -45,6 +45,7 @@ import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, use
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
 import { useForgeJobs, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
+import { openForgeHub } from "./hubOpen"; // Core 4.1.0
 import { runLegacyImport } from "./legacyImport";
 import { quiet } from "../notices/problem";
 import { appendListings, browseSlots, gridMove, listMove, nearEnd, openingTab, shownTab, swapped } from "./nav";
@@ -707,6 +708,7 @@ export function ForgePage({ game, active }: { game: Game; active: boolean }) {
   // with no sheet showing (that took the page's input away).
   useEffect(() => { if (sheet === "item" && !itemRows.length) setSheet(null); }, [sheet, itemRows.length]);
   const pageRows: SheetRow[] = [
+    { id: "hub", label: t("All of Forge"), sub: t("Every game with mods, their updates, and PC versions"), icon: SHEET_ICONS.library, chevron: true, run: () => { useForgePage.setState({ game: null }); openForgeHub(rom ? "pc" : "games"); } }, // 4.1.0 (M41Forge)
     ...(view && !rom && view.profiles.length ? [{ id: "profiles", label: t("Profiles"), sub: t("Profile: {name}", { name: view.active }), icon: SHEET_ICONS.list, chevron: true, run: () => setPopup("profiles") }] : []),
     { id: "key", label: nexus?.key ? t("Nexus Mods key") : t("Add your Nexus Mods key"), sub: t("Scan with your phone and paste it there"), icon: SHEET_ICONS.key, run: () => setPopup("key") },
     ...(ref ? [{ id: "phone", label: t("Send a mod from your phone"), icon: SHEET_ICONS.share, run: () => setPopup("phone") }] : []),

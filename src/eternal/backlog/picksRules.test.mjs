@@ -64,4 +64,5 @@ test("on Play too: two begun first, then the rest", () => {
   assert.deepEqual(beginFirst(items("a", "b", "c"), items("x", "b", "y", "z"), 5).map((item) => item.id), ["a", "b", "x", "y", "z"]);
   assert.equal(greeting(1, false, true).text, "You have one on the go, sir.");
   assert.equal(greeting(0, false, true).text, "Nothing half done, sir. Well played.");
+  assert.match(greeting(0, false, true, 2).text, /no good source/);
 });

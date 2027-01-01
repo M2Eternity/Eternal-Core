@@ -10,6 +10,9 @@ import { toast, useStore } from "../../store";
 import { forge, gameRef, refreshOverview, useForgePage } from "./api";
 import { useForgeQuickClose } from "./background";
 
+import { useForgeHub } from "./hubOpen"; // Core 4.1.0 (M41Forge)
+
+const ForgeHub = lazy(() => import("./hub/ForgeHub").then((module) => ({ default: module.ForgeHub })));
 const ForgePage = lazy(() => import("./ForgePage").then((module) => ({ default: module.ForgePage })));
 const fail = (error: unknown) => toast(errorText(error), "warn");
 
@@ -17,11 +20,13 @@ const fail = (error: unknown) => toast(errorText(error), "warn");
 export const prepareForgePage = () => { void import("./ForgePage"); };
 
 export function ForgeLayer({ active }: { active: boolean }) {
+  const hub = useForgeHub((state) => state.open);
   const game = useForgePage((state) => state.game);
   const quick = useForgeQuickClose((state) => state.gameId);
   const quickGame = useStore((state) => quick ? state.games.find((entry) => entry.id === quick) : undefined);
   return <>
     <Suspense fallback={null}>
+      <AnimatePresence>{hub && <ForgeHub key="hub" active={active && !game} />}</AnimatePresence>
       <AnimatePresence>{game && <ForgePage key={game.id} game={game} active={active} />}</AnimatePresence>
     </Suspense>
     <AnimatePresence>{quickGame && <ActionConfirmation key="quick" title={t("Go back to the last mods that worked?")}

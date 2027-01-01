@@ -97,9 +97,11 @@ export function threePicks(started: readonly Pick[], fresh: readonly Pick[], sou
 }
 
 /** The line at the top, in his voice. */
-export function greeting(begun: number, late: boolean, any: boolean): { text: string; n?: number } {
+export function greeting(begun: number, late: boolean, any: boolean, unready = 0): { text: string; n?: number } {
   if (!any) return { text: "Nothing to offer just yet, sir." };
   if (late) return { text: "It's late, sir. Short ones." };
+  // Begun, but none of it has a good source just now: said plainly, so the new ones aren't taken for "all done".
+  if (!begun && unready) return { text: "What you've begun has no good source just now, sir." };
   if (!begun) return { text: "Nothing half done, sir. Well played." };
   return begun === 1 ? { text: "You have one on the go, sir." } : { text: "You have {n} on the go, sir.", n: begun };
 }
