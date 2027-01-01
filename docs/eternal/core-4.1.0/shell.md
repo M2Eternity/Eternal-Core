@@ -18,7 +18,7 @@
 
 ## The Activities check
 `npx vite build`, then `node scripts/eternal/activities_check.mjs --dist dist --out <folder>`. windows-latest, Node 22, no new package: it
-finds Edge itself (or `--browser <exe>`, or CHROME_PATH). 46 to 54 s here; exit 1 and the bad frames in `--out` when it fails. On 4.0.1's code it fails.
+finds Edge itself (or `--browser <exe>`, or CHROME_PATH). 46 to 54 s here; exit 1 and the bad frames in `--out` when it fails. On the code before this slice (9fbfcfd6) it fails.
 
 ## Aster's files touched
 - `components/Cover.tsx`: Core draws only its thin download line on a cover.
