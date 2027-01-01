@@ -184,7 +184,9 @@ test("3.5.0 (tour 10, T34Emulation): the games start under the tabs; the amber l
   assert.ok(options.indexOf('id: "status"') < options.indexOf('id: "emulator"'), "the drawing's rows come first");
   const sheet = read("../sorting/SortSheet.tsx");
   assert.match(sheet, /id: "console",[^\n]*t\("Console options"\), sub: t\("Emulator, picture, saves and your server"\)/);
-  assert.match(sheet, /useConsolePage\.setState\(\{ options: console \}\)/);
+  assert.match(sheet, /useConsolePage\.setState\(\{ options: console, step: true \}\)/);
+  assert.match(sheet, /state\.step && state\.options !== null/, "the sheet stays under Console options, so B comes back to it");
+  assert.match(page, /useConsolePage\.setState\(\{ options: null, step: false \}\)/);
   assert.doesNotMatch(options, /sheetCount\(|chip\.count/, "no count in the panel or Console options");
   const css = read("./console-page.css");
   assert.match(css, /\.core-console-head\.is-games-first\.is-empty-head \{ padding-bottom: 0; \}/);

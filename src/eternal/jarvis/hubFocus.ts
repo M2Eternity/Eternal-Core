@@ -2,30 +2,15 @@
 // nearest item in the direction pressed, among a section's `[data-hub-item]`s. A presses the focused one.
 import { useEffect, useState, type RefObject } from "react";
 import { Layer, useInput, type Action } from "../../input";
+import { nearestOf, type Dir } from "./hubNearest";
 
-type Dir = "up" | "down" | "left" | "right";
 const DIRS = new Set<Action>(["up", "down", "left", "right"]);
 
 /** The item to move to from `from` in `dir`, among a section's `[data-hub-item]`s: the nearest whose centre lies that way. */
 export function nearest(box: HTMLElement | null, from: string | null, dir: Dir): string | null {
   if (!box) return null;
   const items = Array.from(box.querySelectorAll<HTMLElement>("[data-hub-item]")).filter((node) => node.getClientRects().length);
-  const here = items.find((node) => node.dataset.hubItem === from)?.getBoundingClientRect();
-  if (!here) return items[0]?.dataset.hubItem ?? null;
-  const cx = here.left + here.width / 2, cy = here.top + here.height / 2;
-  let best: { id: string; score: number } | null = null;
-  for (const node of items) {
-    if (node.dataset.hubItem === from) continue;
-    const r = node.getBoundingClientRect();
-    const x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
-    const along = dir === "left" ? -x : dir === "right" ? x : dir === "up" ? -y : y;
-    const across = dir === "left" || dir === "right" ? Math.abs(y) : Math.abs(x);
-    if (along <= 4) continue;
-    // Rows first: something in the same row or column wins over something nearer on the slant.
-    const score = along + across * 2.5;
-    if (!best || score < best.score) best = { id: node.dataset.hubItem!, score };
-  }
-  return best?.id ?? null;
+  return nearestOf(items.map((node) => { const { left, top, width, height } = node.getBoundingClientRect(); return { id: node.dataset.hubItem!, left, top, width, height }; }), from, dir);
 }
 
 /** A section's focus: the D-pad moves between its items, A presses the focused one. */
