@@ -523,6 +523,19 @@ pub fn hands_guid() -> Option<[u8; 16]> {
     for (at, byte) in guid.iter_mut().enumerate() { *byte = u8::from_str_radix(text.get(at * 2..at * 2 + 2)?, 16).ok()?; }
     Some(guid)
 }
+/// Core 4.1.0: an emulated game on a console with motion is played with a Steam Controller through Core: its motion is read for
+/// the emulator (steam_motion.rs). Decided at the start, so a game never loses it half way.
+static STEAM_MOTION: AtomicBool = AtomicBool::new(false);
+pub fn steam_motion_wanted() -> bool { ACTIVE.load(Ordering::Acquire) && STEAM_MOTION.load(Ordering::Acquire) }
+#[cfg(windows)]
+fn publish_motion(pad: &LivePad, now: Instant) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let (Some(gyro), Some(accel)) = (pad.motion.gyro, pad.motion.accel) else { return };
+    let before = LAST.lock().ok().and_then(|mut last| last.replace(now));
+    let step = before.map_or(4000, |at| now.saturating_duration_since(at).as_micros() as u64);
+    crate::steam_motion::publish(&crate::steam_motion::Sample::from_sdl(gyro, accel, step));
+}
+
 /// One calm notice for the page (src/eternal/control/notices.ts words it).
 fn notice(kind: &str, name: &str) {
     if let Some(app) = APP.get() { let _ = app.emit_to("main", "core-control-notice", serde_json::json!({ "kind": kind, "name": name })); }
@@ -601,6 +614,7 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
         // 2.5.0 (2.4.0 tour log): the controller loop's late hide waits for this one, so two HidHide clients never meet.
         runtime.hiding = true;
     }
+    STEAM_MOTION.store(emulated && matches!(platform.as_str(), "switch" | "wiiu" | "3ds" | "wii") && hands.as_ref().is_some_and(|pad| steam_kind(pad.kind)), Ordering::Release);
     double::starting(); // Core 4.1.0: what reads his controller beside Core now isn't told again in the game
     steam::new_session();
     // Steam's Xbox support goes off for this session only (when Steam is closed; else the 20-second check tries again).
@@ -924,6 +938,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     // Core's own virtual pads show up as new Xbox pads right after they're plugged in: never read them back.
     let live = pad_list(&mut runtime, now, samples);
     if let Ok(mut slot) = LIVE.lock() { slot.pads = live.clone(); slot.updated = Some(Instant::now()); }
+    #[cfg(windows)] // Core 4.1.0: the Steam Controller's motion for the emulator, while it isn't on the monitor
+    if steam_motion_wanted() { if let Some(pad) = live.iter().find(|pad| steam_kind(pad.kind) && !screens::on_monitor(pad.id)) { publish_motion(pad, now); } }
     // Core 3.0.0: the gyro's live readout and a running calibration see every pad (the page, the tester and games).
     for pad in &live { gyro::observe(now, &pad.key, pad.motion.gyro); }
 

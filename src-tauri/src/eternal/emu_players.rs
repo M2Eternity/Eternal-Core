@@ -34,6 +34,10 @@ thread_local! { static PLAYERS: RefCell<Option<Vec<ConnectedPad>>> = const { Ref
 pub(crate) fn players() -> Option<Vec<ConnectedPad>> { PLAYERS.with(|players| players.borrow().clone()) }
 fn set_players(list: Option<Vec<ConnectedPad>>) { PLAYERS.with(|players| *players.borrow_mut() = list); }
 
+thread_local! { static STEAM_LEADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// Player 1 of the launch being set up is Core's stand-in for a Steam Controller (its motion can come along: steam_motion.rs).
+pub(crate) fn steam_leads() -> bool { STEAM_LEADS.with(std::cell::Cell::get) }
+
 /// The USB ids inside an SDL id (vendor at bytes 4 and 5, product at 8 and 9).
 pub(crate) fn ids_of(pad: &ConnectedPad) -> (u16, u16) {
     pad.guid.map_or((0, 0), |guid| (u16::from_le_bytes([guid[4], guid[5]]), u16::from_le_bytes([guid[8], guid[9]])))
@@ -140,6 +144,7 @@ impl Launch {
 impl Drop for Launch {
     fn drop(&mut self) {
         set_players(None);
+        STEAM_LEADS.with(|leads| leads.set(false));
         // Nothing to end once the launch has made the session its own (control/mod.rs `prepare` takes it over).
         #[cfg(windows)]
         super::control::finish(&self.id, self.at, true);
@@ -153,12 +158,13 @@ pub(crate) fn before(game: &crate::model::Game) -> Option<Launch> {
     let at = Instant::now();
     let waiting = std::sync::Arc::new(());
     let taken = super::control::prepare_early(game, at, std::sync::Arc::downgrade(&waiting));
-    let launch = Launch { id: game.id.clone(), at, steam: taken, _waiting: waiting };
+    let mut launch = Launch { id: game.id.clone(), at, steam: taken, _waiting: waiting };
     if !taken { return Some(launch); }
     let own = || super::control::own_pads();
     let listed = || { let own = own(); !own.is_empty() && crate::guide::connected_pads().iter().any(|pad| own.contains(&pad.sdl_id)) };
     let wanted = super::control::stand_in_plugged();
     let seen = wanted && crate::guide::expect_pad_within(listed, STAND_IN_WAIT);
+    launch.steam = seen || !wanted; // never hide the real one with nothing in its place
     let list = if wanted && !seen {
         crate::log::warn(&format!("[core:emu] {}: Windows didn't list Core's stand-in controller within {} s; the game starts anyway", game.id, STAND_IN_WAIT.as_secs()));
         super::control::tell_missing(&game.name);
@@ -167,6 +173,10 @@ pub(crate) fn before(game: &crate::model::Game) -> Option<Launch> {
         arranged(crate::guide::connected_pads(), &own(), super::control::kept_from_emulator, super::control::hands_guid())
     };
     crate::log::info(&format!("[core:emu] {}: players {} (ready in {} ms)", game.id, said(&list, &own()), at.elapsed().as_millis()));
+    // The Steam Controller's own motion, from Core's one reader through Aster's small server on this PC, for the emulators that
+    // ask one (Cemu, Dolphin, Eden, Azahar). Without readings they are set up without it, as before.
+    let leads = seen && list.first().is_some_and(|pad| own().contains(&pad.sdl_id)) && super::control::steam_motion_wanted();
+    if leads && crate::steam_motion::start() { crate::steam_motion::wait(); STEAM_LEADS.with(|leads| leads.set(true)); }
     set_players(Some(list));
     Some(launch)
 }

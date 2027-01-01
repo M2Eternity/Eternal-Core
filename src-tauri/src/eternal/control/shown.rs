@@ -143,7 +143,12 @@ pub fn shown(hand: Option<(Hand, &str)>, platform: Option<&str>, mode: &str, mod
         (Scope::Emulated { real }, Some((hand, _))) => hand.xbox || *real == Some((hand.vendor, hand.product)),
         _ => false,
     };
-    let gains = match (real, platform, hand) { (true, Some(platform), Some((hand, _))) => gains(platform, &hand), _ => Vec::new() };
+    let gains = match (real, platform, hand) {
+        (true, Some(platform), Some((hand, _))) => gains(platform, &hand),
+        // Core's Xbox pad, with the Steam Controller's own motion beside it (steam_motion.rs).
+        (false, Some("switch" | "wiiu" | "3ds" | "wii"), Some((hand, _))) if matches!(hand.kind, "steam" | "steam2026") => vec!["motion"],
+        _ => Vec::new(),
+    };
     let reason = if layout && platform.is_some() && !xbox_only && hand.is_some_and(|(hand, _)| !self::gains(platform.unwrap_or_default(), &hand).is_empty()) {
         Some("Your own layout for this game plays through Core".to_owned())
     } else { None };
@@ -225,6 +230,8 @@ mod tests {
         assert_eq!((his.choice.as_str(), his.in_game.unwrap().kind.as_str()), ("xbox", "xbox"));
         let layout = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, false, true);
         assert_eq!((layout.in_game.unwrap().kind.as_str(), layout.reason.is_some()), ("xbox", true));
+        let steam = shown(Some((STEAM, "Steam Controller")), Some("switch"), "core", None, false, false);
+        assert_eq!((steam.in_game.unwrap().kind.as_str(), steam.gains), ("xbox", vec!["motion"]));
         let pc = shown(Some((DUALSENSE, "DualSense")), None, "core", None, false, false);
         assert_eq!(pc.in_game.unwrap().kind, "xbox");
         assert!(shown(None, None, "core", None, false, false).in_hands.is_none());

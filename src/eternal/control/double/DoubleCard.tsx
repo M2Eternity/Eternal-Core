@@ -50,7 +50,7 @@ function Card({ asked }: { asked: NonNullable<ReturnType<typeof useDouble.getSta
       <h2>{!big && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.01" /></svg>}{model.title}</h2>
       <p>{model.body}</p>
       {big && <div className="core-double-art" aria-hidden="true">
-        <ControllerDrawing pad={padFor(held?.kind)} width={318} height={230} lit={LIT} className="core-double-pad" />
+        <div className="core-double-pad"><ControllerDrawing pad={padFor(held?.kind)} width={318} height={230} lit={LIT} /></div>
         <svg className="core-double-lines" viewBox="0 0 220 230"><path d="M0 115C90 115 80 50 190 50" /><path className="is-twice" d="M0 115C90 115 80 180 190 180" /></svg>
         <div className="core-double-readers">
           <div><b>Core</b><span>{t("{button} pressed", { button: pressWord(asked.pad) })}</span></div>
@@ -59,7 +59,7 @@ function Card({ asked }: { asked: NonNullable<ReturnType<typeof useDouble.getSta
       </div>}
       <div className={`core-double-choices${busy ? " is-busy" : ""}`}>{model.choices.map((choice, index) =>
         <button key={choice.pick} type="button" tabIndex={-1} data-ui-click="" className={`core-double-choice${index === focus ? " is-focused" : ""}${index === 0 ? " is-first" : ""}`}
-          onMouseEnter={() => setFocus(index)} onClick={() => pick(index)}>{busy && index === focus ? t("One moment…") : choice.label}</button>)}
+          onMouseEnter={() => setFocus(index)} onClick={() => pick(index)}>{choice.pick === "close" && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}{busy && index === focus ? t("One moment…") : choice.label}</button>)}
       </div>
     </motion.section>
   </motion.div>;

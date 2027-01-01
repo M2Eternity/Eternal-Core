@@ -310,7 +310,7 @@ fn note_native_pad(product: u16, release: u16, bus: i32) {
 /// An emulator is being set up for that Xbox pad, and can read the motion of the Steam Controller behind it (steam_motion.rs).
 pub(crate) fn steam_controller_motion() -> bool {
     #[cfg(windows)]
-    { emulator_pads_now() == EmulatorPads::Xbox && crate::steam_motion::ready() }
+    { (emulator_pads_now() == EmulatorPads::Xbox || crate::eternal::emu_players::steam_leads()) && crate::steam_motion::ready() } // Core 4.1.0: Core's stand-in too
     #[cfg(not(windows))]
     { false }
 }
