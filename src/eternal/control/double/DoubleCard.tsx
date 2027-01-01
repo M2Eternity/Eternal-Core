@@ -30,7 +30,7 @@ function Card({ asked }: { asked: NonNullable<ReturnType<typeof useDouble.getSta
   const held = pads?.find((pad) => padFor(pad.kind).label === asked.pad) ?? pads?.[0];
   const last = model.choices.length - 1;
   const pick = (index: number) => { if (!busy) asked.answer(model.choices[index].pick); };
-  useInput((action: Action, _repeat, phase) => {
+  useInput((action: Action, repeat, phase) => {
     if (phase === "release" || busy) return "silent";
     if (action === "left" || action === "right") {
       const next = Math.max(0, Math.min(last, focus + (action === "right" ? 1 : -1)));
@@ -38,7 +38,7 @@ function Card({ asked }: { asked: NonNullable<ReturnType<typeof useDouble.getSta
       setFocus(next);
       return;
     }
-    if (action === "a") { pick(focus); return; }
+    if (action === "a") { if (repeat) return "silent"; pick(focus); return; } // the key that started the game, still held, never answers
     if (action === "b") { asked.answer("not-now"); return; }
     return "silent";
   }, PRIORITY);

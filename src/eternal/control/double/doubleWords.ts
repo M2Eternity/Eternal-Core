@@ -45,5 +45,15 @@ export function afterPick(found: DoubleCheck, card: DoubleCardModel): DoubleChec
   return { ...found, pinnedOff: null };
 }
 
+/** How long a start waits for Rust's look. */
+export const LOOK_MS = 3000;
+/** The answer, or null when it fails or doesn't come in time: nothing is asked then. */
+export function within<T>(answer: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(null), ms);
+    answer.then(resolve, () => resolve(null)).finally(() => clearTimeout(late));
+  });
+}
+
 /** The button he presses, as his controller names it. */
 export const pressWord = (pad: string) => (/dualsense|dualshock/i.test(pad) ? "\u2715" : "A");

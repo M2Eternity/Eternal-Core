@@ -145,6 +145,8 @@ struct Session {
     steam_game: bool,
     /// Core 4.1.0: made before the emulator's settings were written; the launch itself takes it over (`prepare`).
     early: bool,
+    /// Core 4.1.0 (review): the key of the controller pinned to player 1 in this game, while it plays through Core.
+    pin: Option<String>,
 }
 
 #[derive(Default)]
@@ -194,6 +196,10 @@ struct Runtime {
     /// Core 3.4.0 (N0041, N1166): virtual pads plugged in that haven't shown up yet: no more new Xbox pads than this are taken
     /// for Core's own, so a real one switched on just after a game starts is still a controller.
     unclaimed: u32,
+    /// Core 4.1.0 (review): the USB ids Windows gave Core's own pads so far, and whether the PC just woke: a real Xbox pad comes
+    /// back in the same seconds as Core's own then, and would have been taken for one of them (`may_be_ours`).
+    own_ids: HashSet<(u16, u16)>,
+    woke: bool,
     seen: HashSet<u32>,
     injector: inject::Injector,
     owner: Option<GameProcess>,
@@ -314,6 +320,7 @@ fn end_gone_sessions(now: Instant) {
         crate::log::info(&format!("[core] control: {id}'s game has gone, so its session ends"));
         runtime.sessions.remove(&id);
     }
+    rescope(&mut runtime); // Core 4.1.0 (review)
     if runtime.sessions.is_empty() && ACTIVE.load(Ordering::Acquire) { teardown(&mut runtime); }
 }
 
@@ -339,15 +346,19 @@ pub fn roster(now: Instant, samples: &[PadSample]) {
     if let Ok(mut slot) = LIVE.lock() { slot.pads = live; slot.updated = Some(Instant::now()); }
 }
 
+/// Pure (Core 4.1.0, review): whether a new Xbox pad can be one Core just plugged in. After a sleep only one with the ids Core's
+/// own pads had before it.
+fn may_be_ours(ids: (u16, u16), woke: bool, own: &HashSet<(u16, u16)>) -> bool { !woke || own.is_empty() || own.contains(&ids) }
+
 /// The pads as players: the saved order first (Settings › Controllers), then the order they connected; Core's own
 /// virtual pads (new Xbox pads right after Core plugged one in) left out.
 fn pad_list(runtime: &mut Runtime, now: Instant, samples: &[PadSample]) -> Vec<LivePad> {
     let present: HashSet<u32> = samples.iter().map(|pad| pad.id).collect();
     let recent = runtime.plugged_at.is_some_and(|at| now.duration_since(at) < CLAIM);
-    if !recent { runtime.unclaimed = 0; }
+    if !recent { runtime.unclaimed = 0; runtime.woke = false; }
     for pad in samples {
         if !runtime.seen.contains(&pad.id) && recent && pad.vendor == 0x045e {
-            if runtime.unclaimed > 0 { runtime.ours.insert(pad.id); runtime.unclaimed -= 1; }
+            if runtime.unclaimed > 0 && may_be_ours((pad.vendor, pad.product), runtime.woke, &runtime.own_ids) { runtime.own_ids.insert((pad.vendor, pad.product)); runtime.ours.insert(pad.id); runtime.unclaimed -= 1; }
             else { crate::log::info("[core] control: a new Xbox pad beside Core's own ones: taken as a real controller"); }
         }
     }
@@ -511,6 +522,21 @@ pub fn stand_in() -> (bool, bool) {
     let runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
     (runtime.lead, runtime.players.iter().any(|player| player.pad.is_some()))
 }
+/// Core 4.1.0 (review): the launch being set up gets this real controller after all (emu_players.rs `gets_his_own`). False, and
+/// nothing changed: he asked for Core's (Core Control, "Xbox controller only" or a layout of his own), or another game waits.
+pub fn give_real(ids: (u16, u16)) -> bool {
+    let kind = LIVE.lock().ok().and_then(|live| live.pads.iter().find(|pad| (pad.vendor, pad.product) == ids).map(|pad| pad.kind));
+    let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
+    if runtime.sessions.len() != 1 { return false; }
+    let Some((id, session)) = runtime.sessions.iter_mut().next() else { return false };
+    if !session.early || session.scope != (shown::Scope::Emulated { real: None }) || kind.is_none_or(|kind| store::own_layout(id, kind)) { return false; }
+    session.scope = shown::Scope::Emulated { real: Some(ids) };
+    session.pin = None;
+    runtime.players.clear();
+    (runtime.unclaimed, runtime.lead) = (0, false);
+    rescope(&mut runtime);
+    true
+}
 /// Core 4.1.0: a real controller the emulator doesn't get (hidden, or Core's stand-in plays for it).
 pub fn kept_from_emulator(pad: &crate::guide::ConnectedPad) -> bool {
     let ids = crate::eternal::emu_players::ids_of(pad);
@@ -581,6 +607,10 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     let platform = game.emulation_platform.as_deref().unwrap_or_default().to_ascii_lowercase();
     let scope = shown::scope(!emulated || mode.chosen.as_deref() == Some("core") || shown::xbox_only(&game.id), &platform,
         hands.as_ref().map(shown::Hand::of), hands.as_ref().is_some_and(|pad| store::own_layout(&game.id, pad.kind)));
+    // Core 4.1.0 (review): a game that waits suspended keeps its controllers hidden, so this one is set up for what really reaches
+    // it, and stays so when the other one ends.
+    let scope = shown::beside(scope, RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).sessions.iter().filter(|(id, _)| **id != game.id).map(|(_, session)| &session.scope));
+    let pin = hands.as_ref().filter(|pad| scope.takes(pad) && pinned(&game.id).and_then(|pin| pin.pad(&sources).map(|found| found.id)) == Some(pad.id)).map(|pad| pad.key.clone());
     if let shown::Scope::Emulated { real } = &scope {
         if !sources.iter().any(|pad| plays(pad) && scope.takes(pad)) {
             crate::log::info(&format!("[core] control: {} is emulated and its controllers reach it as they are", game.id));
@@ -596,9 +626,10 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
         if runtime.sessions.get(&game.id).is_some_and(|old| old.requested_at >= requested_at) { return true; }
         let fresh = runtime.sessions.is_empty();
         runtime.sessions.insert(game.id.clone(), Session { requested_at, renderer: None, kept: false, launch, name: game.name.clone(), gone_since: None,
-            scope, emulated, steam_game: game.source == "steam", early: false });
+            scope, emulated, steam_game: through_steam(game), early: false, pin });
         rescope(&mut runtime);
-        runtime.pin = hands.as_ref().filter(|pad| runtime.scope.takes(pad) && pinned(&game.id).and_then(|pin| pin.pad(&sources).map(|found| found.id)) == Some(pad.id)).map(|pad| pad.key.clone());
+        runtime.owner = None; // Core 4.1.0 (review): the game that starts decides, not the one it covers (`played`)
+        SLEEPING.store(false, Ordering::Release); // nothing starts asleep: a sleep that was never undone ends here
         if let Some(pad) = hands.as_ref().filter(|_| runtime.pin.is_some()) { crate::log::info(&format!("[core] control: {} is pinned to player 1 here", pad.kind)); }
         ACTIVE.store(true, Ordering::Release);
         runtime.paused = false;
@@ -759,12 +790,42 @@ fn steam_kind(kind: &str) -> bool { matches!(kind, "steam" | "steam2026") }
 
 /// Core 4.1.0: what the running sessions take together: a PC game's (or his own Core Control choice's) everything, else the
 /// newest emulated game's own rule.
+/// Core 4.1.0 (review): called each time a session comes or goes. A controller that was hidden for a game now over, and that the one
+/// still there gets as it is, is shown again; and player 1 waits for the controller pinned to the game that goes on.
 fn rescope(runtime: &mut Runtime) {
     let all = runtime.sessions.values().any(|session| session.scope == shown::Scope::All);
-    runtime.scope = if all { shown::Scope::All } else {
-        runtime.sessions.values().max_by_key(|session| session.requested_at).map(|session| session.scope.clone()).unwrap_or_default()
-    };
+    let newest = runtime.sessions.values().max_by_key(|session| session.requested_at);
+    let pin = newest.and_then(|session| session.pin.clone());
+    runtime.scope = if all { shown::Scope::All } else { newest.map(|session| session.scope.clone()).unwrap_or_default() };
+    if runtime.sessions.is_empty() { return; } // teardown shows everything
+    if pin != runtime.pin {
+        // The pads stay plugged in; who plays as whom is given out again from the next press.
+        for player in &mut runtime.players { (player.key, player.sdl_id, player.profile, player.effect, player.state) = (String::new(), None, None, None, engine::State::default()); }
+        runtime.pin = pin;
+    }
+    let live = LIVE.lock().map(|live| live.pads.clone()).unwrap_or_default();
+    let show = no_longer_taken(&runtime.scope, &runtime.hidden, &live);
+    if show.is_empty() { return; }
+    runtime.hidden.retain(|ids| !show.contains(ids));
+    for pad in live.iter().filter(|pad| show.contains(&(pad.vendor, pad.product))) { runtime.covered.remove(&pad.id); }
+    std::thread::Builder::new().name("Core Control show".into()).spawn(move || { hidhide::show_ids(&show); screens::after_restore(); }).ok();
 }
+/// Pure: the hidden ids whose controller the scope leaves to the game as it is.
+fn no_longer_taken(scope: &shown::Scope, hidden: &HashSet<(u16, u16)>, live: &[LivePad]) -> Vec<(u16, u16)> {
+    let shown::Scope::Emulated { real } = scope else { return Vec::new() };
+    hidden.iter().copied().filter(|ids| *real == Some(*ids) || live.iter().any(|pad| (pad.vendor, pad.product) == *ids && !scope.takes(pad))).collect()
+}
+/// Core 4.1.0 (review): the game being played: the one in front, else the newest.
+fn played(runtime: &Runtime) -> Option<&Session> {
+    runtime.owner.and_then(|owner| runtime.sessions.values().find(|session| session.renderer == Some(owner)))
+        .or_else(|| runtime.sessions.values().max_by_key(|session| session.requested_at))
+}
+/// Core 4.1.0 (review): Steam starts it, one he added to Steam himself too (launcher.rs has the same rule for Aster's pad).
+fn through_steam(game: &crate::model::Game) -> bool {
+    game.source.eq_ignore_ascii_case("steam") || matches!(&game.launch, crate::model::Launch::Uri { uri } if uri.to_ascii_lowercase().starts_with("steam://"))
+}
+/// Pure (Core 4.1.0): a Steam Controller plays this game through Steam's own layout, not through Core.
+fn steams_layout(session: &Session) -> bool { session.steam_game && !session.emulated }
 
 /// Core 3.4.0 (his 26 Dec log): whether a pad gets a virtual Xbox pad. A pad HidHide hid, as before; and a Steam Controller
 /// HidHide didn't hide (it never lists 28de:1304): in an emulated game, because most emulators' SDL can't read it (and the ones
@@ -773,7 +834,7 @@ fn rescope(runtime: &mut Runtime) {
 fn stands_in(runtime: &Runtime, pad: &LivePad) -> bool {
     let ids = (pad.vendor, pad.product);
     runtime.scope.takes(pad)
-        && (runtime.hidden.contains(&ids) || steam_kind(pad.kind) && runtime.sessions.values().any(|session| session.emulated || !session.steam_game))
+        && (runtime.hidden.contains(&ids) || steam_kind(pad.kind) && played(runtime).is_some_and(|session| !steams_layout(session)))
 }
 
 fn ensure_driver(runtime: &mut Runtime, now: Instant) {
@@ -870,6 +931,7 @@ pub fn after_sleep() {
     let now = Instant::now();
     runtime.retry_after = None;
     runtime.unclaimed = 0;
+    runtime.woke = true;
     runtime.driver = None; // asked again: the driver came back with the PC
     ensure_driver(&mut runtime, now);
     for index in 0..runtime.players.len() { plug(&mut runtime, index, now); }
@@ -913,10 +975,14 @@ pub fn player_of(sdl_id: u32) -> Option<usize> {
 /// Core 3.3.0: a Core Control game runs (its real pads are hidden and its virtual pads rest for a controller on the monitor).
 pub fn session_active() -> bool { ACTIVE.load(Ordering::Acquire) }
 /// Core 4.1.0 (steam_echo.rs): the game in front is a Core Control game that gets its pad from Core: Steam's keys, clicks and
-/// pointer for the same hands are kept from it.
+/// pointer for the same hands are kept from it. Not a game Steam started: there its layout is how the controller plays.
 pub fn plays_in_front(front: Option<GameProcess>) -> bool {
-    ACTIVE.load(Ordering::Acquire) && front.is_some() && RUNTIME.try_lock().map(|runtime| !runtime.show_all && !runtime.paused
-        && runtime.sessions.values().any(|session| session.renderer == front)).unwrap_or(true)
+    static LAST: AtomicBool = AtomicBool::new(false);
+    if !ACTIVE.load(Ordering::Acquire) || front.is_none() { return false; }
+    let Ok(runtime) = RUNTIME.try_lock() else { return LAST.load(Ordering::Acquire) };
+    let plays = !runtime.show_all && !runtime.paused && runtime.sessions.values().any(|session| session.renderer == front && !steams_layout(session));
+    LAST.store(plays, Ordering::Release);
+    plays
 }
 /// Core 3.3.0 (join review): a Core Control game keeps every pad with these USB ids hidden for its own virtual pads.
 pub fn session_hides(vendor: u16, product: u16) -> bool {
@@ -953,9 +1019,11 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     // Core 3.0.0: Check a controller's short rumble on the pad being checked (eternal/pad_check.rs).
     if let Some((id, low, high)) = crate::eternal::pad_check::take_rumble(now) { outputs.push(PadOutput { id, rumble: Some((low, high)), effect: None }); }
     // Sessions a launch gave up on expire after three minutes, as Aster's own do.
+    let before = runtime.sessions.len();
     runtime.sessions.retain(|_, session| session.renderer.is_some() || session.kept
         || now.saturating_duration_since(session.requested_at) < Duration::from_secs(180)
         || session.launch.as_ref().is_some_and(|launch| launch.strong_count() != 0));
+    if runtime.sessions.len() != before { rescope(&mut runtime); } // Core 4.1.0 (review)
     if runtime.sessions.is_empty() {
         SELECT_TO_GAME.store(false, Ordering::Release);
         if ACTIVE.load(Ordering::Acquire) { teardown(&mut runtime); }
@@ -1301,7 +1369,75 @@ mod tests {
     }
 
     fn session(scope: shown::Scope, emulated: bool, steam_game: bool) -> Session {
-        Session { requested_at: Instant::now(), renderer: None, kept: false, launch: None, name: "Zelda".into(), gone_since: None, scope, emulated, steam_game, early: false }
+        Session { requested_at: Instant::now(), renderer: None, kept: false, launch: None, name: "Zelda".into(), gone_since: None, scope, emulated, steam_game, early: false, pin: None }
+    }
+
+    #[test]
+    fn a_game_left_waiting_never_decides_for_the_steam_controller() {
+        let mut steam = pad("03000000de2800000413000000006800", 1, [0; 6]);
+        steam.kind = "steam2026"; steam.vendor = 0x28de; steam.product = 0x1304;
+        let mut runtime = Runtime::default();
+        // An emulated game waits suspended; then a Steam game starts: Steam's own pad plays there, never Core's beside it.
+        runtime.sessions.insert("rom".into(), session(shown::Scope::All, true, false));
+        let mut game = session(shown::Scope::All, false, true);
+        game.requested_at += Duration::from_secs(60);
+        game.renderer = Some(GameProcess { pid: 7, created: 7 });
+        runtime.sessions.insert("steam".into(), game);
+        rescope(&mut runtime);
+        assert!(!stands_in(&runtime, &steam));
+        // Back in the emulated one: its stand-in.
+        runtime.sessions.get_mut("rom").unwrap().renderer = Some(GameProcess { pid: 8, created: 8 });
+        runtime.owner = Some(GameProcess { pid: 8, created: 8 });
+        assert!(stands_in(&runtime, &steam));
+        // Steam's layout on a Steam Controller sends keys and a pointer: they are the controls of a game Steam started.
+        assert!(steams_layout(&runtime.sessions["steam"]) && !steams_layout(&runtime.sessions["rom"]));
+    }
+
+    #[test]
+    fn a_controller_hidden_for_a_game_that_ended_is_shown_to_the_one_that_reads_it() {
+        let mut dualsense = pad("050000004c050000e60c000000006800", 0, [0; 6]);
+        dualsense.kind = "dualsense"; dualsense.vendor = 0x054c; dualsense.product = 0x0ce6;
+        let hidden: HashSet<(u16, u16)> = [(0x054c, 0x0ce6), (0x28de, 0x1304)].into_iter().collect();
+        let real = shown::Scope::Emulated { real: Some((0x054c, 0x0ce6)) };
+        assert_eq!(no_longer_taken(&real, &hidden, &[dualsense.clone()]), [(0x054c, 0x0ce6)]);
+        assert_eq!(no_longer_taken(&real, &hidden, &[]), [(0x054c, 0x0ce6)], "off for the moment: it comes back shown");
+        assert!(no_longer_taken(&shown::Scope::Emulated { real: None }, &hidden, &[dualsense.clone()]).is_empty());
+        assert!(no_longer_taken(&shown::Scope::All, &hidden, &[dualsense]).is_empty());
+    }
+
+    #[test]
+    fn a_game_added_to_steam_starts_through_it() {
+        let game = |source: &str, uri: &str| crate::model::Game::new(source, "1", "Game", crate::model::Launch::Uri { uri: uri.into() });
+        assert!(through_steam(&game("steam", "steam://rungameid/1")) && through_steam(&game("custom", "Steam://rungameid/1")));
+        assert!(!through_steam(&game("epic", "com.epicgames.launcher://apps/1")));
+    }
+
+    #[test]
+    fn a_pin_belongs_to_its_own_game() {
+        let mut runtime = Runtime::default();
+        let mut first = session(shown::Scope::All, false, false);
+        first.pin = Some("arcade".into());
+        runtime.sessions.insert("first".into(), first);
+        rescope(&mut runtime);
+        assert_eq!(runtime.pin.as_deref(), Some("arcade"));
+        runtime.players.push(Player { key: "arcade".into(), sdl_id: Some(5), ..Default::default() });
+        // A second game with no pin, over it: whoever presses first is player 1 there.
+        let mut second = session(shown::Scope::All, false, false);
+        second.requested_at += Duration::from_secs(60);
+        runtime.sessions.insert("second".into(), second);
+        rescope(&mut runtime);
+        assert!(runtime.pin.is_none() && runtime.players[0].key.is_empty() && runtime.players.len() == 1);
+        runtime.sessions.remove("second");
+        rescope(&mut runtime);
+        assert_eq!(runtime.pin.as_deref(), Some("arcade"));
+    }
+
+    #[test]
+    fn a_real_xbox_pad_back_from_sleep_isnt_taken_for_cores_own() {
+        let own: HashSet<(u16, u16)> = [(0x045e, 0x028e)].into_iter().collect();
+        assert!(!may_be_ours((0x045e, 0x0b13), true, &own) && may_be_ours((0x045e, 0x028e), true, &own));
+        // At a game's start, and with none of Core's seen yet: as before.
+        assert!(may_be_ours((0x045e, 0x0b13), false, &own) && may_be_ours((0x045e, 0x0b13), true, &HashSet::new()));
     }
 
     #[test]

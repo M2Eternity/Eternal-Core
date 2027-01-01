@@ -75,7 +75,9 @@ pub async fn control_double_check(game: GameRef) -> Double {
         });
         let support = key.and_then(super::steam::support);
         let steam = steam_reads(game.source == "steam", mode.mode == "core", mode.chosen.is_some(), crate::eternal::steam_tools::steam_running(), support.as_deref());
-        let program = reading_now(&pads);
+        // Core 4.1.0 (review): only where Core plays the game too. In one that gets the controller as it is (anti-cheat, his own choice)
+        // such a program is how he plays it.
+        let program = reading_now(&pads).filter(|_| mode.mode == "core");
         if program.is_some() || steam || pin.is_some() {
             crate::log::info(&format!("[core] control: before {}: {}{}{}", game.id, program.map_or("no program reads the controller".to_owned(), |program| format!("{} reads the controller too", program.name)),
                 if steam { ", Steam's own layout is on too" } else { "" }, if pin.is_some() { ", its pinned controller is off" } else { "" }));

@@ -73,6 +73,12 @@ pub fn scope(all: bool, platform: &str, hand: Option<Hand>, layout: bool) -> Sco
     Scope::Emulated { real: hand.filter(|hand| !layout && !gains(platform, hand).is_empty()).map(|hand| (hand.vendor, hand.product)) }
 }
 
+/// Pure (review): the scope of a game started while others wait suspended: everything they take is hidden already, so it plays
+/// through Core here too. The same scope as theirs, or nobody waiting: its own.
+pub fn beside<'a>(own: Scope, others: impl Iterator<Item = &'a Scope>) -> Scope {
+    others.fold(own, |own, other| if own == *other { own } else if own == Scope::All || *other == Scope::All { Scope::All } else { Scope::Emulated { real: None } })
+}
+
 // ——— His choice, kept per game ———
 
 static CHOICES: Mutex<Option<BTreeMap<String, String>>> = Mutex::new(None);
@@ -200,6 +206,16 @@ mod tests {
         assert_eq!(scope(true, "switch", Some(DUALSENSE), false), Scope::All);
         assert_eq!(scope(false, "ps2", Some(DUALSENSE), false), Scope::Emulated { real: None });
         assert_eq!(scope(false, "switch", None, false), Scope::Emulated { real: None });
+    }
+
+    #[test]
+    fn a_game_beside_a_waiting_one_gets_what_really_reaches_it() {
+        let (real, none) = (Scope::Emulated { real: Some((0x054c, 0x0ce6)) }, Scope::Emulated { real: None });
+        // A PS2 game waits with the DualSense hidden; the Switch game after it can't have the real one.
+        assert_eq!(beside(real.clone(), [&none].into_iter()), none);
+        assert_eq!(beside(none.clone(), [&Scope::All].into_iter()), Scope::All);
+        assert_eq!(beside(real.clone(), [&real].into_iter()), real);
+        assert_eq!(beside(real.clone(), std::iter::empty()), real);
     }
 
     #[test]

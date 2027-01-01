@@ -17,6 +17,12 @@ test("every row of Rust's list has its words, and every package of Aster's a row
   for (const id of packages) assert.ok(/^(vc2|vc14|dotnet-)/.test(id) || ids.includes(id), id);
 });
 
+test("B leaves the card while an installer works, and the late answer then does nothing", () => {
+  const card = read("src/eternal/parts/PartsPage.tsx");
+  assert.match(card, /if \(action === "b"\) \{ left\.current = true; onEnd\("no"\); return; \}/);
+  assert.match(card, /if \(left\.current\) return;/);
+});
+
 test("asked once for each part; Play anyway is remembered for that game", () => {
   const found = [part("directx", "missing"), part("vc", "missing", ["vc2010-x86"]), part("openal", "inPlace", []), part("xna", "notNeeded")];
   assert.deepEqual(toAsk(found, undefined).map((one) => one.id), ["directx", "vc"]);

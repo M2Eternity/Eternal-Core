@@ -9,7 +9,7 @@ import { core } from "../../coreApi";
 import { coreLog } from "../../downloads/log";
 import { eternalSettings, setEternal } from "../../settings";
 import type { Mode } from "../api";
-import { afterPick, doubleCard, type DoubleCardModel, type DoubleCheck, type DoublePick } from "./doubleWords.ts";
+import { afterPick, doubleCard, within, LOOK_MS, type DoubleCardModel, type DoubleCheck, type DoublePick } from "./doubleWords.ts";
 
 type Asked = { model: DoubleCardModel; pad: string; busy: boolean; answer: (pick: DoublePick) => void };
 export const useDouble = create<{ asked: Asked | null }>(() => ({ asked: null }));
@@ -21,12 +21,12 @@ const ask = (model: DoubleCardModel, pad: string) => new Promise<DoublePick>((re
 const close = () => useDouble.setState({ asked: null });
 const busy = () => { const { asked } = useDouble.getState(); if (asked) useDouble.setState({ asked: { ...asked, busy: true } }); };
 
-const look = (game: Game) => core<DoubleCheck>("control_double_check", {
+const look = (game: Game) => within(core<DoubleCheck>("control_double_check", {
   game: { id: game.id, name: game.name, source: game.source, sourceId: game.sourceId, emulationPlatform: game.emulationPlatform ?? null },
-});
+}), LOOK_MS);
 const keepMode = (game: Game, mode: Mode) => setEternal({ controlGames: { ...eternalSettings().controlGames, [game.id]: mode } });
 
-/** True: start the game. Rust not answering never stops one. */
+/** True: start the game. Rust not answering, or not in time, never stops one. */
 export async function padsBeforePlay(game: Game): Promise<boolean> {
   if (!isTauri) return true;
   let found = await look(game).catch(() => null);

@@ -187,11 +187,29 @@ pub(crate) fn pads(text: &str, devices: &[String], automatic_ports: [bool; 4]) -
     (changed.then_some(out), enabled)
 }
 
+/// Core 4.1.0 (review): the controller a map he made himself in Dolphin names for player 1 ("SDL/0/DualSense Wireless Controller").
+/// None for Aster's own map, a keyboard, or one that names no SDL controller.
+fn his_own_pad(text: &str, port: &str) -> Option<String> {
+    let text = text.replace("\r\n", "\n");
+    let body: Vec<&str> = text.lines().skip_while(|line| line.trim() != format!("[{port}]")).skip(1).take_while(|line| !line.trim_start().starts_with('[')).collect();
+    let device = device(&body)?;
+    let name = device.strip_prefix("SDL/")?.split_once('/')?.1.to_owned();
+    let asters = eligible(&body, Some(&device)) || optional_windows_value(&text, "Aster", &format!("{port} device")).flatten() == Some(device.as_str());
+    (!asters && !name.is_empty()).then_some(name)
+}
+/// Core 4.1.0 (review): such a map works only with that very controller, which Dolphin finds by its name. In his hands, it reaches
+/// Dolphin itself and Core's stand-in stays away; the map isn't touched.
+fn keep_his_pad(config: &Path, file: &str, port: &str) {
+    let Some(name) = fs::read_to_string(config.join(file)).ok().and_then(|text| his_own_pad(&text, port)) else { return };
+    crate::eternal::emu_players::gets_his_own(&|pad| pad == name || seen_names(config, &[pad.to_owned()]).first().is_some_and(|seen| *seen == name));
+}
+
 /// Applies the automatically assigned GameCube pads and writes a reusable profile once.
 pub(crate) fn prepare(config: &Path) -> Result<(String, Vec<usize>), String> {
     if !crate::emulators::rom_discovery::plain_path(config) { return Err("Dolphin configuration folder not usable".into()); }
     let profiles = config.join("Profiles/GCPad");
     let profile = profiles.join(format!("{PROFILE_NAME}.ini"));
+    keep_his_pad(config, "GCPadNew.ini", "GCPad1"); // Core 4.1.0
     let names: Vec<_> = crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect();
     let names = seen_names(config, &names);
     let devices = names_to_devices(names.iter().map(String::as_str));
@@ -411,6 +429,7 @@ pub(crate) fn prepare_wii(binary: &Path, rom: &Path, real: usize) -> Result<bool
     if crate::emulators::managed_binary_running(binary).map_err(|_| WII_ERROR)? { return Ok(false); }
     let root = binary.parent().ok_or(WII_ERROR)?;
     let config = root.join("User/Config");
+    if real == 0 { keep_his_pad(&config, "WiimoteNew.ini", "Wiimote1"); } // Core 4.1.0
     let names: Vec<String> = crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect();
     let names: Vec<String> = seen_names(&config, &names).into_iter()
         .filter(|name| !name.is_empty() && !name.contains([':', '`', '#', ';', '\r', '\n'])).collect();
@@ -548,6 +567,21 @@ mod tests {
         assert!(promoted.contains("[GCPad1]\nDevice = SDL/0/PS5 Controller\n"));
         assert!(!promoted.contains("[GCPad2]"));
         assert_eq!(pads(&promoted, &devices, [true; 4]), (None, vec![0]));
+    }
+
+    #[test]
+    fn a_map_he_made_names_its_own_controller() {
+        let name = "DualSense Wireless Controller";
+        let asters = section("GCPad1", &format!("SDL/0/{name}"));
+        assert_eq!(his_own_pad(&asters, "GCPad1"), None, "Aster's own map goes to whoever plays");
+        let his = format!("[GCPad1]\nDevice = SDL/0/{name}\nButtons/A = `Button E`\n[GCPad2]\nDevice = SDL/1/Other\n");
+        assert_eq!(his_own_pad(&his, "GCPad1").as_deref(), Some(name));
+        assert_eq!(his_own_pad("[GCPad1]\nDevice = DInput/0/Keyboard Mouse\nButtons/A = X\n", "GCPad1"), None);
+        assert_eq!(his_own_pad("[GCPad1]\nDevice = XInput/0/Gamepad\nButtons/A = `Button A`\n", "GCPad1"), None, "an Xbox slot: the stand-in has one");
+        assert_eq!(his_own_pad("", "GCPad1"), None);
+        let wii = format!("[Wiimote1]\nDevice = SDL/0/{name}\nButtons/A = `Button S`\n");
+        assert_eq!(his_own_pad(&wii, "Wiimote1").as_deref(), Some(name));
+        assert_eq!(his_own_pad(&format!("{wii}[Aster]\nWiimote1 device = SDL/0/{name}\n"), "Wiimote1"), None);
     }
 
     #[test]

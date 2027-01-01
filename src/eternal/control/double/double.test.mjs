@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPick, doubleCard, pressWord } from "./doubleWords.ts";
+import { afterPick, doubleCard, pressWord, within } from "./doubleWords.ts";
 import { noticeWords } from "../noticeWords.ts";
 
 const t = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? "");
@@ -40,6 +40,12 @@ test("no dashes on screen, and the button as his controller names it", () => {
     }
   assert.equal(pressWord("DualSense"), "\u2715");
   assert.equal(pressWord("Steam Controller"), "A");
+});
+
+test("a look that never answers, or fails, never holds a start up", async () => {
+  assert.equal(await within(new Promise(() => {}), 20), null);
+  assert.equal(await within(Promise.reject(new Error("gone")), 20), null);
+  assert.equal(await within(Promise.resolve(7), 20), 7);
 });
 
 test("mid game it is a line in Activities", () => {

@@ -101,12 +101,38 @@ fn run(args: &[String]) -> Result<String, String> {
     }
 }
 
+/// Core 4.1.0 (review): a game's start waits for HidHide, so an answer that never comes is given up: the game then sees the
+/// controller as it is.
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(8);
+#[cfg_attr(not(windows), allow(dead_code))]
+fn answer_within(mut command: std::process::Command, limit: std::time::Duration) -> std::io::Result<std::process::Output> {
+    use std::process::Stdio;
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    // Both are read beside the wait, so a long answer never fills a pipe.
+    fn read(from: Option<impl std::io::Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || { let mut bytes = Vec::new(); if let Some(mut from) = from { let _ = from.read_to_end(&mut bytes); } bytes })
+    }
+    let (out, err) = (read(child.stdout.take()), read(child.stderr.take()));
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? { break status; }
+        if started.elapsed() >= limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, format!("nothing in {} s", limit.as_secs())));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Ok(std::process::Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
+}
+
 #[cfg(windows)]
 fn run_once(args: &[String]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let cli = cli().ok_or("HidHide isn't installed")?;
-    let output = std::process::Command::new(cli).args(args).creation_flags(0x0800_0000)
-        .output().map_err(|error| format!("HidHide didn't start: {error}"))?;
+    let mut command = std::process::Command::new(cli);
+    command.args(args).creation_flags(0x0800_0000);
+    let output = answer_within(command, ANSWER).map_err(|error| format!("HidHide didn't answer: {error}"))?;
     if !output.status.success() {
         let text = String::from_utf8_lossy(&output.stderr);
         return Err(format!("HidHide refused: {}", text.trim().chars().take(200).collect::<String>()));
@@ -380,6 +406,16 @@ pub fn show_pad(paths: &[String]) {
     if write_record(&record).is_ok() && last { stop_watchdog(); }
 }
 
+/// Core 4.1.0 (review): every controller with these USB ids is shown again, the rest stays hidden (a game that hid it is over, and
+/// the one still there reads it itself).
+pub fn show_ids(ids: &[(u16, u16)]) {
+    match run(&["--dev-gaming".into()]) {
+        Ok(text) => show_pad(&parse_devices(&text).into_iter().filter(|device| ids.contains(&(device.vendor, device.product)))
+            .flat_map(|device| std::iter::once(device.instance).chain(device.xusb)).collect::<Vec<_>>()),
+        Err(error) => crate::log::warn(&format!("[core] control: a controller couldn't be shown again for the game that goes on: {error}")),
+    }
+}
+
 /// Pure: the watchdog's script. It waits for Core, then undoes what Core's own record says, as Core would. Core 3.3.0 (review):
 /// - HidHide takes one client at a time: refused, it tries again for 10 seconds, and the record is cleared only once HidHide
 ///   took it. Before, one busy moment cleared the record with the controller still hidden, and nothing could show it again.
@@ -432,6 +468,20 @@ fn stop_watchdog() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_that_never_comes_is_given_up() {
+        let run = |line: &str, ms: u64| {
+            let mut command = if cfg!(windows) { let mut shell = std::process::Command::new("cmd"); shell.args(["/C", line]); shell }
+                else { let mut shell = std::process::Command::new("sh"); shell.args(["-c", line]); shell };
+            command.env("LC_ALL", "C");
+            answer_within(command, std::time::Duration::from_millis(ms))
+        };
+        assert!(run("echo --cloak-on", 10_000).is_ok_and(|out| out.status.success() && on(&String::from_utf8_lossy(&out.stdout), "--cloak-on")));
+        let started = std::time::Instant::now();
+        assert_eq!(run(if cfg!(windows) { "ping -n 9 127.0.0.1" } else { "exec sleep 9" }, 300).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < std::time::Duration::from_secs(6));
+    }
 
     #[test]
     fn a_busy_device_is_told_apart() {

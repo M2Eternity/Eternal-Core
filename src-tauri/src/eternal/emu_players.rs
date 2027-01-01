@@ -181,6 +181,28 @@ pub(crate) fn before(game: &crate::model::Game) -> Option<Launch> {
     Some(launch)
 }
 
+/// Core 4.1.0 (review): a map he made in the emulator names the very controller in his hands (`named`, by SDL's name), and Core keeps
+/// that one from it: then it gets the real one after all, and Core's stand-in goes. Nothing else changes.
+pub(crate) fn gets_his_own(named: &dyn Fn(&str) -> bool) {
+    #[cfg(windows)]
+    {
+        let Some(list) = players() else { return };
+        let own = own_pads();
+        set_players(None); // the pads themselves, for a moment
+        let all: Vec<ConnectedPad> = crate::guide::connected_pads().into_iter().filter(|pad| !own.contains(&pad.sdl_id)).collect();
+        let hands = super::control::hands_guid();
+        let his = all.iter().find(|pad| !pad.steam_controller && hands.is_some() && pad.guid == hands && super::control::kept_from_emulator(pad)
+            && pad.sdl_name.as_deref().is_some_and(named)).map(ids_of);
+        if !his.is_some_and(super::control::give_real) { set_players(Some(list)); return; }
+        STEAM_LEADS.with(|leads| leads.set(false));
+        let list = arranged(all, &[], super::control::kept_from_emulator, hands);
+        crate::log::info(&format!("[core:emu] he set this controller up in the emulator himself, so it gets the real one: players {}", said(&list, &[])));
+        set_players(Some(list));
+    }
+    #[cfg(not(windows))]
+    let _ = named;
+}
+
 /// The players for the log: "1 Xbox One S Controller (Core's, slot 0), 2 DualSense".
 #[cfg(any(windows, test))]
 fn said(list: &[ConnectedPad], own: &[u32]) -> String {
