@@ -7,6 +7,7 @@
 // no row at rest, the small "Continue watching ▾" at the bottom right, Down from the shelf shows Holiday picks first and
 // then slides the row up from the bottom, B or Up sinks it back, and the shelf and hero never move. 2.5.0's always-on row
 // (bbed32c, board T24Home) is gone; its log line stays.
+import { useForgeHub } from "../forge/hubOpen";
 import { api } from "../../api";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
@@ -114,7 +115,8 @@ function openVideo(video: YtVideo) {
 export function HomeContinue({ active }: { active: boolean }) {
   const enabled = useEternal("homeContinue") !== false;
   const profile = useServiceLinks((state) => state.stremioProfile);
-  const onHome = useStore((state) => state.view === "home" && !state.detailsId && !state.overlay);
+  const forge = useForgeHub((state) => state.open); // 4.1.0: Forge's own page is over Home
+  const onHome = useStore((state) => state.view === "home" && !state.detailsId && !state.overlay) && !forge;
   const { open: wanted, index: rawIndex, list, known } = useRow();
   // Core 4.0.0 (drawing 43): his unfinished YouTube videos join the row (read from YouTube's own pages, youtube.ts).
   const tubeLists = useYouTube((state) => state.lists);

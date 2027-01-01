@@ -10,6 +10,8 @@ import { AsterIcon } from "../../components/AsterIcon";
 import { Img } from "../../components/Img";
 import { core } from "../coreApi";
 import { isSteamUtility } from "../utilities";
+import { openForgeHub } from "../forge/hubOpen"; // Core 4.1.0
+import { FORGE_ICON } from "../forge/tile";
 import { CorePanel } from "./panel";
 import { useAfterOpen } from "./openSteps"; // Core 4.0.0 (tour 26): first reads after the open motion
 
@@ -35,6 +37,7 @@ function useTools(): Tool[] {
       .then((list) => { known = list; setInstalled(list); }, () => setInstalled(SYSTEM.map((tool) => tool.id).filter((id) => id !== "amd-software")));
   }, [settled]);
   return useMemo(() => [
+    { id: "core-forge", name: t("Forge"), icon: "core-forge" }, // 4.1.0 (M41Forge): its own page
     ...games.filter((game) => isSteamUtility(game) && game.installed && !game.hidden)
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((game) => ({ id: game.id, name: game.name, icon: "apps", game })),
@@ -43,13 +46,14 @@ function useTools(): Tool[] {
 }
 
 function open(tool: Tool, leave: Leave) {
+  if (tool.id === "core-forge") { leave(() => openForgeHub(), false, true); return; }
   if (tool.game) { const game = tool.game; leave(() => void launch(game), false); return; }
   leave(() => void core("tool_open", { tool: tool.id }).catch(() => toast(t("Could not open {name}", { name: tool.name }), "warn")), false);
 }
 
 function ToolIcon({ tool }: { tool: Tool }) {
   return <span className="cc-app-icon" aria-hidden="true">
-    <AsterIcon name={tool.icon} />
+    {tool.id === "core-forge" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{FORGE_ICON}</svg> : <AsterIcon name={tool.icon} />}
     {tool.game && <Img srcs={tool.game.art.icon} trim />}
   </span>;
 }

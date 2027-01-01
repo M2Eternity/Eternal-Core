@@ -14,9 +14,10 @@ export type HubEntity = {
 export type HubWeather = { id: string; state: string; temperature: number | null; unit: string | null };
 export type Hub = { label: boolean; entities: HubEntity[]; weather: HubWeather | null };
 
-export const HUB_SECTIONS = ["today", "home", "play", "talk"] as const;
+/** 4.1.0 (M41Backlog, M41Picks): Backlog after Today, Watch after Play. */
+export const HUB_SECTIONS = ["today", "backlog", "home", "play", "watch", "talk"] as const;
 export type HubSection = typeof HUB_SECTIONS[number];
-export const HUB_LABELS: Record<HubSection, string> = { today: "Today", home: "Home", play: "Play", talk: "Talk" };
+export const HUB_LABELS: Record<HubSection, string> = { today: "Today", backlog: "Backlog", home: "Home", play: "Play", watch: "Watch", talk: "Talk" };
 
 /** L1/R1: the section before or after, wrapping round as Orbit and Music do. */
 export function nextSection(current: HubSection, side: number): HubSection {

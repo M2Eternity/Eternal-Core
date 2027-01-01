@@ -26,12 +26,16 @@
 .core-hub-pill > i { background: #8a9099; }
 .core-hub-pill.is-home > i { background: #6EE7B7; box-shadow: none; }
 
-/* L1 Today Home Play Talk R1 */
-.core-hub-sections { position: absolute; left: var(--pad-x); top: 12.6rem; display: flex; align-items: center; gap: .35rem; }
+/* L1 Today Backlog Home Play Watch Talk R1. 4.1.0 (boards M35Ask, M41Backlog, M41Picks): on the top bar's own line, beside
+   Jarvis's mark, so every section has the page from there down. */
+.core-hub-sections { position: absolute; z-index: 3; left: calc(var(--pad-x) + 11rem); top: 2.1rem; display: flex; align-items: center; gap: .35rem; }
+.core-hub-sections { transition: opacity var(--core-dur-2) var(--core-ease-out); }
+.core-hub-sections[data-quiet] { opacity: 0; }
 .core-hub-section { height: 2.875rem; padding: 0 1.1rem; font-size: max(13px, 1.25rem); font-weight: 620; }
 .core-hub-key { margin: 0 .35rem; }
 
-.core-hub-body { position: absolute; left: 0; right: 0; top: 16.5rem; bottom: 0; }
+.core-hub-body { position: absolute; left: 0; right: 0; top: 13.25rem; bottom: 0; }
+.core-hub[data-plain] .core-hub-body { top: 0; }
 .core-hub-play-wrap { position: absolute; inset: 0; }
 .core-hub-play-wrap[hidden] { display: none; }
 

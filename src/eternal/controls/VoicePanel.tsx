@@ -57,6 +57,8 @@ import { toggleMicMute, useMic } from "../system/mic";
 import { MicOffIcon } from "../system/micBadge";
 import { runScreensCommand } from "../screens/voice"; // Core 3.3.0 (R3)
 import { findForVoice, guideOpenForVoice, jumpForVoice } from "../guides/dockFeeder"; // Core 4.0.0 (guide slice)
+import { takeGameAsk } from "../backlog/ask"; // Core 4.1.0
+import { openForgeHub } from "../forge/hubOpen";
 import { closeMatches, COMMAND_LABELS, matchCommand, OPEN_AFTER_MS, volumeAfter, type Command, type Library, type LibraryEntry } from "../voice/commands";
 import { chooseMicDevice, downloadVoiceModel, micDevices, refreshVoiceModel, useVoiceModel } from "../voice/model";
 import { cardSizeLine, endChoice, levelBars, listeningHead, listeningLine, mutedHint, otherMic, otherMicLabel, shortMicName, shownPhase,
@@ -200,6 +202,8 @@ function answer(words: string, toHome = false) {
   // 2.5.0: what Core can do itself is done on the PC first (never sent home, never kept in Talk). 3.2.0: an answer to home's
   // own question goes back to home as it is.
   const command = toHome ? null : matchCommand(words, voiceLibrary());
+  // 4.1.0 (drawing 47): "something from my backlog, an RPG, under 15 hours" is answered on Jarvis › Play, on this PC.
+  if (!toHome && (!command || command.kind === "chooseGame") && takeGameAsk(words)) { close(); return; }
   if (command) log(`[core:voice] command: ${COMMAND_LABELS[command.kind]} (matched on the PC)`);
   if (command && command.kind !== "refused") { runCommand(command, words); return; }
   const local = localReply(words);
@@ -377,6 +381,7 @@ function runCommand(command: Command, words: string) {
       return;
     }
     case "refused": return; // askJarvis says the guard line
+    case "forge": close(); openForgeHub(command.tab); return; // Core 4.1.0
     case "page": { // Core 4.0.0 (drawing 44): Apps left Orbit; Jarvis still opens it
       close();
       useStore.setState({ view: command.page, detailsId: null, overlay: null });

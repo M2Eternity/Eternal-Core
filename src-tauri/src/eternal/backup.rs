@@ -346,6 +346,7 @@ fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) ->
     }
     super::pad_pictures::copy_into(&point_dir); // Core 3.0.0: his controller pictures (the one packed file) go with them
     super::dated_log::copy_into(&point_dir); // Core 3.4.0: the dated log goes with them (never OneDrive)
+    super::backlog::copy_into(&point_dir); // Core 4.1.0: his backlog and journal
     let mut point = finish(&point_dir, point)?;
     point.place = place.into();
     prune(&root, keep);
@@ -827,6 +828,7 @@ pub async fn restore_settings(app: AppHandle, folder: String, id: String) -> Res
     super::store_switch::after_save(&app);
     crate::log::info(&format!("[core] backup: settings restored from {id}"));
     super::pad_pictures::restore_from(&dir); // Core 3.0.0: and his controller pictures, when this PC has none
+    super::backlog::restore_from(&dir); // Core 4.1.0: and his backlog, when this PC has none
     Ok(())
 }
 

@@ -45,14 +45,16 @@ export type Command =
   /** 4.0.0 (M40Guide): find something in the guide open on the monitor ("where's the second key?"), or take "Jump to this part?". */
   | { kind: "guide"; action: "find" | "jump"; words: string }
   /** Core 4.0.0 (drawing 44): "open apps": Apps left Orbit, Jarvis still opens it. */
-  | { kind: "page"; page: "apps" };
+  | { kind: "page"; page: "apps" }
+  /** 4.1.0 (M41Forge): "open Forge", "show my PC versions". */
+  | { kind: "forge"; tab: "games" | "pc" };
 
 /** What the log says for each kind (the kind, never the words): "[core:voice] command: open game (matched on the PC)". */
 export const COMMAND_LABELS: Record<Command["kind"], string> = {
   openGame: "open game", resumeGame: "resume game", closeGame: "close game (asks first)", music: "music", volume: "volume",
   mic: "mic", screenshot: "screenshot", search: "search", settings: "settings page", refused: "refused (security)",
   chooseGame: "three close matches", screens: "tv or monitor", guide: "the open guide",
-  page: "open a page",
+  page: "open a page", forge: "open the mods page",
 };
 
 // ——— Words into a plain form ———
@@ -334,6 +336,8 @@ export function matchCommand(words: string, library: Library): Command | null {
     const target = open[1];
     const page = settingsPage(target);
     if (page) return page;
+    if (/^(?:the |my )?(?:forge|mods|mods page)$/.test(target)) return { kind: "forge", tab: "games" };
+    if (/^(?:the |my |all |every )?(?:pc versions?|pc ports?|recomps?)$/.test(target)) return { kind: "forge", tab: "pc" };
     if (/^(?:the |my )?(?:apps|applications|app page|apps page)$/.test(target)) return { kind: "page", page: "apps" }; // Core 4.0.0 (drawing 44)
     if (/^(?:the )?(?:music|song|songs)$/.test(target)) return { kind: "music", action: "play" };
     // 3.2.0: sure of the name, it opens; not sure, the close matches to pick from (never just the nearest).

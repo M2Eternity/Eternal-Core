@@ -3,6 +3,8 @@
 // grouped with a count on each group (L1 and R1 step through them; All shows the best of each). Hold Y to talk:
 // Windows' own speech recognition hears it and the words become the search. Aster mode keeps Aster's search
 // (src/components/Search.tsx wraps both).
+import { FORGE_ICON } from "../forge/tile"; // Core 4.1.0
+import { openForgeHub } from "../forge/hubOpen";
 import { coveredGame, isCovered, notAdult, useAdult, useAdultLook } from "../adult/adult"; // Core 3.5.0
 import { CoveredArt } from "../adult/Covered";
 import { useEternal } from "../settings";
@@ -204,6 +206,9 @@ export function CoreSearch() {
   const openChip = (id: string) => { const chip = chips.find((entry) => entry.id === id); if (chip) { close(); useStore.setState({ view: chip.view as never, detailsId: null }); } };
   // 4.0.0 (drawing 44): Apps left Orbit; "apps" typed here opens the Apps page, everything in it where it was.
   const appsHit = /^(?:my )?(?:apps?|applications?)$/i.test(query.trim());
+  // 4.1.0 (M41Forge): Forge's own page, by name.
+  const forgeHit = /^(?:forge|mods|pc versions?|recomps?|pc ports?)$/i.test(query.trim());
+  const openForgePage = () => { rememberSearch(query); close(); openForgeHub(/pc|recomp/i.test(query) ? "pc" : "games"); };
   const openApps = () => { rememberSearch(query); close(); useStore.setState({ view: "apps", detailsId: null }); };
   const pick = (item: Found) => {
     rememberSearch(query);
@@ -347,6 +352,7 @@ export function CoreSearch() {
       if (focusKey?.startsWith("suggest:")) { setQuery(focusKey.slice(8)); setGroup(group === "jarvis" ? "jarvis" : "all"); setZone("results"); setFocusKey(null); return; } // 3.2.0 (S1)
       if (focusKey?.startsWith("lib:")) { openChip(focusKey.slice(4)); return; }
       if (focusKey === "page:apps") { openApps(); return; }
+      if (focusKey === "page:forge") { openForgePage(); return; }
       if (focusKey === "jarvis") return answer?.game ? openGameDetails(answer.game) : "edge";
       if (focusKey === "top" && top) return pickTop(top);
       // 3.5.0: a game on a tab's first page plays on A when it's installed (its panel says Play), like the top result.
@@ -377,6 +383,11 @@ export function CoreSearch() {
   const topKey = top?.key;
 
   const allView = () => <>
+    {forgeHit && <button type="button" data-sk="page:forge" className={`core-s-page${focused("page:forge") ? " is-focused" : ""}`} onClick={openForgePage}>
+      <span className="core-s-page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{FORGE_ICON}</svg></span>
+      <span className="core-top-text"><span className="core-cap">{t("Page")}</span><span className="core-top-title">{t("Forge")}</span>
+        <span className="core-top-sub">{t("Your mods, their updates, and PC versions of console games.")}</span></span>
+    </button>}
     {appsHit && <button type="button" data-sk="page:apps" className={`core-s-page${focused("page:apps") ? " is-focused" : ""}`} onClick={openApps}>
       <span className="core-s-page-icon"><Icon group="apps" /></span>
       <span className="core-top-text"><span className="core-cap">{t("Page")}</span><span className="core-top-title">{t("Apps")}</span>

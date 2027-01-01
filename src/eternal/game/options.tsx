@@ -12,6 +12,9 @@
 // T13RomOptions and T13Dlc: Game settings and DLC first; Mark as complete, and on a ROM a red Uninstall that takes
 // a second press like every other game's (Vonn: "the same word as other games"), last. Install stays the main
 // button on a ROM's page until the ROM is here.
+import { openJournal, openMove } from "../backlog/open"; // Core 4.1.0
+import { useBacklog } from "../backlog/store";
+import { isTool } from "../utilities";
 import { useAdultOptionItems } from "../adult/optionRows"; // Core 3.5.0
 import { offersDlc } from "../../gameLanguages"; // Core 3.3.0
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -112,6 +115,7 @@ const STORE_UNINSTALL = ["itch", "battlenet", "gog", "ea", "ubisoft"];
  * tiles (`sheet`): `top` (Close game, Cancel, Manage in Steam), `mods` (Forge's profile) and `end` (Uninstall or Remove),
  * placed by `coreOptionOrder`.
  */
+const STATUS_WORD: Record<string, string | undefined> = { playing: "Playing", waiting: "Waiting", finished: "Finished", dropped: "Dropped" };
 export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => void): { first: Item[]; last: Item[]; top: Item[]; mods: Item[]; end: Item[]; sheet: boolean; customize?: Item } {
   const faceLabel = useFaceLabels();
   const completed = useCompletedOn(game.id);
@@ -124,6 +128,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const sheet = useFiveTiles(game) && (inLibrary || isRommServerGame(game));
   const running = useStore((state) => state.running.some((entry) => entry.id === game.id));
   const suspended = useIsSuspended(game.id); // Core 2.4.0
+  const backlogWord = useBacklog((state) => STATUS_WORD[state.data.entries[`game:${game.id}`]?.status ?? ""]); // 4.1.0
   const walkthrough = useWalkthroughRow(inLibrary ? game : null); // 3.0.0 (review L2)
   const lights = useLightsOptionItem(inLibrary ? game : null); // 3.2.0 (board M32Lights): the game's own scene
   const second = useSecondScreenItem(inLibrary ? game : null, close); // 3.3.0 (S2): only while the monitor is on
@@ -168,6 +173,9 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     ...(!completed ? [{ id: "core-near-end", label: t("Near the end"), icon: FLAG, checked: nearEnd.includes(finishKey(game)),
       sub: t("Jarvis brings it up as close to finishing"), run: () => void setEternal({ jarvisNearEnd: nearEnd.includes(finishKey(game))
         ? nearEnd.filter((key) => key !== finishKey(game)) : [...nearEnd.filter((key) => key !== finishKey(game)), finishKey(game)].slice(-300) }) }] : []),
+    // 4.1.0 (M41Backlog, M41Journal): where it stands in the backlog, and its journal.
+    ...(!isTool(game) ? [{ id: "core-backlog", label: t("Backlog"), icon: FLAG, sub: t(backlogWord ?? "Playing, waiting, finished or dropped"), chevron: true, run: () => { close(); openMove({ key: `game:${game.id}`, kind: "game", name: game.name }); } },
+      { id: "core-journal", label: t("Journal"), icon: SAVES, sub: t("The days you played, in your words"), chevron: true, run: () => { close(); openJournal(game); } }] : []),
     ...playTogether,
   ] : [];
   const end: Item[] = [];

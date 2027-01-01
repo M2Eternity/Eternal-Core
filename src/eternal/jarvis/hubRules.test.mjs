@@ -9,8 +9,8 @@ const entity = (id, state, more = {}) => ({ id, name: id, domain: id.split(".")[
   level: null, current: null, source: null, action: null, adjustable: false, ...more });
 
 test("L1 and R1 go round the four sections, Today first", () => {
-  assert.deepEqual(HUB_SECTIONS, ["today", "home", "play", "talk"]);
-  assert.equal(nextSection("today", 1), "home");
+  assert.deepEqual(HUB_SECTIONS, ["today", "backlog", "home", "play", "watch", "talk"]);
+  assert.equal(nextSection("today", 1), "backlog");
   assert.equal(nextSection("talk", 1), "today");
   assert.equal(nextSection("today", -1), "talk");
 });

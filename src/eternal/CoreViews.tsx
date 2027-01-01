@@ -42,6 +42,7 @@ import { InstallSheet } from "./devices/InstallSheet"; // Core 3.3.0 (T25Install
 import { StoreSavesPage } from "./saves/StoreSaves"; // Core 3.3.0 (T25CloudSave)
 import { MoveFromEmuDeck } from "./emulation/MoveFromEmuDeck"; // Core 3.2.0 (tour E5, board Tour31Cores)
 import { DockFeed } from "./screens/dock/DockFeed"; // Core 3.3.0 (S3, Tour32Dock)
+import { BacklogLayer } from "./backlog/BacklogLayer"; // Core 4.1.0 (M41Backlog, M41Journal)
 import { YouTubeSheet } from "./youtube/YouTubeSheet"; // Core 4.0.0 (M35Skip): X on Core's YouTube page
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
@@ -100,6 +101,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <AdultVeil />{/* 3.5.0 (drawing 61): a covered game's page stays veiled until he says to show it (adult/) */}
     <DoubleCard />{/* 4.1.0: something else reads your controller, or its pinned one is off (control/double/) */}
     <PinSheet />{/* 4.1.0: Options › Controller (control/) */}
+    <BacklogLayer active={!covered} />{/* 4.1.0: where a title goes, the finish moment, the goal, a game's journal (backlog/) */}
     <SavesSheet />{/* 3.1.0: which save to keep, the first sync of a game, forgetting RomM's password (saves/) */}
     <PlayBlockedSheet />{/* 3.1.0: why a file won't start, and Try anyway (emulation/readiness.tsx, board M31Ready) */}
     <DiscPicker />{/* 3.1.0: the discs of the game you're playing, from Activities or Now Playing (emulation/) */}

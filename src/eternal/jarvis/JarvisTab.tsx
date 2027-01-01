@@ -15,13 +15,13 @@
 // App.tsx mounts this as the For You tab (one Core hook, docs/eternal/UPSTREAM.md).
 import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
 import { t } from "../../i18n";
-import { Layer, useInput, type Action } from "../../input";
+import { Layer, useInput } from "../../input";
 import { openAsterSettings, type SettingsCategory } from "../../settingsRoute";
 import { openGameDetails, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -45,6 +45,12 @@ import { JarvisCore } from "./marks";
 import { useCoreMarks } from "../shell/marks";
 import { squarePickArt, todayPicks } from "./picks";
 import { JarvisPlay } from "./Play";
+import { AskPlay } from "../backlog/AskPlay"; // Core 4.1.0 (drawing 47)
+import { clearAsk, useAsk } from "../backlog/ask";
+import { BacklogSection } from "../backlog/BacklogSection"; // Core 4.1.0 (drawing 115)
+import { WatchSection } from "../backlog/WatchSection"; // Core 4.1.0 (drawing 116)
+import { useHubFocus } from "./hubFocus";
+import { useTopBarFree } from "./topBarFree";
 import { jarvisSpeak } from "./speak";
 import { publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
 import { useTalkList } from "./talk";
@@ -61,62 +67,6 @@ import { CURVE, SEC, useTabDirection } from "../look/motion";
 const FOLLOW_UP_MS = 5 * 60_000;
 const say = (line: string) => publishJarvisLine(line);
 const openJarvisSettings = () => openAsterSettings("homeAssistant" as unknown as SettingsCategory, "core-ha-jarvis");
-
-// ---- Focus: the nearest item in the direction pressed ----------------------------------------------------------------
-
-type Dir = "up" | "down" | "left" | "right";
-const DIRS = new Set<Action>(["up", "down", "left", "right"]);
-
-/** The item to move to from `from` in `dir`, among a section's `[data-hub-item]`s: the nearest whose centre lies that way. */
-function nearest(box: HTMLElement | null, from: string | null, dir: Dir): string | null {
-  if (!box) return null;
-  const items = Array.from(box.querySelectorAll<HTMLElement>("[data-hub-item]")).filter((node) => node.getClientRects().length);
-  const here = items.find((node) => node.dataset.hubItem === from)?.getBoundingClientRect();
-  if (!here) return items[0]?.dataset.hubItem ?? null;
-  const cx = here.left + here.width / 2, cy = here.top + here.height / 2;
-  let best: { id: string; score: number } | null = null;
-  for (const node of items) {
-    if (node.dataset.hubItem === from) continue;
-    const r = node.getBoundingClientRect();
-    const x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
-    const along = dir === "left" ? -x : dir === "right" ? x : dir === "up" ? -y : y;
-    const across = dir === "left" || dir === "right" ? Math.abs(y) : Math.abs(x);
-    if (along <= 4) continue;
-    // Rows first: something in the same row or column wins over something nearer on the slant.
-    const score = along + across * 2.5;
-    if (!best || score < best.score) best = { id: node.dataset.hubItem!, score };
-  }
-  return best?.id ?? null;
-}
-
-/** A section's focus: the D-pad moves between its items, A presses the focused one. */
-function useHubFocus(box: RefObject<HTMLElement | null>, active: boolean, press: (id: string) => void, first?: string | null) {
-  const [focused, setFocused] = useState<string | null>(first ?? null);
-  useEffect(() => {
-    if (!active) return;
-    // The first item once the section has drawn, and again when the focused item is gone.
-    const frame = requestAnimationFrame(() => {
-      const items = Array.from(box.current?.querySelectorAll<HTMLElement>("[data-hub-item]") ?? []);
-      if (!focused || !items.some((node) => node.dataset.hubItem === focused)) setFocused(items[0]?.dataset.hubItem ?? null);
-    });
-    return () => cancelAnimationFrame(frame);
-  });
-  useEffect(() => {
-    if (!active || !focused) return;
-    box.current?.querySelector<HTMLElement>(`[data-hub-item="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active, focused]); // eslint-disable-line react-hooks/exhaustive-deps
-  useInput((action) => {
-    if (DIRS.has(action)) {
-      const next = nearest(box.current, focused, action as Dir);
-      if (!next) return "edge";
-      setFocused(next);
-      return;
-    }
-    if (action === "a" && focused) { press(focused); return; }
-    return false;
-  }, Layer.view + 1, active);
-  return [focused, setFocused] as const;
-}
 
 // ---- The top: his mark, his line, who answers --------------------------------------------------------------------------
 
@@ -146,8 +96,8 @@ function HubHeader() {
   </header>;
 }
 
-function SectionBar({ section }: { section: HubSection }) {
-  return <nav className="core-hub-sections" aria-label={t("Sections")}>
+function SectionBar({ section, quiet }: { section: HubSection; /** 4.1.0: Orbit takes the top bar while it's open. */ quiet: boolean }) {
+  return <nav className="core-hub-sections" data-quiet={quiet || undefined} aria-label={t("Sections")}>
     <kbd className="core-hub-key">L1</kbd>
     {HUB_SECTIONS.map((id) => <span key={id} className={`core-pill core-hub-section${id === section ? " is-active" : ""}`}
       aria-current={id === section ? "page" : undefined}>{t(HUB_LABELS[id])}</span>)}
@@ -492,15 +442,23 @@ export function JarvisTab({ active }: { active: boolean }) {
   const [section, setSection] = useState<HubSection>("today");
   const [sheet, setSheet] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [die, setDie] = useState(false); // 4.1.0: Surprise me's die, over the ask page (Play.tsx)
   const surpriseAsked = useJarvisState((state) => state.surpriseAsked);
   const configured = useHaConfigured();
+  const barFree = useTopBarFree(); // 4.1.0
   // Today opens first, every time; the widget's Surprise me opens Play.
   useEffect(() => {
-    if (!active) { setTyping(false); setSheet(false); return; }
-    setSection(useJarvisState.getState().surpriseAsked ? "play" : "today");
+    if (!active) { setTyping(false); setSheet(false); setDie(false); clearAsk(); return; } // 4.1.0: what he asked for is never kept
+    const rolled = !!useJarvisState.getState().surpriseAsked;
+    setDie(rolled);
+    setSection(rolled || useAsk.getState().at ? "play" : "today"); // 4.1.0: an ask spoken elsewhere opens Play on its answer
     publishJarvisLine(jarvisSpeak("time", { hour: new Date().getHours() }));
   }, [active]);
-  useEffect(() => { if (active && surpriseAsked) setSection("play"); }, [active, surpriseAsked]);
+  useEffect(() => { if (active && surpriseAsked) { setSection("play"); setDie(true); } }, [active, surpriseAsked]);
+  const asked = useAsk((state) => state.at);
+  useEffect(() => { if (active && asked) { setSection("play"); setDie(false); } }, [active, asked]);
+  // 4.1.0: B from the die goes back to asking.
+  useInput((action) => action === "b" ? setDie(false) : false, Layer.view + 2, active && !sheet && section === "play" && die);
   // The house is read when the hub opens and every 30 s while it shows (only with Home Assistant set up).
   useEffect(() => {
     if (!active || !configured) return;
@@ -517,7 +475,7 @@ export function JarvisTab({ active }: { active: boolean }) {
     options: () => { if (section !== "play") setSheet(true); else return false; },
   }, Layer.view, free);
   const hints: Hint[] = [[["lb", "rb"], "Sections"], ["a", "Select"], ["x", "Options"]];
-  useHints(hints, Layer.view, free && section !== "play");
+  useHints(hints, Layer.view, free && (section !== "play" || !die));
   const rows: SheetRow[] = sectionHead.current ? sectionRows.current : [
     ...sectionRows.current,
     { id: "settings", label: t("Jarvis settings"), sub: t("Who answers, his voice, the house"), icon: SHEET_ICONS.sliders, chevron: true, run: openJarvisSettings },
@@ -528,18 +486,22 @@ export function JarvisTab({ active }: { active: boolean }) {
   // outline-only cards; Play keeps its pick's art, under a dark scrim (hub.css). The root class hides the art layers of
   // the Background ("tonight" shares Home's), so App.tsx and Background.tsx are untouched.
   const bare = active && section !== "play";
+  const plain = section === "backlog" || section === "watch" || (section === "play" && !die); // 4.1.0: pages of their own, from under the top bar
   useEffect(() => {
     document.documentElement.classList.toggle("core-hub-stars", bare);
     return () => document.documentElement.classList.remove("core-hub-stars");
   }, [bare]);
   const tabDir = useTabDirection(section, HUB_SECTIONS, "jarvis"); // 3.0.0 (M3): sections slide toward L1/R1, never a cut
-  return <main className="core-hub" aria-label={t("Jarvis")} data-section={section} data-core-tab-dir={tabDir}>
-    <HubHeader />
-    <SectionBar section={section} />
+  return <main className="core-hub" aria-label={t("Jarvis")} data-section={section} data-plain={plain || undefined} data-core-tab-dir={tabDir}>
+    {!plain && <HubHeader />}
+    <SectionBar section={section} quiet={!active || !barFree} />
     <div className="core-hub-body" data-core-tab-swap="">
       {section === "today" && <TodaySection active={free} go={setSection} rows={setRows} />}
       {section === "home" && <HomeSection active={free} rows={setRows} />}
-      <div className="core-hub-play-wrap" hidden={section !== "play"}><JarvisPlay active={active && section === "play"} shown={active} /></div>
+      {section === "backlog" && <BacklogSection active={free} rows={setRows} />}
+      {section === "play" && !die && <AskPlay active={free} rollDie={() => setDie(true)} />}
+      {section === "watch" && <WatchSection active={free} rows={setRows} />}
+      <div className="core-hub-play-wrap" hidden={section !== "play" || !die}><JarvisPlay active={active && section === "play" && die} shown={active} /></div>
       {section === "talk" && <TalkSection active={active && !sheet} rows={setRows} typing={typing} setTyping={setTyping} />}
     </div>
     <OptionsSheet open={sheet && active} title={sectionHead.current?.title ?? t("Options")} context={sectionHead.current?.context ?? t(HUB_LABELS[section])}

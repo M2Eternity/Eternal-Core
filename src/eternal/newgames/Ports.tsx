@@ -13,6 +13,7 @@ import { openGameDetails } from "../../store";
 import type { Game } from "../../types";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { isVrGame, isVrOnlyGame } from "../vr";
+import { openForgeHub } from "../forge/hubOpen"; // Core 4.1.0
 import { portOpen } from "./api";
 import { changeNewGames, localDay, useNewGames } from "./follows";
 import { useLaunchNight } from "./LaunchNight";
@@ -89,6 +90,7 @@ export function LaunchWithSheet() {
     run: () => { void portOpen(finds.launcher!).catch((error) => api.log("warn", `[core:newgames] RecompLauncher didn't open: ${String(error)}`)); } });
   else if (!installed.length) more.push({ id: "recomp-missing", label: t("Set up the port"), sub: t("RecompLauncher sets these up. It isn't on this PC yet"),
     icon: SHEET_ICONS.download, disabled: true, run: () => {} });
+  more.push({ id: "all", label: t("Every PC version"), sub: t("Yours, and what you could add"), icon: SHEET_ICONS.library, chevron: true, run: () => { useLaunchWith.setState({ game: null }); openForgeHub("pc"); } }); // 4.1.0 (M41Forge)
   return <OptionsSheet open title={t("Launch with")} context={game.name} onClose={() => useLaunchWith.setState({ game: null })}
     note={t("Pick once and Play remembers. Each port keeps its own saves.")}
     sections={[{ rows }, ...(more.length ? [{ title: current ? current.name : t("A PC port exists for this"), rows: more }] : [])]} />;

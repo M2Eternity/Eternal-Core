@@ -1,0 +1,66 @@
+/* Core 4.1.0: Jarvis's picks (boards M41Picks, M35Picks) and asking for a game (M35Ask). Sizes at 1080p in rem. */
+.core-pk, .core-ask { position: absolute; inset: 0; }
+.core-pk-back { position: absolute; top: 0; right: 0; width: 76%; height: 54rem; pointer-events: none; }
+.core-pk-back img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.core-pk-back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #000 2%, transparent 55%), linear-gradient(180deg, rgb(0 0 0 / .45), transparent 22%, transparent 45%, #000 97%); }
+.core-pk-say { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 7.9rem; display: flex; align-items: center; gap: 1.1rem; }
+.core-pk-say p { margin: 0; font-size: 1.75rem; line-height: 1.25; font-weight: 650; }
+.core-pk-hero { position: absolute; left: var(--pad-x); top: 13rem; width: 56rem; height: 24.5rem; display: flex; flex-direction: column; justify-content: flex-end; }
+.core-pk-hero h2 { margin: 0; font-size: 5.25rem; line-height: 1.02; font-weight: 800; letter-spacing: -.035em; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.core-pk-hero p { margin: 0; }
+.core-pk-hero .core-pk-kind { margin-top: 1.1rem; font-size: 1.5625rem; line-height: 1.3; font-weight: 600; color: rgb(244 244 241 / .76); }
+.core-pk-ready { display: flex; align-items: center; gap: .6rem; height: 2.1rem; margin-top: .75rem !important; font-size: 1.5625rem; font-weight: 650; color: #4fd58b; }
+.core-pk-ready.is-looking { color: rgb(244 244 241 / .6); font-weight: 600; }
+.core-pk-why { margin-top: 1rem !important; padding-left: 1.25rem; font-size: 1.625rem; line-height: 2.375rem; font-weight: 600; box-shadow: inset .25rem 0 0 var(--core-jarvis-cyan, #3FD0E0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-pk-actions { position: absolute; left: var(--pad-x); top: 38.9rem; display: flex; gap: 1rem; }
+.core-pk-actions .core-bl-btn:not(.is-primary) { background: rgb(20 20 23 / .8); }
+.core-pk-row { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 45.9rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
+.core-pk-tile { position: relative; display: block; min-width: 0; padding: 0; text-align: left; color: #f4f4f1; }
+.core-pk-tile > small { display: block; height: 2.35rem; padding-left: .125rem; font-size: 1.375rem; line-height: 1.25; font-weight: 650; color: rgb(244 244 241 / .6); }
+.core-pk-art { position: relative; display: block; height: 14.625rem; border-radius: 1.25rem; background: #0c0d0f; }
+.core-pk-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; border-radius: inherit; display: block; }
+.core-pk-art::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: linear-gradient(180deg, transparent 35%, rgb(0 0 0 / .7)); }
+.core-pk-art b { position: absolute; left: 1.75rem; right: 1.75rem; bottom: 1.4rem; z-index: 2; font-size: 2.25rem; line-height: 1.06; font-weight: 800; letter-spacing: -.025em; text-shadow: 0 .15rem .8rem rgb(0 0 0 / .8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.core-pk-tile.is-current .core-pk-art { box-shadow: 0 0 0 3px rgb(244 244 241 / .85); }
+.core-pk-tile.is-focused .core-pk-art { box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.5rem color-mix(in srgb, var(--ui-accent, #E0314A) 35%, transparent); }
+.core-pk-part { display: block; height: .375rem; margin: 1rem .125rem 0; border-radius: .2rem; overflow: hidden; }
+.core-pk-part.is-on { background: rgb(244 244 241 / .2); }
+.core-pk-part > i { display: block; height: 100%; background: #f4f4f1; transform: scaleX(var(--core-fill, 0)); transform-origin: 0 50%; box-shadow: none; }
+.core-pk-none { position: absolute; left: var(--pad-x); top: 20rem; }
+.core-pk-none b { font-size: 2.5rem; font-weight: 700; }
+.core-pk-none p { margin: .6rem 0 0; font-size: 1.5rem; color: rgb(244 244 241 / .7); }
+
+/* Asking for a game */
+.core-ask-bar { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 7rem; height: 5.25rem; display: flex; align-items: center; gap: 1.25rem; padding: 0 2rem 0 .85rem; border-radius: 1.75rem; background: #000; box-shadow: inset 0 0 0 2px rgb(63 208 224 / .5); color: #f4f4f1; text-align: left; transition: opacity var(--core-dur-2) var(--core-ease-out); }
+.core-ask-bar.is-asked { box-shadow: inset 0 0 0 2px #3FD0E0, 0 0 1.6rem rgb(63 208 224 / .26); }
+.core-ask-bar b { flex: 1; min-width: 0; font-size: 1.8125rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-ask-bar b.is-hint { color: rgb(244 244 241 / .6); }
+.core-ask-bar > span { display: inline-flex; align-items: center; gap: .8rem; font-size: 1.3125rem; font-weight: 600; color: rgb(244 244 241 / .6); }
+.core-ask-bar.is-focused { box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.5rem color-mix(in srgb, var(--ui-accent, #E0314A) 35%, transparent), inset 0 0 0 2px rgb(63 208 224 / .5); }
+.core-ask-type { position: absolute; left: calc(var(--pad-x) + 5.6rem); right: calc(var(--pad-x) + 16rem); top: 7.5rem; z-index: 2; }
+.core-ask-type input { width: 100%; height: 4.25rem; border: 0; outline: 0; background: #000; color: #f4f4f1; font-size: 1.8125rem; font-weight: 650; }
+.core-ask-pills { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 13.875rem; display: flex; align-items: center; gap: .9rem; height: 3.5rem; }
+.core-ask-pill { position: relative; display: inline-flex; align-items: center; gap: .7rem; height: 3.5rem; padding: 0 1.6rem; border-radius: 999px; background: #0c0d0f; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); color: #f4f4f1; font-size: 1.4375rem; font-weight: 650; white-space: nowrap; }
+.core-ask-pill.is-said { background: rgb(63 208 224 / .13); box-shadow: inset 0 0 0 1.5px rgb(63 208 224 / .5); }
+.core-ask-pill.is-said svg { width: 1.1rem; height: 1.1rem; color: #9be9f2; }
+.core-ask-pill.is-let-go { opacity: .55; text-decoration: line-through; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .2); background: none; }
+.core-ask-pill.is-focused { box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.5rem color-mix(in srgb, var(--ui-accent, #E0314A) 35%, transparent); }
+.core-ask-rule { width: 1.5px; height: 2rem; margin: 0 .2rem; background: rgb(244 244 241 / .2); }
+.core-ask-head { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 19.6rem; display: flex; align-items: baseline; gap: 1rem; white-space: nowrap; }
+.core-ask-head h3 { margin: 0; font-size: 1.875rem; line-height: 1.25; font-weight: 650; color: rgb(244 244 241 / .78); }
+.core-ask-head.is-let-go h3 { color: #f4f4f1; }
+.core-ask-head small { font-size: 1.375rem; font-weight: 550; color: rgb(244 244 241 / .62); }
+.core-ask-row { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 23.6rem; display: flex; gap: 1.75rem; }
+.core-ask-game { position: relative; width: 17.4rem; min-width: 0; }
+.core-ask-game .cover { width: 100%; }
+.core-ask-game p { margin: .9rem 0 0; font-size: 1.3125rem; line-height: 1.3; font-weight: 600; color: rgb(244 244 241 / .62); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.core-ask-game p b { font-weight: 700; color: rgb(244 244 241 / .86); }
+.core-ask-game.is-on p { color: #f4f4f1; }
+.core-ask-about { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 55.4rem; height: 8.6rem; display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 0 2rem; border-radius: 1.375rem; box-sizing: border-box; background: rgb(12 13 15 / .8); box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); }
+.core-ask-about h4 { margin: 0; font-size: 2.125rem; line-height: 1.25; font-weight: 700; }
+.core-ask-about p { margin: .3rem 0 0; font-size: 1.5rem; line-height: 1.35; font-weight: 550; color: rgb(244 244 241 / .76); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.core-ask-about > span { flex: none; display: inline-flex; align-items: center; gap: .6rem; height: 2.6rem; padding: 0 1.1rem; border-radius: 999px; box-shadow: inset 0 0 0 1.4px rgb(244 244 241 / .18); font-size: 1.25rem; font-weight: 650; }
+.core-ask-about > span svg { width: 1.2rem; height: 1.2rem; }
+.core-ask-none { position: absolute; left: var(--pad-x); right: var(--pad-x); top: 24rem; font-size: 1.5rem; line-height: 1.45; font-weight: 550; color: rgb(244 244 241 / .7); }
+
+.core-pk-quiet { width: 50rem; }

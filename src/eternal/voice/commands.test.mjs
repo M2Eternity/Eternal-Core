@@ -173,3 +173,8 @@ test("the TV and the monitor without a remote", () => {
   assert.deepEqual(matchCommand("volume twenty", lib), { kind: "volume", level: 20, step: 0 });
   assert.equal(matchCommand("screen off", lib), null);
 });
+
+test("Forge opens by name, and its PC versions too (4.1.0)", () => {
+  assert.deepEqual(matchCommand("open forge", library), { kind: "forge", tab: "games" });
+  assert.deepEqual(matchCommand("open my pc versions", library), { kind: "forge", tab: "pc" });
+});
