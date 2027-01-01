@@ -159,10 +159,10 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("core-hang-watch".into()).spawn(move || {
         let mut before = labels(&app);
-        let (mut short, clock, mut looks) = (Short::default(), std::time::Instant::now(), 0u32);
+        let (mut short, began, mut looks) = (Short::default(), std::time::Instant::now(), 0u32);
         loop {
             std::thread::sleep(Duration::from_millis(200));
-            short_look(&app, &mut short, &clock); // Core 4.1.0
+            short_look(&app, &mut short, &began); // Core 4.1.0
             looks = looks.wrapping_add(1);
             if looks % 3 != 0 { continue; } // the windows are looked at about twice a second, as before
             let stalled = super::main_watch::waiting_ms() >= 1_000;

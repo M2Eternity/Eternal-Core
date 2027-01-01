@@ -5,7 +5,7 @@ import { AsterEye } from "./AsterEye";
 import { t } from "../i18n";
 import "./aster-loader.css";
 import { CoreLoader } from "../eternal/shell/eye"; // Core: the orb's Loading mood
-import { useCoreMarks } from "../eternal/shell/marks";
+import { useCoreLogo as useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0: Core's logo in Aster mode too (NOTICE.md 4)
 
 /**
  * Aster waiting. Not a spinner: the eye waits the way a person does.

@@ -1,123 +1,51 @@
 <div align="center">
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/logo-light.svg"><img src="docs/readme/logo-dark.svg" width="240" alt="Aster"></picture>
-<br><br>
-<a href="https://github.com/LoZazaMastro/Aster/releases/latest/download/Aster-Setup.exe"><img src="docs/readme/button-download.png" height="30" alt="Download"></a>&nbsp;<a href="https://lozazamastro.github.io/Aster/guide/"><img src="docs/readme/button-guide.png" height="30" alt="User guide"></a>&nbsp;<a href="https://ko-fi.com/lozazamastro"><img src="docs/readme/button-kofi.png" height="30" alt="Support on Ko-fi"></a>
-<br><br>
-<a href="#aster-vision">Aster Vision</a> · <a href="#control-center">Control Center</a> · <a href="#controllers">Controllers</a> · <a href="#stores">Stores</a> · <a href="#performance">Performance</a> · <a href="#gaming-mode">Gaming Mode</a> · <a href="#emulation">Emulation</a> · <a href="#music">Music and films</a>
+<img src="src/eternal/brand/core-orb-hero-256.png" width="128" alt="">
+
+# Core
+
 </div>
 
-<br>
+Core is a program for Windows that turns a PC into a console for the TV. It is made to be used from the couch, with a controller.
 
-<p><a id="top" href="https://lozazamastro.github.io/Aster/"><img src="docs/readme/top.svg" width="100%" align="top" alt="The console your PC was hiding."></a><a id="aster-vision" href="https://lozazamastro.github.io/Aster/guide/aster-vision/"><img src="docs/readme/aster-vision.svg" width="100%" align="top" alt="Aster Vision. Aster, inside the game."></a><a id="windows" href="https://lozazamastro.github.io/Aster/guide/control-center/"><img src="docs/readme/windows.svg" width="100%" align="top" alt="See everything you have open."></a><a id="play" href="https://lozazamastro.github.io/Aster/guide/library/"><img src="docs/readme/play.svg" width="100%" align="top" alt="To play, you just press A."></a><a id="control-center" href="https://lozazamastro.github.io/Aster/guide/control-center/"><img src="docs/readme/control-center.svg" width="100%" align="top" alt="Press Home, and the game waits for you."></a><a id="controllers" href="https://lozazamastro.github.io/Aster/guide/controller/"><img src="docs/readme/controllers.svg" width="100%" align="top" alt="Every game works with your controller."></a><a id="stores" href="https://lozazamastro.github.io/Aster/guide/library/"><img src="docs/readme/stores.svg" width="100%" align="top" alt="Every store. One shelf."></a><a id="game-page" href="https://lozazamastro.github.io/Aster/guide/library/"><img src="docs/readme/game-page.svg" width="100%" align="top" alt="And each one has its own page."></a><a id="performance" href="https://lozazamastro.github.io/Aster/guide/performance/"><img src="docs/readme/performance.svg" width="100%" align="top" alt="If you want more frames, you just add them."></a><a id="gaming-mode" href="https://lozazamastro.github.io/Aster/guide/gaming-mode/"><img src="docs/readme/gaming-mode.svg" width="100%" align="top" alt="Turn on the PC, and you're already in Aster."></a><a id="emulation" href="https://lozazamastro.github.io/Aster/guide/emulation/"><img src="docs/readme/emulation.svg" width="100%" align="top" alt="Your old games have a place here too."></a><a id="music" href="https://lozazamastro.github.io/Aster/guide/music/"><img src="docs/readme/music.svg" width="100%" align="top" alt="When you're not playing, there's everything else."></a><a id="end" href="https://lozazamastro.github.io/Aster/"><img src="docs/readme/end.svg" width="100%" align="top" alt="Free. Open source. Yours."></a></p>
+**Core is based on [Aster](https://github.com/LoZazaMastro/Aster) by LoZazaMastro.** It is a changed version, with its own name, logo and features, and it isn't made or supported by Aster's author. If you want the original, get Aster from its own page.
 
-<br>
+## What it does
 
-## Overview
+- **Your games in one library.** Steam, Xbox, Epic Games, GOG, Amazon, EA, Ubisoft and Battle.net, and the emulators on the PC.
+- **A Control Center over any game.** Sound, screen, friends, music and performance, with the game waiting behind it.
+- **Controllers.** Many kinds of controller work in the menus and in games, with their own pictures and button names.
+- **Emulation.** Console pages, updates for the emulators, saves kept safe, achievements from RetroAchievements, and a RomM server if you have one.
+- **Music, films and live TV.** YouTube Music, Stremio, your own files and your own channel list.
+- **A second screen.** A monitor beside the TV can show the time, the song, friends, a guide or your achievements.
 
-Aster is a Windows application for browsing and playing PC and emulated games with a controller. Its interface is designed for TVs and includes a game library, a window manager and a Control Center for use during gameplay.
+Some of these need an account with the service they use. Core keeps sign-ins on the PC.
 
-## Installation
+## Install
 
-Download [Aster-Setup.exe](https://github.com/LoZazaMastro/Aster/releases/latest/download/Aster-Setup.exe) and open it.
+1. Open [Releases](https://github.com/M2Eternity/Eternal-Core/releases/latest) and download `Core-Setup.exe`.
+2. Run it. The installer isn't signed, so Windows may warn you first.
+3. Core opens, and a short setup follows.
 
-The installer is currently unsigned. Windows may display a security warning when you open it.
+Core updates itself from the same page. It needs 64-bit Windows 11 or Windows 10.
 
-## Game library
+## Build it yourself
 
-Aster brings together games from Steam, Xbox, Epic Games, GOG, Amazon, EA, Ubisoft and Battle.net. Depending on the store, you can also browse games you own but haven't installed and start a download from the library. You can browse the Game Pass catalog separately.
+You need Node.js, Rust and the Visual Studio build tools.
 
-Aster also brings in your games from Hydra, Kryoto, Ascendara and RecompLauncher, because it's made to work with whatever launcher you use. Supporting a launcher doesn't mean Aster promotes piracy.
+```
+npm ci
+npm test
+npm run tauri build
+```
 
-Covers, banners, backgrounds, logos and icons are available from SteamGridDB and supported stores.
+The release workflow in [`.github/workflows`](.github/workflows) shows each step. Notes for developers are in [`docs/eternal`](docs/eternal).
 
-### Game details
+## License
 
-The game details page combines information about a title with your activity and installation details. Available information varies by game and source.
+Core is free software under the [GNU General Public License, version 3 or later](LICENSE), as Aster is. This repository holds its complete source code.
 
-- **Game information** — description, developer, publisher, release date, genres, and critic and user ratings.
-- **Media** — trailers, screenshots and game themes.
-- **Activity** — playtime, last session, and locked and unlocked achievements.
-- **Installation** — installation status, file location and disk usage.
+Based on Aster by LoZazaMastro, https://github.com/LoZazaMastro/Aster
 
-Aster retrieves metadata from Steam, IGDB, GOG, Epic Games, Xbox, PlayStation, Nintendo eShop, LaunchBox, IGN and Wikipedia. Where available, Aster can play a short audio clip when you launch a game, with support for 5.1 and 7.1 surround sound.
+Aster is © 2026 LoZazaMastro. Its notice and the terms that come with it are in [NOTICE.md](NOTICE.md). Aster is itself a changed version of [Mantel](https://github.com/jarto666/mantel) by jarto666. Everything else Core uses is listed in [CREDITS.md](CREDITS.md) and [docs/eternal/CREDITS.md](docs/eternal/CREDITS.md), each part under its own license.
 
-## Gaming Mode
-
-Enable **Settings → Gaming Mode** to start Aster in place of the Windows desktop when you sign in. You can switch to Desktop Mode from the Control Center or disable Gaming Mode in Settings.
-
-To open the Windows desktop at sign-in, hold **Esc** or **Shift**. If Aster stops responding, hold **Ctrl+Alt+Shift+D** to return to the desktop. Windows also loads the desktop if Aster fails to start.
-
-### Window management and rendering
-
-Games that already run in full screen use direct rendering. For compatible windowed games and launchers, Aster's compositor can display the window in full screen while preserving its aspect ratio. You can disable the compositor for individual games if you encounter compatibility issues.
-
-During launch, Aster keeps intermediate store and updater windows in the background until the game or its launcher is ready. If the game loses focus and no other window is active, Aster attempts to bring it back to the foreground.
-
-Aster's approach to window management draws on [gamescope](https://github.com/ValveSoftware/gamescope).
-
-### Performance
-
-Aster uses a Rust backend and the Windows WebView2 runtime. It resizes covers and backgrounds locally before displaying them and reduces its memory use while a game is running.
-
-## Controller shortcuts
-
-| Action | Controller | Keyboard |
-| --- | --- | --- |
-| Open the Control Center | Press **Home** | **Tab** |
-| Open the window manager | Hold **Home** | **Ctrl+Alt+P** |
-
-The **Control Center** shows session duration, achievements, downloads and recent games. You can expand individual widgets to access music, Discord, news and weather while a game is running.
-
-The **window manager** displays live previews of open games and applications using Windows thumbnails. Select a window to switch to it or close it directly from the preview.
-
-## Emulation
-
-Select the folders containing your games, including existing EmuDeck folders. Aster scans them for supported formats, adds recognized games to the library and retrieves cover art.
-
-Guided setup can download and configure supported emulators. If a system requires additional files, Aster lists the missing files and their expected locations.
-
-### Supported systems
-
-- **Nintendo home consoles** — Nintendo Entertainment System (NES), Famicom Disk System, Super Nintendo Entertainment System (SNES), Nintendo 64, GameCube, Wii, Wii U and Nintendo Switch.
-- **Nintendo handhelds** — Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS and Nintendo 3DS.
-- **Sony** — PlayStation, PlayStation 2, PlayStation 3, PlayStation Portable (PSP) and PlayStation Vita.
-- **Sega** — Master System, Mega Drive (Genesis), Saturn and Dreamcast.
-- **Microsoft** — Xbox and Xbox 360.
-- **Arcade** — MAME.
-
-### Game settings and enhancements
-
-Depending on the game and emulator, you can adjust graphics settings, install texture packs, enable cheats and apply widescreen or 60 FPS patches. Aster can also retrieve PlayStation 2 widescreen patches from the PCSX2 community.
-
-RetroAchievements integration tracks achievement progress for supported games.
-
-## Music
-
-- **Local files** — Add folders containing FLAC, MP3, AAC, M4A, OGG or WAV files.
-- **Spotify** — Browse playlists, albums and tracks from the Control Center. Aster appears as a playback device and works without the Spotify desktop application. Spotify Premium is required.
-
-## News
-
-Choose a country, topics and publications to customize your feed. You can browse headlines and read articles with the controller inside Aster when the publisher provides the full text.
-
-## Discord
-
-Open the Discord widget in the Control Center to see which friends are online and manage voice calls. You can answer an incoming call with the controller while playing.
-
-## Stremio
-
-Browse films and series, view title details and select a stream to play in Aster. The built-in player includes audio track selection and subtitle settings.
-
-<br>
-
-<div align="center">
-<a href="https://github.com/LoZazaMastro/Aster/releases/latest/download/Aster-Setup.exe"><img src="docs/readme/button-download.png" height="30" alt="Download"></a>&nbsp;<a href="https://lozazamastro.github.io/Aster/guide/"><img src="docs/readme/button-guide.png" height="30" alt="User guide"></a>&nbsp;<a href="https://ko-fi.com/lozazamastro"><img src="docs/readme/button-kofi.png" height="30" alt="Support on Ko-fi"></a>
-</div>
-
-<br>
-
-<sub>
-
-Thanks to [Mantel](https://github.com/jarto666/mantel) by jarto666 and to [Playhub](https://github.com/LoZazaMastro/Playhub). Everything else Aster builds on is listed in [CREDITS.md](CREDITS.md). Released under [GPL-3.0-or-later](LICENSE). [RetroBIOS](https://github.com/Abdess/retrobios) is an independent project, not affiliated with Aster. Aster is not affiliated with Valve, Microsoft, Epic Games, Amazon, Electronic Arts, Ubisoft, Blizzard, GOG, Sony or Nintendo; their names belong to their owners.
-
-</sub>
+Core is changed from Aster: the names and logos "Aster" and "Aster Vision" belong to LoZazaMastro, and the names and pictures of games, stores and services belong to their owners.

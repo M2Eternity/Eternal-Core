@@ -5,7 +5,7 @@ import { COUNTER_PATH, MONOGRAM_BOX, MONOGRAM_PATH, PUPIL } from "../brandMark";
 import { t } from "../i18n";
 import "./aster-searching.css";
 import { CoreSearching } from "../eternal/shell/eye"; // Core: the orb's Searching beam
-import { useCoreMarks } from "../eternal/shell/marks";
+import { useCoreLogo as useCoreMarks } from "../eternal/shell/marks"; // Core 4.1.0: Core's logo in Aster mode too (NOTICE.md 4)
 
 /**
  * Aster searching: a magnifying glass held in front of the eye, the pupil big behind the lens,

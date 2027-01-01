@@ -155,7 +155,7 @@ function BuySheet({ active }: { active: boolean }) {
     <Img srcs={capsuleArt(game)} className="core-buy-art" fallback={<span className="core-buy-art" />} />
     <div className="core-buy-titles">
       <h2>{free ? t("Get {game}", { game: name }) : t("Buy {game}", { game: name })}</h2>
-      <div className="core-buy-quiet">{more ? t("More ways to buy") : free ? t("Free on Steam") : main ? t("Cheapest right now") : reading ? t("Reading prices…") : failed ? t("Core couldn't check the prices") : t("No store has a price for it right now")}</div>
+      <div className="core-buy-quiet">{more ? t("More ways to buy") : free ? t("Free on Steam") : main ? (failed && !prices?.stores.length ? t("The other shops' prices couldn't be checked") : t("Cheapest right now")) : reading ? t("Reading prices…") : failed ? t("Core couldn't check the prices") : t("No store has a price for it right now")}</div>
     </div>
   </div>;
 

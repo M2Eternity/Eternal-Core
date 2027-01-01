@@ -23,7 +23,7 @@ import { SectionRibbonOutlet } from "./SectionRibbon";
 // Core: the Core logo (it opens Core's Activities panel) and that panel, unless Aster mode is on.
 import { CoreActivities } from "../eternal/shell/CoreActivities";
 import { CoreBrandButton } from "../eternal/shell/CoreBrand";
-import { useCoreMarks } from "../eternal/shell/marks";
+import { coreLogoOn, useCoreMarks } from "../eternal/shell/marks";
 import { CoreClockProgress } from "../eternal/shell/ClockProgress"; // Core 2.2.0: the download bar under the time
 import { PlayerChip } from "../eternal/music/chip/PlayerChip"; // Core 3.2.0 (P1): the music player beside the clock
 import { ScoreChip } from "../eternal/livetv/ScoreChip"; // Core 3.4.0 (M34Score)
@@ -156,7 +156,7 @@ export function TopBar({ weather, navigationAvailable, navigationOpen, navigatio
     <header className="topbar" data-intro-navigation={navigationStage ?? undefined}>
       {core ? <CoreBrandButton buttonRef={brand} disabled={!navigationAvailable} /> : <button ref={brand} className="aster-brand" type="button" onClick={openNavigation} disabled={!navigationAvailable}
         aria-label={t("Navigation menu")} aria-expanded={navigationOpen} data-guide-target="navigation-brand">
-        <AccentedAsterLogo className="aster-brand-icon" accent={accent} alt="" gestures smile={smile} gaze={gaze} listening={listening} bpm={bpm} beat={beat} />
+        <AccentedAsterLogo className="aster-brand-icon" accent={accent} alt="" gestures smile={smile} gaze={gaze} listening={listening && !coreLogoOn()} bpm={bpm} beat={beat} />{/* Core 4.1.0: Core's orb has no head for Aster's headphones */}
       </button>}
       <div className="section-navigation-slot" ref={slot}>
         {current && <span className="active-section-divider" aria-hidden="true" data-hidden={hideCurrent || undefined} />}
