@@ -8,6 +8,7 @@ import { launchFromDetails, openGameDetails, toast, useStore } from "../../store
 import type { Game } from "../../types";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
+import { clubDay, clubMonthEnds, filedAt } from "./clubTime"; // 4.1.0 (item 17)
 import { matchGame } from "./match";
 import { reportProblem } from "../notices/problem";
 
@@ -179,7 +180,7 @@ export function formatSoon(ms: number) {
 }
 /** "Dec 13 to 19", "Nov 15 to Dec 2", "Oct to Dec". */
 export function formatRange(starts: Maybe<string>, ends: Maybe<string>, months = false) {
-  const from = when(starts), to = when(ends, true);
+  const from = clubDay(starts), to = clubDay(ends, true); // 4.1.0 (item 17): the club's own days
   if (from === null || to === null) return "";
   return rangeText(from, to, months);
 }
@@ -247,7 +248,7 @@ export function pastPick(game: PastGame): ClubPick {
 }
 
 export function latestRun(game: PastGame) {
-  return [...game.picks].sort((a, b) => (when(b.starts) ?? 0) - (when(a.starts) ?? 0))[0];
+  return [...game.picks].sort((a, b) => (filedAt(b) ?? 0) - (filedAt(a) ?? 0))[0];
 }
 
 /** "PM" for Paper Mario: the art's stand-in when the club has no cover. */
@@ -357,27 +358,27 @@ export function seasonState(feed: Feed | null, site: Site | null): SeasonState |
   const quarter = Math.floor(now.getMonth() / 3);
   const fallbackStart = new Date(now.getFullYear(), quarter * 3, 1).getTime();
   const fallbackEnd = new Date(now.getFullYear(), quarter * 3 + 3, 1).getTime() - 1000;
-  const start = when(season?.starts) ?? fallbackStart;
+  const start = clubDay(season?.starts) ?? fallbackStart; // 4.1.0 (item 17): months on the club's calendar
   const end = when(season?.ends, true) ?? fallbackEnd;
   const startDate = new Date(start);
   const months = [0, 1, 2].map((offset) => new Date(startDate.getFullYear(), startDate.getMonth() + offset, 1));
   const runsIn = (event: "month" | "romhack", month: Date) => {
     const fromPast = (feed?.games ?? []).find((game) => game.picks.some((run) => run.event === event && (() => {
-      const at = when(run.starts);
+      const at = filedAt(run);
       if (at === null) return false;
       const date = new Date(at);
       return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth();
     })()));
     if (fromPast) return { title: fromPast.title, slug: fromPast.slug };
     const current = picks.find((pick) => pick.event === event);
-    const at = when(current?.starts) ?? Date.now();
+    const at = filedAt(current) ?? Date.now();
     const date = new Date(at);
     return current && date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth() ? { title: current.title, slug: current.slug } : null;
   };
   const slot = (kind: "month" | "romhack", month: Date): CrownSlot => {
     const pick = runsIn(kind, month);
     const beaten = !!pick && !!beatenBy(member, pick);
-    const monthEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1).getTime();
+    const monthEnd = clubMonthEnds(month.getFullYear(), month.getMonth());
     return { label: monthOnly().format(month), kind, title: pick?.title, beaten, closed: !beaten && monthEnd <= Date.now() };
   };
   const slots: CrownSlot[] = [...months.map((m) => slot("month", m)), ...months.map((m) => slot("romhack", m))];
@@ -391,7 +392,7 @@ export function seasonState(feed: Feed | null, site: Site | null): SeasonState |
   if (!seasonBeaten) left.push(season?.title ?? t("the Game of the Season"));
   const closed = slots.find((s) => s.closed && s.kind !== "season");
   return {
-    label: rangeText(start, end, true),
+    label: rangeText(start, clubDay(season?.ends, true) ?? fallbackEnd, true),
     slots, tripleCrown: [anyMonth, anyRomhack, seasonBeaten].filter(Boolean).length,
     perfect: slots.filter((s) => s.beaten).length, leftForCrown: left, seasonEnds: end,
     closedNote: closed ? t("{month}'s {kind} is closed", { month: closed.label, kind: closed.kind === "month" ? t("game") : t("romhack") }) : undefined,
