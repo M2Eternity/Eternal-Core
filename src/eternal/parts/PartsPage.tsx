@@ -3,7 +3,7 @@
 // installs without A on Install and then Windows' own prompt. Install, Windows' prompt, the three ticks and what went wrong are
 // one card, on the page and before a game alike.
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
@@ -107,15 +107,19 @@ function PartsCard({ parts, game, from, onEnd }: { parts: Part[]; game?: string;
   const makers = [...new Set(parts.map((part) => t(wordsOf(part.id).from)))].join(", ");
   const size = megabytes(parts.reduce((sum, part) => sum + part.bytes, 0));
 
+  // B while it works: he isn't held here (an installer can take minutes). It goes on by itself, and the game doesn't start.
+  const left = useRef(false);
+  useEffect(() => { left.current = false; return () => { left.current = true; }; }, []);
   const install = () => {
     setStage("work"); setFocus(0);
     void installParts(parts).then((answer) => {
+      if (left.current) return;
       setResult(answer);
       if (answer.canceled) { onEnd("no"); return; }
       if (!answer.ok) { setStage("trouble"); return; }
       setStage("done");
       // The last tick is seen before the game starts; a part that waits for a restart asks first.
-      if (!(answer.restart && game)) window.setTimeout(() => onEnd("yes"), answer.restart ? 3500 : 900);
+      if (!(answer.restart && game)) window.setTimeout(() => { if (!left.current) onEnd("yes"); }, answer.restart ? 3500 : 900);
     });
   };
   useEffect(() => { if (!game) install(); }, []);
@@ -126,10 +130,10 @@ function PartsCard({ parts, game, from, onEnd }: { parts: Part[]; game?: string;
     : stage === "trouble" ? [{ label: t("Try again"), icon: "back", run: install }, { label: game ? t("Play anyway") : t("Leave it"), run: () => onEnd(game ? "yes" : "no") }]
     : stage === "done" && result?.restart && game ? [{ label: t("Play anyway"), run: () => onEnd("yes") }, { label: t("Not now"), run: () => onEnd("no") }] : [];
 
-  useInput((action) => {
+  useInput((action, repeat) => {
     if (action === "left" || action === "right") { const next = Math.max(0, Math.min(choices.length - 1, focus + (action === "right" ? 1 : -1))); if (next === focus || !choices.length) return "edge"; setFocus(next); return; }
-    if (action === "a") { choices[focus]?.run(); return choices.length ? undefined : "silent"; }
-    if (action === "b") { if (stage === "work") return "silent"; onEnd("no"); return; }
+    if (action === "a") { if (repeat) return "silent"; choices[focus]?.run(); return choices.length ? undefined : "silent"; }
+    if (action === "b") { left.current = true; onEnd("no"); return; }
     return "silent";
   }, Layer.modal + 8);
 

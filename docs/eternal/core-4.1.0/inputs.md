@@ -30,6 +30,12 @@
 - **Xenia, PPSSPP, Mesen** read Xbox slots: with a real Xbox pad on as well, it holds slot 1 and the stand-in is player 2.
 - HidHide: the 2026 Steam Controller still isn't hidden. Steam already holds it open, so hiding it by its path would not take it from Steam, and a Steam game would then get two pads. Core now says so in the log instead of believing nothing is heard.
 
+## Whole-build review, from Start to leaving the game
+- Two games at once (Quick Resume): a game started beside a waiting one is set up for the controllers that really reach it (`shown::beside`), and a controller hidden for a game that ended is shown to the one still there (`rescope`). A pin belongs to its own game.
+- A Steam game: Steam's keys and pointer for a Steam Controller are its controls, so `steam_echo` leaves them; a waiting emulator never adds a second pad there.
+- After a sleep a real Xbox pad isn't taken for Core's own. HidHide gets 8 s to answer, the look before a game 3 s. B leaves the Windows parts card while an installer works.
+- Dolphin: a map he made for the controller in his hands gets that controller (`gets_his_own`). Other emulators that name a pad by hand (Eden, xemu, RPCS3): set the game to "Game sees your controller".
+
 ## Only his PC can prove
 One game per emulator with the DolphinBar in; the stand-in within 4 s; DualSense motion in a Switch game and the Steam Controller's; a PC game not from Steam with the Steam Controller; sleep in a game; DS4Windows closing; nothing typed in a game from the monitor.
 
