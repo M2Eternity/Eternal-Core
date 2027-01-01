@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canInstall, gamesLine, megabytes, playedAnyway, steps, toAsk, trouble, WORDS } from "./partsRules.ts";
+import { canInstall, coverNames, gamesLine, megabytes, playedAnyway, steps, toAsk, trouble, WORDS } from "./partsRules.ts";
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const t = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
@@ -52,4 +52,10 @@ test("one press installs one part, after Windows' own prompt, and a refused file
   const page = read("src/eternal/parts/PartsPage.tsx");
   assert.equal(page.match(/installParts\(/g).length, 1);
   assert.match(page, /stage === "ask" \? \[\{ label: t\("Install and play"\)/);
+});
+
+test("a covered game is counted without its name, and never stands first", () => {
+  const names = coverNames(["Aaa", "Harbor Lights"], new Set(["Aaa"]), "A covered game");
+  assert.deepEqual(names, ["Harbor Lights", "A covered game"]);
+  assert.equal(gamesLine(coverNames(["Aaa"], new Set(["Aaa"]), "A covered game"), t), "A covered game");
 });

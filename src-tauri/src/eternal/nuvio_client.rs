@@ -72,6 +72,8 @@ impl Nuvio {
             200..=299 => serde_json::from_slice(&body).map_err(|_| Wrong::Away),
             401 => Err(Wrong::SignIn),
             429 => Err(Wrong::Busy),
+            // Not about the change itself (a call that moved, a firewall's page): what waits is kept.
+            403..=405 | 408 | 410 => Err(Wrong::Away),
             400..=499 => Err(Wrong::Refused),
             _ => Err(Wrong::Away),
         }
@@ -104,9 +106,13 @@ impl Nuvio {
         self.answer(self.http.post(format!("{}/rest/v1/rpc/{function}", self.base)).bearer_auth(access.show()).json(&body)).await
     }
     async fn rows<T: serde::de::DeserializeOwned>(&self, access: &Secret, function: &str, body: Value) -> Result<Vec<T>, Wrong> {
+        self.counted(access, function, body).await.map(|(rows, _)| rows)
+    }
+    /// A row Core can't read is left out; how many Nuvio gave says where the next page starts.
+    async fn counted<T: serde::de::DeserializeOwned>(&self, access: &Secret, function: &str, body: Value) -> Result<(Vec<T>, usize), Wrong> {
         let answer = self.call(access, function, body).await?;
-        // A row Core can't read is left out; the rest still counts.
-        Ok(answer.as_array().ok_or(Wrong::Away)?.iter().filter_map(|row| serde_json::from_value(row.clone()).ok()).collect())
+        let list = answer.as_array().ok_or(Wrong::Away)?;
+        Ok((list.iter().filter_map(|row| serde_json::from_value(row.clone()).ok()).collect(), list.len()))
     }
     async fn cursor(&self, access: &Secret, function: &str, profile: u8) -> Result<u64, Wrong> {
         self.call(access, function, json!({ "p_profile_id": profile })).await?.as_u64().ok_or(Wrong::Away)
@@ -125,8 +131,8 @@ impl Nuvio {
     }
 
     pub async fn library_cursor(&self, access: &Secret, profile: u8) -> Result<u64, Wrong> { self.cursor(access, "sync_get_library_delta_cursor", profile).await }
-    pub async fn library_page(&self, access: &Secret, profile: u8, offset: usize) -> Result<Vec<Item>, Wrong> {
-        self.rows(access, "sync_pull_library", json!({ "p_profile_id": profile, "p_limit": PAGE, "p_offset": offset })).await
+    pub async fn library_page(&self, access: &Secret, profile: u8, offset: usize) -> Result<(Vec<Item>, usize), Wrong> {
+        self.counted(access, "sync_pull_library", json!({ "p_profile_id": profile, "p_limit": PAGE, "p_offset": offset })).await
     }
     pub async fn library_since(&self, access: &Secret, profile: u8, since: u64) -> Result<Vec<Event<ItemRow>>, Wrong> {
         self.rows(access, "sync_pull_library_delta", json!({ "p_profile_id": profile, "p_since_event_id": since, "p_limit": PAGE })).await

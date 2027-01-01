@@ -22,6 +22,9 @@ const TOKEN: &str = "nuvio-token";
 static NUVIO: LazyLock<Nuvio> = LazyLock::new(|| Nuvio::new(BASE));
 static LIVE: LazyLock<tokio::sync::Mutex<Live>> = LazyLock::new(Default::default);
 static RETRYING: AtomicBool = AtomicBool::new(false);
+/// The add-ons as last listed, on their own: a film's sources never wait while the library is read from Nuvio.
+static ADDONS: std::sync::Mutex<Vec<(String, String, reqwest::Url)>> = std::sync::Mutex::new(Vec::new());
+fn addons_now() -> std::sync::MutexGuard<'static, Vec<(String, String, reqwest::Url)>> { ADDONS.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// What this PC remembers of the account: which profile is his, never the sign-in.
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -47,8 +50,9 @@ struct Live {
     refresh: Option<Secret>,
     account: Option<Account>,
     book: Option<Book>,
-    addons: Vec<(String, String, reqwest::Url)>,
     addons_until: Option<Instant>,
+    /// When Nuvio last gave no answer.
+    silent: Option<Instant>,
     numbered: u64,
 }
 
@@ -61,6 +65,9 @@ fn words(wrong: Wrong) -> String {
         Wrong::Refused => "Nuvio said no to that.",
     }.into()
 }
+
+/// The same, past the sign-in page: there a sign-in that isn't good any more has run out.
+fn later_words(wrong: Wrong) -> String { if wrong == Wrong::SignIn { "Nuvio's sign-in ran out. Sign in again.".into() } else { words(wrong) } }
 
 // ---- The files on this PC ----
 fn file(name: &str) -> PathBuf { crate::paths::get().data().join(name) }
@@ -89,6 +96,8 @@ impl Live {
         })
     }
     fn keep_account(&mut self) { let account = self.account().clone(); write(&file("nuvio.json"), &account); }
+    /// A try in the last minute got no answer: pages take the copy at once, and `try_later` is the one that asks again.
+    fn away(&self) -> bool { self.silent.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) }
     fn profile(&mut self) -> Option<u8> { self.account().profile.as_ref().map(|profile| profile.profile_index) }
     fn book(&mut self) -> Option<&mut Book> {
         let profile = self.profile()?;
@@ -102,6 +111,7 @@ impl Live {
         if super::vault::set_held(TOKEN, session.refresh.show()).is_err() { crate::log::warn("[core:nuvio] Credential Manager didn't take the sign-in; it lasts until Core closes"); }
         self.access = Some((session.access, Instant::now() + Duration::from_secs(session.seconds.saturating_sub(60))));
         self.refresh = Some(session.refresh);
+        self.silent = None;
     }
     /// A token that works now; a new pair when the last one is running out. A refresh token works once, so this is only ever
     /// called with LIVE held.
@@ -133,6 +143,7 @@ impl Live {
             // The access token was turned down early: one new pair, one more try.
             if done == Err(Wrong::SignIn) { self.access = None; } else { break; }
         }
+        self.silent = matches!(done, Err(Wrong::Away | Wrong::Busy)).then(Instant::now);
         if let Some(book) = self.book.as_mut() {
             match done {
                 Ok(()) => { if book.away_since.take().is_some() { crate::log::info("[core:nuvio] Nuvio answers again; what waited has gone up"); } }
@@ -206,7 +217,7 @@ pub async fn nuvio_sign_in(email: String, password: String) -> Result<Vec<Profil
         forget_files();
         live.account = None;
         live.book = None;
-        live.addons.clear();
+        addons_now().clear();
         live.addons_until = None;
         live.account().who = who;
         live.keep_account();
@@ -221,16 +232,16 @@ pub async fn nuvio_sign_in(email: String, password: String) -> Result<Vec<Profil
 #[tauri::command]
 pub async fn nuvio_profiles() -> Result<Vec<Profile>, String> {
     let mut live = LIVE.lock().await;
-    let access = live.access().await.map_err(words)?;
-    NUVIO.profiles(&access).await.map_err(words)
+    let access = live.access().await.map_err(later_words)?;
+    NUVIO.profiles(&access).await.map_err(later_words)
 }
 
 /// Which one is him. Another profile has its own library and places; the one before keeps its copy here.
 #[tauri::command]
 pub async fn nuvio_choose(index: u8) -> Result<(), String> {
     let mut live = LIVE.lock().await;
-    let access = live.access().await.map_err(words)?;
-    let list = NUVIO.profiles(&access).await.map_err(words)?;
+    let access = live.access().await.map_err(later_words)?;
+    let list = NUVIO.profiles(&access).await.map_err(later_words)?;
     let chosen = list.into_iter().find(|profile| profile.profile_index == index).ok_or("That profile isn't there any more.")?;
     if chosen.pin_enabled == Some(true) { return Err("That profile has a PIN at Nuvio. Core can't ask for it, so pick another one or take the PIN off there.".into()); }
     if live.profile() != Some(index) { live.book = None; live.account().settled = false; }
@@ -253,6 +264,7 @@ pub async fn nuvio_sign_out() {
     let _ = super::vault::set_held(TOKEN, "");
     forget_files();
     *live = Live::default();
+    addons_now().clear();
     crate::log::info("[core:nuvio] signed out");
 }
 
@@ -268,7 +280,7 @@ pub async fn nuvio_bring(app: AppHandle, list: Vec<FromStremio>) -> Result<Broug
     let _ = crate::stremio_account::stremio_account_addons(app.state::<AppState>(), app.state::<StremioLink>()).await;
     let addons = kept_addons(&app.state::<StremioLink>());
     let mut live = LIVE.lock().await;
-    live.sync().await.map_err(words)?;
+    live.sync().await.map_err(later_words)?;
     let (Some(profile), origin) = (live.profile(), live.account().origin.clone()) else { return Err("Choose your profile first.".into()) };
     let (items, places) = match live.book() { Some(book) => { book.learn(&list); book::bring(&list, book, now()) } None => return Err("Choose your profile first.".into()) };
     let total = items.len() + places.len();
@@ -276,22 +288,23 @@ pub async fn nuvio_bring(app: AppHandle, list: Vec<FromStremio>) -> Result<Broug
     let tell = |done: usize| { let _ = app.emit("core-nuvio-bring", json!({ "done": done, "total": total })); };
     tell(0);
     for part in items.chunks(20) {
-        let access = live.access().await.map_err(words)?;
-        NUVIO.library_add(&access, profile, &origin, part).await.map_err(words)?;
+        let access = live.access().await.map_err(later_words)?;
+        NUVIO.library_add(&access, profile, &origin, part).await.map_err(later_words)?;
         done += part.len();
         tell(done);
     }
     for part in places.chunks(20) {
-        let access = live.access().await.map_err(words)?;
-        NUVIO.places_add(&access, profile, part).await.map_err(words)?;
+        let access = live.access().await.map_err(later_words)?;
+        NUVIO.places_add(&access, profile, part).await.map_err(later_words)?;
         done += part.len();
         tell(done);
     }
     // Read back from Nuvio: the figure he sees is what is really there.
-    live.sync().await.map_err(words)?;
+    live.sync().await.map_err(later_words)?;
     let missing = live.book().map_or(0, |book| items.iter().filter(|item| !book.library.values().any(|have| have.content_id == item.content_id)).count()
         + places.iter().filter(|place| !book.places.contains_key(&place.key())).count());
-    live.account().addons = seal(&addons);
+    // Stremio not answering just now doesn't empty what came over before.
+    if !addons.is_empty() || live.account().addons.is_empty() { live.account().addons = seal(&addons); }
     live.account().settled = true;
     live.account().on = true;
     live.addons_until = None;
@@ -334,7 +347,7 @@ async fn name_them(live: &mut Live) {
 pub async fn nuvio_library(app: AppHandle) -> Result<Vec<Entry>, String> {
     let mut live = LIVE.lock().await;
     if live.profile().is_none() { return Ok(Vec::new()); }
-    let done = live.sync().await;
+    let done = if live.away() { Err(Wrong::Away) } else { live.sync().await };
     if done.is_ok() { name_them(&mut live).await; live.keep_book(); }
     let entries = live.book().map(|book| book.entries()).unwrap_or_default();
     drop(live);
@@ -397,29 +410,30 @@ pub async fn nuvio_addons() -> Vec<AddonName> {
     let mut live = LIVE.lock().await;
     let Some(whose) = live.account().profile.as_ref().map(Profile::addons_of) else { return Vec::new() };
     if live.addons_until.is_none_or(|until| until < Instant::now()) {
-        let fresh = match live.access().await { Ok(access) => NUVIO.addons(&access, whose).await, Err(wrong) => Err(wrong) };
+        let fresh = if live.away() { Err(Wrong::Away) } else { match live.access().await { Ok(access) => NUVIO.addons(&access, whose).await, Err(wrong) => Err(wrong) } };
         if let Ok(list) = &fresh {
             live.account().theirs = seal(&list.iter().filter(|addon| addon.enabled).map(|addon| (addon.name.clone().unwrap_or_default(), addon.url.clone())).collect::<Vec<_>>());
             live.keep_account();
         }
         let (theirs, brought) = { let account = live.account(); (open(&account.theirs), open(&account.addons)) };
-        let was = std::mem::take(&mut live.addons);
+        let (was, mut list) = (addons_now().clone(), Vec::<(String, String, reqwest::Url)>::new());
         for (name, address) in theirs.into_iter().chain(brought).take(120) {
             let Some(url) = addon_url(&address) else { continue };
-            if live.addons.iter().any(|(_, _, have)| *have == url) { continue; }
+            if list.iter().any(|(_, _, have)| *have == url) { continue; }
             let name = Some(name).filter(|name| book::text_ok(name, 120)).unwrap_or_else(|| url.host_str().unwrap_or("Add-on").into());
             let id = was.iter().find(|(_, _, have)| *have == url).map(|(id, _, _)| id.clone()).unwrap_or_else(|| { live.numbered += 1; format!("nuvio:{}", live.numbered) });
-            live.addons.push((id, name, url));
+            list.push((id, name, url));
         }
+        *addons_now() = list;
         live.addons_until = Some(Instant::now() + Duration::from_secs(if fresh.is_ok() { 300 } else { 30 }));
     }
-    live.addons.iter().map(|(id, name, _)| AddonName { id: id.clone(), name: name.clone() }).collect()
+    addons_now().iter().map(|(id, name, _)| AddonName { id: id.clone(), name: name.clone() }).collect()
 }
 
 /// As `stremio_account_resource`, for one of these add-ons.
 #[tauri::command]
 pub async fn nuvio_resource(addon_id: String, resource: String, media_type: Option<String>, media_id: Option<String>, extra: Option<String>) -> Result<Value, String> {
-    let url = LIVE.lock().await.addons.iter().find(|(id, _, _)| *id == addon_id).map(|(_, _, url)| url.clone()).ok_or("That add-on isn't there any more.")?;
+    let url = addons_now().iter().find(|(id, _, _)| *id == addon_id).map(|(_, _, url)| url.clone()).ok_or("That add-on isn't there any more.")?;
     let url = resource_url(url, &resource, media_type.as_deref(), media_id.as_deref(), extra.as_deref())?;
     let response = crate::cinema_torrent::public_media_response(url.as_str(), reqwest::Method::GET, None, Some(Duration::from_secs(10)))
         .await.ok_or("That add-on didn't answer.")?;

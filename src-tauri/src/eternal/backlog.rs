@@ -48,15 +48,31 @@ pub fn copy_into(point_dir: &Path) {
     if let Ok(Some(text)) = read_from(&dir) { let _ = super::safe_files::write_replace(&point_dir.join(FILE), text.as_bytes()); }
 }
 
-/// From a restore point, only when this PC has no backlog of its own: newer notes are never replaced by older ones.
+/// Nothing of his in it yet: Core itself writes one on a fresh PC before he gets to a restore point.
+fn is_bare(text: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else { return false };
+    ["entries", "finishes", "notes", "goals"].iter().all(|part| match &value[*part] {
+        serde_json::Value::Object(map) => map.is_empty(), serde_json::Value::Array(list) => list.is_empty(), other => other.is_null() })
+}
+
+/// From a restore point, only when this PC has no backlog of its own: newer notes are never replaced by older ones. A file
+/// that can't be read is put beside it, never thrown away.
 pub fn restore_from(point_dir: &Path) {
     let Some(dir) = folder() else { return };
     if restore_between(point_dir, &dir) { crate::log::info("[core:backlog] brought back from a restore point"); }
 }
 
 fn restore_between(point_dir: &Path, dir: &Path) -> bool {
-    if !matches!(read_from(dir), Ok(None)) { return false; }
-    std::fs::read_to_string(point_dir.join(FILE)).is_ok_and(|text| write_to(dir, &text).is_ok())
+    let Some(text) = std::fs::read_to_string(point_dir.join(FILE)).ok().filter(|text| is_backlog(text)) else { return false };
+    match read_from(dir) {
+        Ok(Some(own)) if !is_bare(&own) => return false,
+        Ok(_) => {}
+        Err(_) => for name in [FILE, BEFORE] {
+            let path = dir.join(name);
+            if path.exists() && std::fs::rename(&path, dir.join(format!("{name}.unread"))).is_err() { return false; }
+        },
+    }
+    write_to(dir, &text).is_ok()
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
@@ -144,9 +160,23 @@ mod tests {
         let (point, dir) = (temp("point"), temp("own"));
         std::fs::write(point.0.join(FILE), TWO).unwrap();
         assert!(restore_between(&point.0, &dir.0));
-        write_to(&dir.0, ONE).unwrap();
+        const OWN: &str = r#"{"version":1,"entries":{},"notes":[{"text":"his"}]}"#;
+        write_to(&dir.0, OWN).unwrap();
         assert!(!restore_between(&point.0, &dir.0));
-        assert_eq!(read_from(&dir.0), Ok(Some(ONE.into())));
+        assert_eq!(read_from(&dir.0), Ok(Some(OWN.into())));
+    }
+
+    #[test]
+    fn an_empty_or_unreadable_one_gives_way_to_a_restore_point() {
+        let (point, dir) = (temp("point2"), temp("own2"));
+        std::fs::write(point.0.join(FILE), TWO).unwrap();
+        write_to(&dir.0, r#"{"version":1,"entries":{},"finishes":[],"goals":{},"asked":["game:a"],"notes":[]}"#).unwrap();
+        assert!(restore_between(&point.0, &dir.0), "nothing of his was in it");
+        assert_eq!(read_from(&dir.0), Ok(Some(TWO.into())));
+        for name in [FILE, BEFORE] { std::fs::write(dir.0.join(name), "cut sh").unwrap(); }
+        assert!(restore_between(&point.0, &dir.0));
+        assert_eq!(read_from(&dir.0), Ok(Some(TWO.into())));
+        assert_eq!(std::fs::read_to_string(dir.0.join("backlog.json.unread")).unwrap(), "cut sh", "kept beside it");
     }
 
     #[test]
