@@ -210,6 +210,8 @@ struct Runtime {
     /// in this game (its key), while it is connected and plays through Core.
     scope: shown::Scope,
     pin: Option<String>,
+    /// Core 4.1.0: the controller in his hands plays this game through a stand-in, so one must be there as it starts.
+    lead: bool,
 }
 
 fn hex(guid: &[u8; 16]) -> String { guid.iter().map(|byte| format!("{byte:02x}")).collect() }
@@ -502,9 +504,10 @@ pub fn prepare_early(game: &crate::model::Game, at: Instant, launch: Weak<()>) -
     if taken { if let Some(session) = RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).sessions.get_mut(&game.id) { session.early = true; } }
     taken
 }
-/// Core 4.1.0: a stand-in is plugged in for the launch being set up.
-pub fn stand_in_plugged() -> bool {
-    RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).players.iter().any(|player| player.pad.is_some())
+/// Core 4.1.0: whether the launch being set up needs a stand-in for the controller in his hands, and whether one is plugged in.
+pub fn stand_in() -> (bool, bool) {
+    let runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
+    (runtime.lead, runtime.players.iter().any(|player| player.pad.is_some()))
 }
 /// Core 4.1.0: a real controller the emulator doesn't get (hidden, or Core's stand-in plays for it).
 pub fn kept_from_emulator(pad: &crate::guide::ConnectedPad) -> bool {
@@ -644,6 +647,7 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     // an idle stand-in could take player 1 from it, so the others get theirs when they are picked up.
     let any = sources.iter().any(|pad| plays(pad) && stands_in(&runtime, pad))
         && (runtime.scope == shown::Scope::All || hands.as_ref().is_none_or(|pad| stands_in(&runtime, pad)));
+    runtime.lead = any;
     if any {
         ensure_driver(&mut runtime, now);
         if runtime.players.is_empty() { runtime.players.push(Player::default()); }

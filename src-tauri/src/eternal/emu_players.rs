@@ -162,8 +162,8 @@ pub(crate) fn before(game: &crate::model::Game) -> Option<Launch> {
     if !taken { return Some(launch); }
     let own = || super::control::own_pads();
     let listed = || { let own = own(); !own.is_empty() && crate::guide::connected_pads().iter().any(|pad| own.contains(&pad.sdl_id)) };
-    let wanted = super::control::stand_in_plugged();
-    let seen = wanted && crate::guide::expect_pad_within(listed, STAND_IN_WAIT);
+    let (wanted, plugged) = super::control::stand_in();
+    let seen = wanted && plugged && crate::guide::expect_pad_within(listed, STAND_IN_WAIT);
     launch.steam = seen || !wanted; // never hide the real one with nothing in its place
     let list = if wanted && !seen {
         crate::log::warn(&format!("[core:emu] {}: Windows didn't list Core's stand-in controller within {} s; the game starts anyway", game.id, STAND_IN_WAIT.as_secs()));
