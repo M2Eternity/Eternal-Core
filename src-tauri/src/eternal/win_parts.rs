@@ -147,8 +147,11 @@ fn names_xna(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|bytes| { let word = b"Microsoft.Xna.Framework"; bytes.windows(word.len()).any(|part| part == word) })
 }
 
+/// A package, and the libraries of it the game asks for (with whether the program is 64-bit). None for what isn't asked by library.
+pub type Needs = BTreeMap<String, BTreeSet<(String, bool)>>;
+
 /// The packages the programs in this folder need and don't bring. `first`: the program he starts, looked at before the rest.
-pub fn packages_in(folder: &Path, first: Option<&Path>) -> BTreeSet<String> {
+pub fn packages_in(folder: &Path, first: Option<&Path>) -> Needs {
     let mut programs: Vec<PathBuf> = first.filter(|path| path.is_file()).map(Path::to_path_buf).into_iter().collect();
     let (mut waiting, mut looked) = (vec![(folder.to_path_buf(), 0usize)], 0);
     while let Some((folder, depth)) = waiting.pop() {
@@ -162,30 +165,30 @@ pub fn packages_in(folder: &Path, first: Option<&Path>) -> BTreeSet<String> {
             else if name.to_ascii_lowercase().ends_with(".exe") && !rules::aside(&name) && programs.len() < MOST && !programs.contains(&path) { programs.push(path); }
         }
     }
-    let mut out = BTreeSet::new();
+    let mut out = Needs::new();
     let folders: BTreeSet<PathBuf> = programs.iter().filter_map(|path| path.parent().map(Path::to_path_buf)).collect();
     for program in &programs {
         let Some(asks) = asks_of(program) else { continue };
         for library in &asks.libraries {
-            if let Some(package) = rules::package_for(library, asks.x64) { if !library_here(&folders, library) { out.insert(package); } }
+            if let Some(package) = rules::package_for(library, asks.x64) { if !library_here(&folders, library) { out.entry(package).or_default().insert((library.to_ascii_lowercase(), asks.x64)); } }
         }
-        if asks.managed && !library_here(&folders, "Microsoft.Xna.Framework.dll") && !library_here(&folders, "FNA.dll") && !library_here(&folders, "MonoGame.Framework.dll") && names_xna(program) { out.insert("xna".into()); }
+        if asks.managed && !library_here(&folders, "Microsoft.Xna.Framework.dll") && !library_here(&folders, "FNA.dll") && !library_here(&folders, "MonoGame.Framework.dll") && names_xna(program) { out.entry("xna".into()).or_default(); }
         if let Some(package) = std::fs::read_to_string(program.with_extension("runtimeconfig.json")).ok().as_deref().and_then(rules::dotnet_for) {
             // A program that carries its own .NET has hostfxr beside it.
-            if !library_here(&folders, "hostfxr.dll") { out.insert(package); }
+            if !library_here(&folders, "hostfxr.dll") { out.entry(package).or_default(); }
         }
     }
     out
 }
 
 /// What each game needs, kept while Core runs; an update of the game changes its folder's or program's date.
-static KNOWN: Mutex<Option<HashMap<String, (std::time::SystemTime, BTreeSet<String>)>>> = Mutex::new(None);
+static KNOWN: Mutex<Option<HashMap<String, (std::time::SystemTime, Needs)>>> = Mutex::new(None);
 
-fn needs(game: &crate::model::Game) -> BTreeSet<String> {
-    if !game.installed || game.is_app() || game.emulation_platform.is_some() || game.site.is_some() { return BTreeSet::new(); }
+fn needs(game: &crate::model::Game) -> Needs {
+    if !game.installed || game.is_app() || game.emulation_platform.is_some() || game.site.is_some() { return Needs::new(); }
     let program = match &game.launch { crate::model::Launch::Exe { path, .. } => Some(PathBuf::from(path)), _ => None };
     let Some(folder) = game.install_dir.as_deref().map(PathBuf::from).filter(|folder| folder.components().count() > 1)
-        .or_else(|| program.as_deref().and_then(Path::parent).filter(|folder| folder.components().count() > 1).map(Path::to_path_buf)) else { return BTreeSet::new() };
+        .or_else(|| program.as_deref().and_then(Path::parent).filter(|folder| folder.components().count() > 1).map(Path::to_path_buf)) else { return Needs::new() };
     let date = [Some(folder.as_path()), program.as_deref()].into_iter().flatten().filter_map(|path| std::fs::metadata(path).ok()?.modified().ok()).max().unwrap_or(std::time::UNIX_EPOCH);
     {
         let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
@@ -195,6 +198,23 @@ fn needs(game: &crate::model::Game) -> BTreeSet<String> {
     KNOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(game.id.clone(), (date, found.clone()));
     found
 }
+
+/// Whether Windows has none of it where this game looks. A package counts as missing for Aster when any of its many libraries is (the
+/// old DirectX has over a hundred), but a game that asks only for ones that are there doesn't lack it.
+fn lacking(libraries: &BTreeSet<(String, bool)>) -> bool { libraries.is_empty() || libraries.iter().any(|(library, x64)| !in_windows(library, *x64)) }
+
+#[cfg(windows)]
+fn in_windows(library: &str, x64: bool) -> bool {
+    let place = crate::install_trust::windows_folder().join(if x64 { "System32" } else { "SysWOW64" }).join(library);
+    // While DirectPlay is off, Windows keeps a small stand-in of this name.
+    std::fs::metadata(place).is_ok_and(|file| library != "dplayx.dll" || file.len() > 64 * 1024)
+}
+#[cfg(not(windows))]
+fn in_windows(_: &str, _: bool) -> bool { false }
+
+/// Who needs a package, and whether any of them doesn't find it.
+#[derive(Default)]
+struct Wanted { games: Vec<String>, lacks: bool }
 
 // ---- The page and the question ----
 
@@ -218,17 +238,21 @@ fn word(standing: Standing) -> &'static str {
 /// Aster's packages with what this PC has of them: (id, size, there, waits for a restart, an older one there).
 fn packages() -> Vec<crate::game_tools::CorePart> { crate::game_tools::core_parts() }
 
-fn rows(all: &[crate::game_tools::CorePart], needed: &BTreeMap<String, Vec<String>>) -> Vec<Part> {
+fn rows(all: &[crate::game_tools::CorePart], needed: &BTreeMap<String, Wanted>) -> Vec<Part> {
     rules::PARTS.iter().filter_map(|id| {
         let mine: Vec<&crate::game_tools::CorePart> = all.iter().filter(|package| rules::part_of(package.id) == Some(id)).collect();
         if mine.is_empty() { return None; }
-        let each: Vec<(Standing, &crate::game_tools::CorePart)> = mine.iter().map(|package| (rules::standing(!package.there, needed.contains_key(package.id), package.older, package.waits), *package)).collect();
+        let each: Vec<(Standing, &crate::game_tools::CorePart)> = mine.iter().map(|package| {
+            let wanted = needed.get(package.id);
+            let there = package.there || wanted.is_some_and(|wanted| !wanted.lacks);
+            (rules::standing(!there, wanted.is_some(), package.older, package.waits), *package)
+        }).collect();
         // The row says the one thing that matters most.
         let standing = [Standing::Missing, Standing::Restart, Standing::Update].into_iter().find(|what| each.iter().any(|(one, _)| one == what))
             .unwrap_or(if each.iter().any(|(one, _)| *one == Standing::InPlace) { Standing::InPlace } else { Standing::NotNeeded });
         let take: Vec<&crate::game_tools::CorePart> = each.iter().filter(|(one, _)| match standing {
             Standing::Missing | Standing::Update => matches!(one, Standing::Missing | Standing::Update), Standing::NotNeeded => *one == Standing::NotNeeded, _ => false }).map(|(_, package)| *package).collect();
-        let mut games: Vec<String> = mine.iter().flat_map(|package| needed.get(package.id).cloned().unwrap_or_default()).collect();
+        let mut games: Vec<String> = mine.iter().flat_map(|package| needed.get(package.id).map(|wanted| wanted.games.clone()).unwrap_or_default()).collect();
         games.sort(); games.dedup();
         Some(Part { id, standing: word(standing), packages: take.iter().map(|package| package.id).collect(), bytes: take.iter().map(|package| package.size).sum(), games })
     }).collect()
@@ -246,8 +270,8 @@ fn library(app: &AppHandle) -> Vec<crate::model::Game> {
 pub fn parts_list(app: AppHandle) -> Vec<Part> {
     let all = packages();
     if all.is_empty() { return Vec::new(); }
-    let mut needed: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for game in library(&app) { for package in needs(&game) { needed.entry(package).or_default().push(game.name.clone()); } }
+    let mut needed: BTreeMap<String, Wanted> = BTreeMap::new();
+    for game in library(&app) { for (package, libraries) in needs(&game) { let wanted = needed.entry(package).or_default(); wanted.games.push(game.name.clone()); wanted.lacks |= lacking(&libraries); } }
     let rows = rows(&all, &needed);
     crate::log::info(&format!("[core:parts] {}", rows.iter().map(|row| format!("{} {} ({} games)", row.id, row.standing, row.games.len())).collect::<Vec<_>>().join(", ")));
     rows
@@ -261,7 +285,7 @@ pub fn parts_for_game(app: AppHandle, id: String) -> Vec<Part> {
     let Some(game) = crate::find_game(&state, &id) else { return Vec::new() };
     let wanted = needs(&game);
     if wanted.is_empty() { return Vec::new(); }
-    let needed = wanted.into_iter().map(|package| (package, vec![game.name.clone()])).collect();
+    let needed = wanted.into_iter().map(|(package, libraries)| (package, Wanted { games: vec![game.name.clone()], lacks: lacking(&libraries) })).collect();
     rows(&packages(), &needed).into_iter().filter(|row| row.standing == "missing").collect()
 }
 
@@ -392,6 +416,21 @@ mod tests {
         std::fs::write(folder.join("vcredist_x64.exe"), program(&["MSVCR110.dll"])).unwrap();
         let found = super::packages_in(&folder, None);
         let _ = std::fs::remove_dir_all(&folder);
-        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["directx"]);
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["directx"]);
+        assert!(found["directx"].contains(&("xinput1_3.dll".to_owned(), true)));
+    }
+
+    #[test]
+    fn a_part_half_there_is_missing_only_for_who_lacks_it() {
+        use super::{rows, Wanted};
+        let package = |id, there| crate::game_tools::CorePart { id, size: 10, there, waits: false, older: false };
+        let all = [package("directx", false), package("vc2010-x86", true), package("vc2013-x64", false)];
+        let wanted = |lacks| [("directx".to_owned(), Wanted { games: vec!["Harbor Lights".into()], lacks })].into_iter().collect();
+        let of = |list: Vec<super::Part>, id: &str| { let row = list.into_iter().find(|row| row.id == id).unwrap(); (row.standing, row.packages, row.games.len()) };
+        assert_eq!(of(rows(&all, &wanted(true)), "directx"), ("missing", vec!["directx"], 1));
+        assert_eq!(of(rows(&all, &wanted(false)), "directx"), ("inPlace", vec![], 1));
+        assert_eq!(of(rows(&all, &Default::default()), "directx"), ("notNeeded", vec!["directx"], 0));
+        // One year of Visual C++ there and none asked for: the row is in place.
+        assert_eq!(of(rows(&all, &Default::default()), "vc"), ("inPlace", vec![], 0));
     }
 }

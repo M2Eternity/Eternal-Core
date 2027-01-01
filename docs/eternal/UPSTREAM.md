@@ -1055,7 +1055,9 @@ Added in 2.4.0 (controllers, build/2.4-pads), each marked `Core 2.4.0`:
 
 - `src-tauri/resources/SDL3.dll` and `SDL3-LICENSE.txt`: libsdl-org's SDL 3.4.16 release build (was upstream's 3.2.26),
   pinned in `src-tauri/external-binaries.json` (`sdl3`) and checked against the release zip by build-check.yml. Upstream
-  merges that touch the DLL must keep ours. `src-tauri/src/setup_pad.rs`: the DLL's SHA-256 it checks.
+  merges that touch the DLL must keep ours. Core 4.1.0: the Windows build then puts Core's own build of the same source in
+  its place (`scripts/eternal/build_sdl.py`, `SDL3-core.patch`, pin `sdl3-source`). `src-tauri/src/setup_pad.rs`: the DLL's
+  SHA-256 it checks, now from `src-tauri/resources/SDL3.sha256`.
 - `src-tauri/src/guide.rs`: `SDL_JOYSTICK_HIDAPI_STEAM` ("1"; Aster 1.2 sets "0", which turns the Steam Controller off: never
   take it) and `SDL_JOYSTICK_GAMEINPUT` hints and an SDL version line; Steam's
   stand-in pad left closed beside a real Steam Controller; a `[core:pads]` line on every open and close (`LivePad.gone_line`);

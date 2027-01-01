@@ -3,13 +3,14 @@
 // just volume, what's playing, the lights and the TV.
 import { api, isTauri } from "../../api";
 import { t } from "../../i18n";
-import { dispatch, type Action } from "../../input";
+import { dispatch, setCorePadPressed, type Action } from "../../input";
 import { gamesRunning, toast, useStore } from "../../store";
 import { runShell, runShortcut } from "../controls/shortcuts";
 import { core } from "../coreApi";
 import { useHomeHub, pressTile, refreshHub } from "../jarvis/homeHub";
 import { eternalSettings } from "../settings";
 import { allowed, firstScene, mayRun, monitorPress, padPress, stepFor, VOLUME_STEP, type RemoteEvent, type RemoteStep } from "./remoteRules";
+import { remotePutDown, remoteTaken } from "./inHand";
 import { refreshRemote, useRemote } from "./state";
 
 const log = (line: string) => api.log("info", `[core:remote] ${line}`);
@@ -29,7 +30,7 @@ export function takeRemoteEvent(event: RemoteEvent) {
   const now = useRemote.getState();
   if (event.kind !== "release") useRemote.setState({ last: { ...event, at: Date.now() } });
   if (event.kind === "paired") { void refreshRemote(); return; }
-  if (event.front === "core" && !now.inHand) useRemote.setState({ inHand: true });
+  if (event.front === "core") remoteTaken();
   const step = stepFor(event, eternalSettings().remoteButtons);
   if (event.kind === "press" || event.kind === "release" || step?.run === "stop") stop();
   // On the remote's own page a press shows which button it is and does nothing else, but OK, the arrows and Back still work it.
@@ -155,6 +156,9 @@ let watching = false;
 export function watchRemote() {
   if (watching || !isTauri) return;
   watching = true;
+  setCorePadPressed(remotePutDown);
+  window.addEventListener("keydown", remotePutDown, true);
+  window.addEventListener("pointerdown", remotePutDown, true);
   void refreshRemote();
   void import("@tauri-apps/api/event").then(({ listen }) => Promise.all([
     listen<RemoteEvent>("core-remote", ({ payload }) => takeRemoteEvent(payload)),

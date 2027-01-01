@@ -13,7 +13,6 @@ import { lean } from "./coverLife";
 import { browserPadProfile, genericPad, nativePadProfile, type NativePad, type NativePadState, type PadProfile } from "./padProfiles";
 import { createPadEcho } from "./padKeyEcho";
 import { ASTER_STEAM_ECHO } from "./eternal/asterGuards"; // Core 4.1.0
-import { remotePutDown } from "./eternal/remote/state"; // Core 4.1.0
 import { claimPad, initialPadOwnership, onlyRealPad, PAD_HANDOFF_MS, settlePadClaim, type PadClaim, type PadOwnership } from "./padOwnership";
 
 export type Action =
@@ -296,11 +295,14 @@ setCueHook((name) => {
   else sendHaptic(cue ?? "press");
 });
 
+/** Core 4.1.0: told of every controller press, so the words on screen leave the remote's OK and Back (remote/actions.ts). */
+let corePadPressed: (() => void) | undefined;
+export function setCorePadPressed(handler: () => void) { corePadPressed = handler; }
 export function dispatch(action: Action, repeat = false, origin: InputOrigin = "interface", phase?: PadPhase, key?: string, viewPadId?: number) {
   if (inputWindow !== window && inputWindow.document.body?.inert) return;
   // Core: A and B swapped on a Nintendo pad when Settings › Controllers asks for it. Core 3.4.0 (N0614): pad buttons are
   // swapped once in pollFrame (coreSwapAB), before the held map and repeats see them, so not here.
-  if (origin !== "interface") remotePutDown(); // Core 4.1.0: a controller again, so the words leave the remote's
+  if (origin !== "interface") corePadPressed?.(); // Core 4.1.0
   markActivity();
   const woken = wake();
   if (action === "home") {

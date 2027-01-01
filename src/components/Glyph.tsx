@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { coreSteamGlyph } from "../eternal/devices/steamGlyph"; // Core
-import { useRemoteWord } from "../eternal/remote/state"; // Core 4.1.0
+import { useRemoteWord } from "../eternal/remote/inHand"; // Core 4.1.0
 import { t as coreT } from "../i18n"; // Core 4.1.0
 import { xboxMark } from "../xboxMark";
 import { AmazonGamesIcon } from "./AmazonGamesIcon";

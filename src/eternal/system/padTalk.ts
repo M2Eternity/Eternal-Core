@@ -4,6 +4,7 @@
 // has it), the page plays it as always.
 import { create } from "zustand";
 import { isTauri } from "../../api";
+import { setCoreNoticeSpeaker } from "../../notifications";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
 import { padPcm } from "./micsRules";
@@ -47,9 +48,11 @@ export async function sayOnPad(audio: string): Promise<boolean> {
   } catch { return false; }
 }
 /** A notice's sound. Not while Jarvis answers there: his words go first. */
-export async function noticeOnPad(buffer: AudioBuffer, volume: number): Promise<boolean> {
+async function noticeOnPad(buffer: AudioBuffer, volume: number): Promise<boolean> {
   return padSpeaks() && !usePadTalk.getState().saying ? onPad(buffer, volume).catch(() => false) : false;
 }
+/** Once, from MicLayer: the notices' sounds ask the pad first. */
+export function watchPadSpeaker() { if (isTauri) setCoreNoticeSpeaker(noticeOnPad); }
 export const hushPad = () => { if (usePadTalk.getState().saying) void core("core_pad_hush").catch(() => undefined); };
 
 export type TryEnd = { clear: boolean; played: boolean } | { trouble: string };

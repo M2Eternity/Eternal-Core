@@ -10,7 +10,6 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
-import { Glyph } from "../../components/Glyph";
 import { Layer, useInput } from "../../input";
 import { pagePopupHost } from "../../surface";
 import { pressOrHold } from "../controls/hold";
@@ -94,6 +93,9 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
   const at = Math.min(focus, Math.max(0, last));
   const padAt = at - rows.length;
   useEffect(() => { void refreshPadTalk(); const timer = window.setInterval(() => void refreshPadTalk(), 4000); return () => window.clearInterval(timer); }, []);
+  // A longer list follows the highlight.
+  const listBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { listBox.current?.querySelector(".is-focused")?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }, [at, padRows, reduced]);
   const padPress = (index: number) => {
     if (index === 0) void setEternal({ padMic: !padMic }).then(refresh);
     else if (index === 1) void setEternal({ padSpeaker: !padSpeaker });
@@ -167,7 +169,7 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
     </header>
     <p className="core-mics-intro">{t("The first one that's ready is the one in use")}</p>
     <div className="core-mics-body">
-      <div className="core-mics-list" role="list">
+      <div ref={listBox} className="core-mics-list" role="list">
         {list && !rows.length && <div className="core-mics-empty">
           <strong>{t("No microphone yet")}</strong>
           <span>{t("Plug one in, or the DualSense's cable, and it shows up here.")}</span>
@@ -218,10 +220,6 @@ export function MicsPage({ onClose }: { onClose: () => void }) {
       </aside>
     </div>
     <PadTry open={trying} onClose={() => setTrying(false)} levels={levels} />
-    <footer className="core-mics-hints">
-      {moving !== null ? <><span><Glyph b="dpad" />{t("Move")}</span><span><Glyph b="a" />{t("Put it down")}</span></>
-        : <><span><Glyph b="a" />{t("Options")}</span><span><Glyph b="y" />{t("Hear yourself")}</span><span><Glyph b="b" />{t("Back")}</span></>}
-    </footer>
     <OptionsSheet open={!!sheet} title={sheet ? shortName(sheet.name) : ""} context={sheet ? t(rowLine(sheet)) : undefined}
       note={t("One mute covers them all.")} sections={[{ rows: sheetRows }]} onClose={() => setSheet(null)} priority={Layer.modal + 6} />
   </motion.div>, pagePopupHost());

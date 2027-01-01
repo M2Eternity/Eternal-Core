@@ -6,7 +6,7 @@
 .core-remote-head > span { font-size: 1.1875rem; font-weight: 650; color: rgb(244 244 241 / .58); }
 .core-remote-head h1 { margin: .25rem 0 0; font-size: 3.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
 .core-remote-left { position: absolute; left: 9.375rem; top: 16.375rem; width: 16.25rem; display: flex; justify-content: center; }
-.core-remote-drawing { width: 16.25rem; height: 46rem; overflow: visible; }
+.core-remote-drawing { width: 16.25rem; height: 48.75rem; overflow: visible; }
 .core-remote-small { width: 12.5rem; height: 12.5rem; margin-top: 12rem; overflow: visible; }
 .core-remote-left text { fill: #f4f4f1; text-anchor: middle; font-family: inherit; font-weight: 650; }
 .core-remote-left text.is-quiet { fill: rgb(244 244 241 / .72); }
@@ -27,7 +27,7 @@
 .core-remote-just.is-on { opacity: 1; }
 .core-remote-slots { margin: .75rem -.875rem 0; }
 .core-remote-slots.is-wide, .core-remote-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
-.core-remote-row { position: relative; display: flex; align-items: center; gap: .75rem; height: 5.5rem; padding: 0 1.75rem 0 1.125rem; border-radius: 1.375rem; box-shadow: inset 0 -1.4px rgb(244 244 241 / .11); }
+.core-remote-row { position: relative; display: flex; align-items: center; gap: .75rem; height: 5.5rem; padding: 0 1.75rem 0 1.125rem; border-radius: 1.375rem; }
 .is-wide > .core-remote-row { height: 4.375rem; }
 .core-remote-row > b { flex: 1; font-size: 1.75rem; font-weight: 650; }
 .core-remote-row > span { font-size: 1.5rem; font-weight: 650; color: rgb(244 244 241 / .72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,7 +35,9 @@
 .core-remote-row.is-focused, .core-remote-cell.is-focused, .core-remote-go.is-focused { box-shadow: 0 0 0 .1875rem var(--accent, #E0314A), 0 0 1.5rem rgb(224 49 74 / .35); }
 .core-remote-main h3 { margin: 1.5rem 0 .25rem; font-size: 1.375rem; font-weight: 700; color: rgb(244 244 241 / .58); }
 .core-remote-grid { margin: 0 -.875rem; }
-.core-remote-cell { display: flex; align-items: center; gap: 1rem; height: 4.5rem; padding: 0 1rem 0 1.125rem; border-radius: 1.125rem; box-shadow: inset 0 -1.4px rgb(244 244 241 / .11); }
+.core-remote-cell { position: relative; display: flex; align-items: center; gap: 1rem; height: 4.5rem; padding: 0 1rem 0 1.125rem; border-radius: 1.125rem; }
+.core-remote-row::after, .core-remote-cell::after { content: ""; position: absolute; left: .25rem; right: .25rem; bottom: 0; height: 1.4px; background: rgb(244 244 241 / .11); }
+.core-remote-row.is-focused::after, .core-remote-cell.is-focused::after { opacity: 0; }
 .core-remote-cell > b { flex: none; font-size: 1.5625rem; font-weight: 650; }
 .core-remote-cell > span { flex: 1; text-align: right; font-size: 1.34rem; font-weight: 650; color: rgb(244 244 241 / .72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .core-remote-limits { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin-top: 1.25rem; font-size: 1.25rem; font-weight: 600; color: rgb(244 244 241 / .58); }

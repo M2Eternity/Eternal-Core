@@ -97,7 +97,7 @@ function RemotePage() {
     setNow(Date.now());
     const timer = window.setTimeout(() => setNow(Date.now()), 4000);
     const pressed = groupOf(last.button);
-    if (last.kind !== "paired" && pressed && pressed.id !== "arrows" && pressed.id !== "back") { setGroupId(pressed.id); setFocus(0); }
+    if (last.kind !== "paired" && pressed && pressed.id !== "arrows" && pressed.id !== "back") { setGroupId(pressed.id); setFocus(Math.max(0, pressed.slots.findIndex((slot) => slot.id === last.button))); }
     return () => window.clearTimeout(timer);
   }, [last]);
   const fresh = !!last && now - last.at < 4000;
@@ -193,7 +193,7 @@ function RemotePage() {
       </div>
       <div className="core-remote-limits">
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d={LINE.screen} /></svg>{screen === "tv" ? t("It works on the TV. Home twice swaps it") : t("It works on the monitor. Home twice swaps it")}</span>
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d={LINE.pad} /></svg>{t("While a game runs: music and volume only")}</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d={LINE.pad} /></svg>{t("While a game runs: music, volume and the small button only")}</span>
         {state?.stranger && <span className="is-warn">{t("A press came from a new address. If that's your remote, pair it again with X")}</span>}
         {state?.trouble && <span className="is-warn">{t("Core can't hear it right now")}</span>}
       </div>
