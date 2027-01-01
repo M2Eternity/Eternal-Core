@@ -9,7 +9,10 @@ pub fn sleep() -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SC_MONITORPOWER, SMTO_ABORTIFHUNG, WM_SYSCOMMAND};
     // Core 2.1.0: the game in front is suspended first (kept in RAM) and waits in Quick Resume after waking.
     crate::eternal::resume::before_sleep();
-    if unsafe { SetSuspendState(false, false, false) } { return Ok(()); }
+    crate::eternal::control::before_sleep(); // Core 4.1.0: the virtual pads let go first
+    let slept = unsafe { SetSuspendState(false, false, false) };
+    crate::eternal::control::after_sleep(); // awake again, or Windows refused
+    if slept { return Ok(()); }
     let mut result = 0usize;
     let sent = unsafe {
         SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER as usize, 2, SMTO_ABORTIFHUNG, 2000, &mut result)

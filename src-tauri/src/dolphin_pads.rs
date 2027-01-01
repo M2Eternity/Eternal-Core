@@ -105,7 +105,7 @@ fn device_log(text: &str) -> Option<String> {
     (next != text).then_some(next)
 }
 
-fn names_to_devices<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+pub(crate) fn names_to_devices<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut ordinals = std::collections::HashMap::<&str, usize>::new();
     names.into_iter().map(|name| {
         let index = ordinals.entry(name).or_default();
@@ -116,7 +116,7 @@ fn names_to_devices<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String>
 }
 
 // The returned ports need an emulated GameCube controller for this launch.
-fn pads(text: &str, devices: &[String], automatic_ports: [bool; 4]) -> (Option<String>, Vec<usize>) {
+pub(crate) fn pads(text: &str, devices: &[String], automatic_ports: [bool; 4]) -> (Option<String>, Vec<usize>) {
     let text = text.replace("\r\n", "\n");
     let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
     let mut head = String::new();

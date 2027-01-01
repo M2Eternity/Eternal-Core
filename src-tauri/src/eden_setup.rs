@@ -310,7 +310,7 @@ fn pads_with(original: &str, connected: &[[u8; 16]], sdl3: bool, steam: bool, no
 }
 
 #[cfg(test)]
-fn pads_for(text: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String> { pads_with(text, connected, sdl3, false, false) }
+pub(crate) fn pads_for(text: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String> { pads_with(text, connected, sdl3, false, false) }
 
 #[cfg(test)]
 fn pads(text: &str, connected: &[[u8; 16]]) -> Option<String> { pads_for(text, connected, false) }

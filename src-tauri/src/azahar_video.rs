@@ -150,13 +150,14 @@ const PAD_HAT: [(&str, &str); 4] = [("button_up", "hat:0,direction:up"), ("butto
     ("button_left", "hat:0,direction:left"), ("button_right", "hat:0,direction:right")];
 
 fn pad_bindings(guid: &str, sdl3: bool) -> Vec<(String, String)> {
+    let (guid, port) = guid.split_once('#').unwrap_or((guid, "0")); // Core 4.1.0: "0#1" is the second pad it sees
     let hat = sdl3 && guid.len() == 32 && guid.get(28..30) == Some("68");
     let mut bindings: Vec<(String, String)> = PAD_BUTTONS.iter().map(|(key, input)| {
         let input = PAD_HAT.iter().find(|(name, _)| hat && name == key).map_or(*input, |(_, hat)| *hat);
-        (key.to_string(), format!("\"{input},engine:sdl,guid:{guid},port:0\""))
+        (key.to_string(), format!("\"{input},engine:sdl,guid:{guid},port:{port}\""))
     }).collect();
     for (key, x, y) in [("circle_pad", 0, 1), ("c_stick", 2, 3)] {
-        bindings.push((key.into(), format!("\"axis_x:{x},axis_y:{y},deadzone:0.100000,engine:sdl,guid:{guid},port:0\"")));
+        bindings.push((key.into(), format!("\"axis_x:{x},axis_y:{y},deadzone:0.100000,engine:sdl,guid:{guid},port:{port}\"")));
     }
     bindings
 }

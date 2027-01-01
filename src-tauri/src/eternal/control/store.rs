@@ -108,6 +108,11 @@ pub fn create(kind: &str, name: &str, base: Option<&Profile>) -> Result<Profile,
 
 pub fn game_profile_id(game: &str, kind: &str) -> String { format!("game.{}.{kind}", game_key(game)) }
 
+/// Core 4.1.0: whether he set a layout for this game and this kind (its own profile, or one chosen for it).
+pub fn own_layout(game: &str, kind: &str) -> bool {
+    with(|store| store.choices.games.get(game).is_some_and(|kinds| kinds.contains_key(kind)) || store.profiles.contains_key(&game_profile_id(game, kind)))
+}
+
 /// The profile a game uses for a kind of controller: the one chosen for it, else its own game profile, else
 /// the kind's default (saved or built in). Outside games (`None`), the default.
 pub fn resolve(game: Option<&str>, kind: &str) -> Profile {

@@ -16,7 +16,8 @@ import { useEffect, useRef } from "react";
 import { isTauri, toSrc } from "../../../api";
 import { t } from "../../../i18n";
 import { noticeText, notify, removeNotification, useNotifications } from "../../../notifications";
-import { gamesRunning, launch, openGameDetails, switchTo, useStore } from "../../../store";
+import { gamesRunning, openGameDetails, switchTo, useStore } from "../../../store";
+import { startOnTv } from "../startGame"; // 4.1.0
 import { coreLog } from "../../downloads/log";
 import { useAchievementLists } from "../../achievements/data";
 import { usePipState, sendPipCommand } from "../../media/pip";
@@ -297,7 +298,7 @@ export function runDockAction(action: string, payload?: unknown) {
     const game = useStore.getState().games.find((entry) => entry.id === id);
     if (!game) return;
     // Starting any game gives every controller back to the TV (launcher.rs); its page opens on the TV.
-    return void (action.startsWith("start:") ? launch(game) : openGameDetails(game));
+    return void (action.startsWith("start:") ? startOnTv(game) : openGameDetails(game)); // 4.1.0: Start starts it (it only opened the page)
   }
   if (action.startsWith("window:game:")) return void switchTo(action.slice("window:game:".length));
   if (action.startsWith("window:resume:")) return void resumeGame(action.slice("window:resume:".length));
@@ -389,7 +390,7 @@ function noticeAction(id: string) {
   const gameId = notice.media?.gameId;
   if (act === "start" && gameId) {
     const game = useStore.getState().games.find((entry) => entry.id === gameId);
-    if (game && !isAdult(game)) return void launch(game);
+    if (game && !isAdult(game)) return void startOnTv(game); // 4.1.0
   }
   if (act === "watch") { const first = shownScores()[0]?.game; if (first) return openLiveGame(teamsIn(first)); }
   return openActivitiesPage();

@@ -36,6 +36,7 @@ import { sheetBox } from "./sheetBox";
 import { isSuspended, useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
+import { openPinSheet } from "../control/pin"; // 4.1.0: Options › Controller
 import { useSecondScreenItem } from "../screens/openSecond"; // 3.3.0 (S2): Open on the second screen
 import { openStoreSaves } from "../saves/StoreSaves"; import { storeSavesFor } from "../saves/storeSaveRules"; import { steamSavesHere } from "../devices/directStores"; // 3.3.0
 import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm for a Steam uninstall
@@ -58,6 +59,7 @@ type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; b
   value?: string };
 
 const SETTINGS = <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>;
+const PAD = <><path d="M7.5 7h9a5 5 0 0 1 4.9 6l-.9 4.2a2.4 2.4 0 0 1-4.3.8L15 16H9l-1.2 2a2.4 2.4 0 0 1-4.3-.8L2.6 13a5 5 0 0 1 4.9-6z" /><path d="M8 10v3M6.5 11.5h3M15.5 11.5h.01M17.5 11.5h.01" /></>; // 4.1.0
 const DLC = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />;
 const PEOPLE = <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4" /><circle cx="17" cy="9" r="2.6" /><path d="M16.5 14.6c2.4.3 4 2 4.5 4.6" /></>; // 3.4.0
 const FLAG = <><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>; // 3.4.0
@@ -113,6 +115,7 @@ const STORE_UNINSTALL = ["itch", "battlenet", "gog", "ea", "ubisoft"];
 export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => void): { first: Item[]; last: Item[]; top: Item[]; mods: Item[]; end: Item[]; sheet: boolean; customize?: Item } {
   const faceLabel = useFaceLabels();
   const completed = useCompletedOn(game.id);
+  const pin = useEternal("controlPins")?.[game.id]; // 4.1.0 (board M41Double)
   const nearEnd = useEternal("jarvisNearEnd") ?? []; // 3.4.0 (tour 22)
   const playTogether = usePlayTogetherRows(!isEmulatedGame(game) && inLibrary, useStore((state) => state.running.some((entry) => entry.id === game.id)), PEOPLE); // 3.4.0 (tour 37)
   const { armed, arm, clear } = useArmed();
@@ -140,6 +143,9 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),
+    // 4.1.0 (board M41Double): a controller that is always player 1 in this game.
+    ...(inLibrary ? [{ id: "core-pin-controller", label: t("Controller"), icon: PAD, chevron: true,
+      sub: pin ? t("{pad} is always player 1", { pad: pin.name }) : t("Whichever you pick up"), run: () => { close(); openPinSheet(game); } }] : []),
     ...(addOns ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
     // 3.0.0 (2.5.0 tour, review L2, board Tour25GameView): Walkthrough, once he has watched one, beside DLC and Forge.
     ...(walkthrough ? [{ ...walkthrough, run: () => { close(); walkthrough.run(); } }] : []),

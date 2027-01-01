@@ -27,6 +27,8 @@ import { useStoreRoute } from "./storefront/storeRoute"; // Core 2.5.0: the one 
 import { LegacyLeftovers } from "./forge/LegacyLeftovers"; // Core 3.0.0 (R3): pick the game for Forge Legacy's leftovers
 import { UninstallAsk } from "./game/uninstallAsk"; // Core 3.1.0 (L2): hold A to uninstall a Steam game, no Steam pop-up
 import { AdultVeil } from "./adult/Covered"; // Core 3.5.0
+import { DoubleCard } from "./control/double/DoubleCard"; // Core 4.1.0: presses that would count twice, before a start
+import { PinSheet } from "./control/PinSheet"; // Core 4.1.0: a controller pinned to a game
 import { SavesSheet } from "./saves/SavesSheet"; // Core 3.1.0: save questions and the RomM pairing offer
 import { SaveScreens } from "./saves/SaveScreens"; // Core 3.1.0: the signed-off save screens (M31Saves, M31Travel, M31TwoSaves, M31Handhelds, M31Pair)
 import { ReplyPanel } from "./party/ReplyViews"; // Core 3.2.0 (M32Reply)
@@ -92,6 +94,8 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <LegacyLeftovers />{/* 3.0.0: Forge Legacy's games Core couldn't match, one sheet to pick each (forge/) */}
     <UninstallAsk />{/* 3.1.0: Core's own confirm before Steam uninstalls a game in the background (game/) */}
     <AdultVeil />{/* 3.5.0 (drawing 61): a covered game's page stays veiled until he says to show it (adult/) */}
+    <DoubleCard />{/* 4.1.0: something else reads your controller, or its pinned one is off (control/double/) */}
+    <PinSheet />{/* 4.1.0: Options › Controller (control/) */}
     <SavesSheet />{/* 3.1.0: which save to keep, the first sync of a game, forgetting RomM's password (saves/) */}
     <PlayBlockedSheet />{/* 3.1.0: why a file won't start, and Try anyway (emulation/readiness.tsx, board M31Ready) */}
     <DiscPicker />{/* 3.1.0: the discs of the game you're playing, from Activities or Now Playing (emulation/) */}

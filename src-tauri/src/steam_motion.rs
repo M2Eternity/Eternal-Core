@@ -41,6 +41,38 @@ pub(crate) struct Sample {
     step: u64,
 }
 
+impl Sample {
+    /// Core 4.1.0: the same reading as Core's one reader has it, through SDL (rad/s and m/s2; SDL_hidapi_steam_triton.c gives
+    /// the pad's x, z and -y): no second reader of the pad.
+    pub(crate) fn from_sdl(gyro: [f32; 3], accel: [f32; 3], step: u64) -> Self {
+        const G: f32 = 9.80665;
+        Sample { accel: accel.map(|value| -value / G), gyro: [gyro[0].to_degrees(), -gyro[1].to_degrees(), -gyro[2].to_degrees()],
+            step: if step > 500_000 { 4000 } else { step } }
+    }
+}
+
+#[test]
+fn core_lows_a_reading_through_sdl_is_the_one_aster_reads_itself() {
+    // The same raw reading through both: x 1000, y -2000, z 16384 (accelerometer), x 300, y 600, z -900 (gyroscope).
+    let mut report = [0u8; 46];
+    report[0] = 0x42;
+    let mut sensors = Sensors::default();
+    let fill = |report: &mut [u8; 46], time: u32, values: [i16; 6]| {
+        report[30..34].copy_from_slice(&time.to_le_bytes());
+        for (at, value) in values.iter().enumerate() { report[34 + at * 2..36 + at * 2].copy_from_slice(&value.to_le_bytes()); }
+    };
+    let now = Instant::now();
+    fill(&mut report, 1000, [1, 1, 1, 1, 1, 1]);
+    assert!(sensors.take(&report, now).is_none());
+    fill(&mut report, 5000, [1000, -2000, 16384, 300, 600, -900]);
+    let own = sensors.take(&report, now).expect("a new reading");
+    let accel = [1000.0f32, 16384.0, 2000.0].map(|value| value / 32768.0 * 2.0 * 9.80665);
+    let gyro = [300.0f32, -900.0, -600.0].map(|value| (value / 32768.0 * 2000.0).to_radians());
+    let sdl = Sample::from_sdl(gyro, accel, 4000);
+    for (left, right) in own.accel.iter().chain(&own.gyro).zip(sdl.accel.iter().chain(&sdl.gyro)) { assert!((left - right).abs() < 0.01, "{own:?} {sdl:?}"); }
+    assert_eq!(own.step, sdl.step);
+}
+
 /// The sensors of one Steam Controller.
 #[derive(Default)]
 pub(crate) struct Sensors {
@@ -195,7 +227,7 @@ fn serve(made: Arc<Server>) {
             look = Instant::now() + Duration::from_millis(500);
             // Under the lock: a game starting now either finds this server and keeps it, or makes its own.
             let mut current = server();
-            if !crate::dualsense_xbox::emulating() {
+            if !crate::dualsense_xbox::emulating() && !crate::eternal::control::steam_motion_wanted() { // Core 4.1.0: or Core Control's own emulated game
                 ACTIVE.store(false, Ordering::Release);
                 *current = None;
                 drop(made);

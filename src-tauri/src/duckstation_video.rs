@@ -269,10 +269,15 @@ pub(super) fn prepare(
     }
     // The button names are read from the installed program (emulator_motion::program_has).
     let faces = super::emulator_motion::program_has(binary, "FaceSouth").unwrap_or(false);
+    let map = |device: &str| pad_lines(device, faces);
+    launch_config = crate::eternal::emu_players::from_slots("duckstation", &launch_config, &map); // Core 4.1.0: Core's stand-in by its Xbox slot
     if let Some(next) = pads(&launch_config, crate::guide::connected_pads().len(), faces) {
         launch_config = next;
         crate::log::info("duckstation: controller mapping updated");
     }
+    let (next, xbox) = crate::eternal::emu_players::to_slots("duckstation", &launch_config, &map); // Core 4.1.0
+    launch_config = next;
+    if xbox { set_or_add(&mut launch_config, "InputSources", "XInput", "true").ok_or(CONFIG_ERROR)?; }
     store_firmware_config(&config, original.as_deref(), &launch_config, CONFIG_ERROR)?;
     let texture = texture.filter(|value| !per_game && supported_filter(value));
     if preference.is_none() && texture.is_none() {

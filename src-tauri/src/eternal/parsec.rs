@@ -111,7 +111,7 @@ pub fn accept() -> Result<(), String> {
     const VK_CONTROL: u16 = 0x11;
     const VK_F1: u16 = 0x70;
     let key = |vk: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: vk, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 } } };
+        wVk: vk, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } };
     let keys = [key(VK_CONTROL, false), key(VK_F1, false), key(VK_F1, true), key(VK_CONTROL, true)];
     let sent = unsafe { SendInput(keys.len() as u32, keys.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
     crate::log::info("[core:parsec] accept pressed (Ctrl+F1)");

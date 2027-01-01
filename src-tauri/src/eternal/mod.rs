@@ -142,6 +142,7 @@ pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Ja
 pub mod gray_guard; // Core 3.0.0: a crashed page reloads or Core restarts (76); an empty Gaming Mode session is taken over (R2)
 pub mod deal_sources; // Core 3.0.0 (L9): Steam's featured picks and CheapShark's top deals for the Deal of the day
 pub mod ingame; // Core 3.0.0: Home + a stick in a game (emulator keys, the last 30 s clip, game mute, Lossless Scaling) and the dial
+pub mod emu_players; // Core 4.1.0: one list of players for every emulator, and the wait for Core's stand-in
 pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote and Nunchuk, hardcore per game, startup screens)
 pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
 pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
@@ -1632,6 +1633,7 @@ pub fn init() -> TauriPlugin<Wry> {
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
+            control::shown::control_shown_as, control::shown::control_shown_as_set, control::double::control_double_check, control::double::control_double_close, control::screens::core_controllers_to_tv, // Core 4.1.0
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
             screen_choice::core_screens, screen_choice::core_screen_try, screen_choice::core_screen_keep, screen_choice::core_screen_done,
             driver_removal::core_drivers, driver_removal::core_driver_remove,

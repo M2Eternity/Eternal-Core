@@ -122,6 +122,7 @@ tauri_build::try_build(
                 "core_mic_list", "core_mic_order", "core_mic_meter", "core_mic_hear_yourself",
                 "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
                 "phone_send_start", "phone_send_status", "phone_send_stop",
+                "control_shown_as", "control_shown_as_set", "control_double_check", "control_double_close", "core_controllers_to_tv", // Core 4.1.0
                 "steam_quiet_status", "steam_quiet_restart",
                 "core_screens", "core_screen_try", "core_screen_keep", "core_screen_done",
                 "core_drivers", "core_driver_remove",

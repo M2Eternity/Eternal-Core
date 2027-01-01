@@ -77,6 +77,12 @@ pub fn value(text: &str) -> Option<String> {
     text.lines().find_map(|line| { let t = quoted(line); (t.len() == 2 && t[0].eq_ignore_ascii_case(KEY)).then(|| t[1].clone()) })
 }
 
+/// Core 4.1.0: one of Steam's own controller switches as its settings file has it now ("SteamController_PSSupport"). Reads only.
+pub fn support(key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(config()?).ok()?;
+    text.lines().find_map(|line| { let t = quoted(line); (t.len() == 2 && t[0].eq_ignore_ascii_case(key)).then(|| t[1].clone()) })
+}
+
 /// config.vdf with Steam's Xbox support set to `to`; every other line as it was. None if the shape is unexpected.
 pub fn edit(text: &str, to: &str) -> Option<String> {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };

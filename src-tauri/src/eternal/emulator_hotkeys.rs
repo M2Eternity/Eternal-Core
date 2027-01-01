@@ -299,7 +299,7 @@ fn press(key: &str, hold: std::time::Duration) {
     let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
     let flags = |up: bool| (if up { KEYEVENTF_KEYUP } else { 0 }) | if scan != 0 { KEYEVENTF_SCANCODE } else { 0 };
     let event = |up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: vk, wScan: scan, dwFlags: flags(up), time: 0, dwExtraInfo: 0 } } };
+        wVk: vk, wScan: scan, dwFlags: flags(up), time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } };
     unsafe {
         SendInput(1, &event(false), std::mem::size_of::<INPUT>() as i32);
         std::thread::sleep(hold);
