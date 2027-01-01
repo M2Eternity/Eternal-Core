@@ -47,20 +47,14 @@
   background: var(--core-elev-3, #1b1b1e); color: #f4f4f1; box-shadow: var(--core-ring); scale: none;
 }
 .game-menu-overlay[data-core-sheet] .game-menu-items .setting:is(:hover, :focus-visible, .is-focused) :is(.setting-label, .game-menu-mark) { color: inherit; }
-.game-menu-overlay[data-core-sheet] .game-menu-items .setting::after {
-  content: ""; position: absolute; left: 50%; bottom: .375rem; translate: -50% 0;
-  width: var(--core-focus-line-width, 1.625rem); height: var(--core-focus-line-height, .1875rem); border-radius: 999px;
-  background: var(--core-focus-line, #f4f4f1); opacity: 0; pointer-events: none;
-}
-.game-menu-overlay[data-core-sheet] .game-menu-items .setting.is-focused::after { opacity: 1; }
 .game-menu-overlay[data-core-sheet] .game-menu-mark {
   display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .625rem; background: rgb(244 244 241 / .07); color: #f4f4f1;
 }
 .game-menu-overlay[data-core-sheet] .game-menu-mark svg { width: 1.3125rem; height: 1.3125rem; }
 .game-menu-overlay[data-core-sheet] .setting-label { font-size: 1.15625rem; font-weight: 650; white-space: normal; overflow-wrap: normal; }
 .game-menu-overlay[data-core-sheet] .core-option-sub {
-  display: block; margin-top: .125rem; font-size: .875rem; font-weight: 550; color: rgb(244 244 241 / .56);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: .125rem; font-size: .875rem; font-weight: 550; line-height: 1.25;
+  color: rgb(244 244 241 / .56); white-space: normal; overflow: hidden; /* 4.1.0: two lines on a game's page, where the sheet is narrow */
 }
 .game-menu-overlay[data-core-sheet] .core-option-chevron { display: block; width: 1.125rem; height: 1.125rem; color: rgb(244 244 241 / .56); }
 .game-menu-overlay[data-core-sheet] .game-menu-items .setting.is-focused .switch:not(.on) { background: #2a2a2e; }

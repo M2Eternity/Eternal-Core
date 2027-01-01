@@ -5,7 +5,14 @@
 // The picture is read once per picture from a 64 px copy made off the main thread; a playing trailer from a 32 px copy of its
 // frame every few seconds. A picture that can't be read stays white.
 import { useEffect, useRef, type RefObject } from "react";
+import { useStore } from "../../store";
 import { loadCors } from "../../util";
+import { useAchievementsPage } from "../achievements/open";
+import { useActivitiesPage } from "../activities/open";
+import { useBacklogLayers } from "../backlog/open";
+import { useMediaPage } from "../media/open";
+import { useQuickResumePage } from "../resume/open";
+import { useCoreOverPage } from "./overPageHook";
 import { meanLight, pictureSpot, toneFor, type Rect, type Tone } from "./barToneRules";
 import "./bar-tone.css";
 
@@ -85,13 +92,20 @@ function apply(small: Small | null, box: Rect, x: number, y: number) {
 /** Follows the picture of the background `marker` sits in. */
 export function useBarTone(marker: RefObject<HTMLElement | null>) {
   const run = useRef(0);
+  // One of Core's own black pages over the picture (the bar stays above it): white again, whatever is under the page.
+  const over = useCoreOverPage();
+  const pages = [useAchievementsPage((state) => state.open), useActivitiesPage((state) => state.open), useMediaPage((state) => state.open), useQuickResumePage((state) => state.open),
+    useBacklogLayers((state) => !!state.journal)];
+  // Jarvis's sections put a picture on Home's background and dim it themselves, so the letters stay white over it.
+  const jarvis = useStore((state) => state.view === "tonight");
+  const covered = over.control || over.forge || pages.includes(true);
   useEffect(() => {
     const bg = marker.current?.closest<HTMLElement>(".bg");
-    if (!bg) return;
+    if (!bg || covered) return;
     let timer = 0, trailer = 0;
     const read = async () => {
       const mine = ++run.current;
-      const onPicture = bg.matches(".bg-home, .bg-page") && !bg.hasAttribute("data-core-bare") && !document.documentElement.classList.contains("core-hub-stars");
+      const onPicture = bg.matches(jarvis ? ".bg-page" : ".bg-home, .bg-page") && !bg.hasAttribute("data-core-bare") && !document.documentElement.classList.contains("core-hub-stars");
       const film = onPicture ? bg.querySelector<HTMLVideoElement>(".bg-trailer-layer.is-shown video") : null;
       window.clearTimeout(trailer);
       if (film && film.videoWidth) {
@@ -116,5 +130,5 @@ export function useBarTone(marker: RefObject<HTMLElement | null>) {
       window.removeEventListener("resize", soon);
       setTone("Left", "light"); setTone("Right", "light");
     };
-  }, [marker]);
+  }, [marker, covered, jarvis]);
 }

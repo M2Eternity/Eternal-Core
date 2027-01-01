@@ -15,7 +15,7 @@ import { CURVE, SEC } from "../look/motion";
 import { setEternal, useEternal } from "../settings";
 import { useReducedMotionSetting } from "../shell/marks";
 import { Starfield } from "../Starfield";
-import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
+import { OptionsSheet, SHEET_ICONS, sheetIcon, type SheetRow } from "../ui/OptionsSheet";
 import { watchRemote } from "./actions";
 import { actionLabel, choiceOf, firstScene, groupOf, GROUPS, groupWords, mayRun, type RemoteSlot } from "./remoteRules";
 import { closeRemotePage, forgetRemote, pairRemote, refreshRemote, stopPairing, useRemote } from "./state";
@@ -140,11 +140,11 @@ function RemotePage() {
   const choose = (slot: RemoteSlot, id: string) => { void setEternal({ remoteButtons: { ...chosen, [slot.id]: id } }); };
   const pickRows: SheetRow[] = !pick ? [] : [...pick.choices, ...(pick.home ? things.map((thing) => `scene:${thing.id}`) : [])].map((id) => ({
     id, label: id === "scene:auto" ? (firstScene(things) ? t("Your movie lights") : t("A scene at home")) : words(id), sub: id === "scene:auto" ? sceneName(id) : undefined,
-    icon: choiceOf(pick.id, chosen) === id ? SHEET_ICONS.check : undefined, run: () => choose(pick, id) }));
+    chosen: choiceOf(pick.id, chosen) === id, run: () => choose(pick, id) }));
   const menuRows: SheetRow[] = [
-    { id: "screen", label: t("It works on"), sub: t("Home twice swaps it, like a controller"), value: screen === "tv" ? t("TV") : t("Monitor"), run: () => { useRemote.setState({ screen: screen === "tv" ? "monitor" : "tv" }); return "stay"; } },
-    { id: "pair", label: t("Pair it again"), sub: t("The addresses in its app stay the same"), run: () => void pairRemote() },
-    { id: "forget", label: t("Forget this remote"), sub: t("Core stops listening. Its addresses stop working for good"), danger: true, run: () => void forgetRemote() },
+    { id: "screen", icon: sheetIcon(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>), label: t("It works on"), sub: t("Home twice swaps it, like a controller"), value: screen === "tv" ? t("TV") : t("Monitor"), run: () => { useRemote.setState({ screen: screen === "tv" ? "monitor" : "tv" }); return "stay"; } },
+    { id: "pair", icon: SHEET_ICONS.refresh, label: t("Pair it again"), sub: t("The addresses in its app stay the same"), run: () => void pairRemote() },
+    { id: "forget", icon: SHEET_ICONS.trash, label: t("Forget this remote"), sub: t("Core stops listening. Its addresses stop working for good"), danger: true, run: () => void forgetRemote() },
   ];
 
   return createPortal(<motion.div className={`core-remote${reduced ? " is-still" : ""}`} role="dialog" aria-label={t("Your remote")}

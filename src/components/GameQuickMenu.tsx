@@ -56,8 +56,8 @@ import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
 import { useEpicOverlayProperty } from "../eternal/game/epicOverlay"; // Core 4.1.0
 import { CoreSectionMark, CoreSettingRow, keepCoreSection, useCoreSettings, type CoreItem } from "../eternal/game/gameSettings"; // Core 4.1.0
-import type { CoreSectionId } from "../eternal/game/gameSections"; // Core 4.1.0
-import { takeCoreMenuPage } from "../eternal/game/customize"; // Core 2.1.0
+import { sectionOf, type CoreSectionId } from "../eternal/game/gameSections"; // Core 4.1.0
+import { takeCoreMenuPage, takeCoreMenuRow } from "../eternal/game/customize"; // Core 2.1.0
 import { openForge } from "../eternal/forge/tile"; // Core 3.3.0: cheats and patches are on Forge's page
 import { useCoreControlled } from "../eternal/control/gameMode"; // Core 3.3.0
 import { useCoreMarks } from "../eternal/shell/marks";
@@ -282,10 +282,10 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const [removalOpen, setRemovalOpen] = useState(false);
   const removed = useRef(false);
   const [menuFocus, setMenuFocus] = useState(() => coreItems.sheet ? "" : "properties"); // Core 3.1.0 (G1): Core's sheet starts on its first row
-  const [propertyFocus, setPropertyFocus] = useState("");
-  const [sectionId, setSection] = useState<SectionId | CoreSectionId>("game");
+  const [coreRow] = useState(takeCoreMenuRow); const [propertyFocus, setPropertyFocus] = useState(coreRow ?? ""); // Core 4.1.0: back from Core Control on its row
+  const [sectionId, setSection] = useState<SectionId | CoreSectionId>(coreRow ? sectionOf(coreRow) : "game");
   const coreSettings = useCoreSettings(current, coreItems.sheet && !!libraryGame, page === "properties"); // Core 4.1.0: Game settings in seven sections
-  const [zone, setZone] = useState<"sections" | "rows">("sections");
+  const [zone, setZone] = useState<"sections" | "rows">(coreRow ? "rows" : "sections");
   // Coming from the menu, Properties arrives with a movement; back from one of its own pages it is simply there.
   const [arriving, setArriving] = useState(false);
   const isEmulatedGame = current.source === "custom" && current.sourceId.startsWith("emu-");

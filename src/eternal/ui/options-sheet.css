@@ -23,7 +23,7 @@
 }
 .core-sheet-row.is-focused { background: #1b1b1e; box-shadow: var(--ui-focus-ring, 0 0 0 3px #E0314A), 0 0 1.375rem var(--ui-accent-glow, rgb(224 49 74 / .35)); }
 .core-sheet-row.is-focused::after {
-  content: ""; position: absolute; left: 50%; bottom: .3125rem; translate: -50% 0; width: 2.1875rem; height: 3px; border-radius: 999px;
+  content: ""; position: absolute; left: .84375rem; bottom: .25rem; width: 2.1875rem; /* 4.1.0 (M41Sort): under the icon, never over the words */ height: 3px; border-radius: 999px;
   background: var(--core-focus-line, #fff);
 }
 .core-aster-mode .core-sheet-row.is-focused::after { display: none; }
@@ -54,3 +54,7 @@
 /* 3.5.0 (board T34Activities, "X opens a menu only as tall as its choices"): a sheet that ends under its last row. */
 .core-sheet.is-fit { bottom: auto; max-height: calc(100vh - 8.75rem - var(--ui-hintbar-height, 5rem) - .75rem); }
 .core-sheet.is-fit .core-sheet-list { flex: 0 1 auto; }
+
+/* 4.1.0: the short white line under the icon of the row in focus, on the new pages too (boards M41Parts, M41Remote). */
+:is(.core-parts-row, .core-remote-row)::before { content: ""; position: absolute; left: 1.625rem; bottom: .625rem; width: 2.1875rem; height: 3px; border-radius: 999px; background: #fff; opacity: 0; pointer-events: none; }
+:is(.core-parts-row, .core-remote-row).is-focused::before { opacity: 1; }

@@ -232,6 +232,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
       view: { value, options, changes, key: changes ? JSON.stringify(value) + coreViewKey(views[entry.id]) : "" } };
   }), [collections, views, language, sagaDates, series, filterVersion]);
   const [viewPanel, setViewPanel] = useState<false | "sort" | "filter">(false); // Core 4.1.0: which row it opens on
+  useEffect(() => { if (!active) setViewPanel(false); }, [active]); // Core 4.1.0: a page a row opened doesn't come back to the sheet
 
   // The chosen collection is kept by id, so one appearing or disappearing (a download that
   // starts or ends) doesn't move the library to another collection.
@@ -606,7 +607,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
                   return tileAspects ? <div key={x.game.id} className="library-justified-cell" style={justified.cell(n)}>{cover}</div> : cover;
                 }
                 return (
-                  <div key={`sign-in:${x.store}`} className={`cover library-card store-tile ${n === i ? "is-focused" : ""}`} role="button"
+                  <div key={`sign-in:${x.store}`} className={`cover library-card store-tile ${n === i && !lineFocused ? "is-focused" : ""}`} role="button"
                     ref={n === i ? shelfFocus : undefined} tabIndex={n === i ? -1 : undefined}
                     aria-label={[SOURCE_NAME[x.store], t("Sign in to see all your games")].join(", ")}
                     data-ui-click="" onClick={() => (n === i ? openSignIn(x.store) : setIndex(n))}>

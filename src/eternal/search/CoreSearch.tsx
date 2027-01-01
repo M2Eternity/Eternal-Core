@@ -342,7 +342,8 @@ export function CoreSearch() {
     // results
     if (action === "left" || action === "right" || action === "down") {
       const moved = move(action);
-      if (moved === "edge" && action === "down") return setZone("keys");
+      // 4.1.0: the keys come up on the left, so Left from the first column brings them back; Down stops at the last row.
+      if (moved === "edge" && action === "left") return setZone("keys");
       return moved;
     }
     if (action === "up") { const moved = move("up"); if (moved === "edge") { setChipAt(groups.findIndex((entry) => entry.id === group)); setZone("chips"); } return; }
@@ -459,13 +460,14 @@ export function CoreSearch() {
   const withPanel = (content: ReactNode) => <div className={`core-sx-split${panel ? " has-panel" : ""}`}>
     <div className="core-sx-main">{content}</div>{panel && <DetailPanel data={panel} />}</div>;
   const shapeOf = (section: FirstSection, item: Found) => {
-    const props = { key: item.key, focused: focused(item.key), onPick: () => item.key.startsWith("fp:") && item.group === "games" ? pickTop(item) : pick(item) };
-    if (section.shape === "covers" && "game" in item) return <CoverTile {...props} found={item as Extract<Found, { game: Game }>} />;
-    if (section.shape === "posters" && item.group === "watch") return <PosterTile {...props} found={item} />;
-    if (section.shape === "prices" && "game" in item) return <PriceCard {...props} found={item as Extract<Found, { game: Game }>} />;
-    if (section.shape === "tiles" && "game" in item) return <Tile {...props} found={item as Extract<Found, { game: Game }>} />;
-    if (section.shape === "videos" && item.group === "youtube") return <VideoTile {...props} found={item} />;
-    return <Row {...props} found={item} />;
+    const key = item.key;
+    const props = { focused: focused(item.key), onPick: () => item.key.startsWith("fp:") && item.group === "games" ? pickTop(item) : pick(item) };
+    if (section.shape === "covers" && "game" in item) return <CoverTile key={key} {...props} found={item as Extract<Found, { game: Game }>} />;
+    if (section.shape === "posters" && item.group === "watch") return <PosterTile key={key} {...props} found={item} />;
+    if (section.shape === "prices" && "game" in item) return <PriceCard key={key} {...props} found={item as Extract<Found, { game: Game }>} />;
+    if (section.shape === "tiles" && "game" in item) return <Tile key={key} {...props} found={item as Extract<Found, { game: Game }>} />;
+    if (section.shape === "videos" && item.group === "youtube") return <VideoTile key={key} {...props} found={item} />;
+    return <Row key={key} {...props} found={item} />;
   };
   const gridOf = (shape: FirstSection["shape"]) => shape === "covers" || shape === "posters" ? "core-sx-grid is-covers" : shape === "prices" ? "core-sx-grid is-prices"
     : shape === "tiles" ? "core-gt-grid" : shape === "videos" ? "core-sx-grid is-videos" : "core-sr-grid";

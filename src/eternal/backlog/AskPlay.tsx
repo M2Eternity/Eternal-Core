@@ -107,7 +107,7 @@ export function AskPlay({ active, rollDie }: { active: boolean; rollDie: () => v
   const row: { game: Game; line: string }[] = answer ? answer.games.flatMap(({ game, why }) => { const own = byId.get(game.id); return own ? [{ game: own, line: whyText(why) }] : []; })
     : at && !pills.length ? [] : forYou.flatMap(({ id }, n) => {
       const game = byId.get(id), ask = pool.find((item) => item.id === id);
-      return game ? [{ game, line: n < 2 && game.playtimeMinutes >= 30 ? t("Where you left it") : ask?.backlog === "first" ? t("Next in your backlog") : game.playtimeMinutes < 20 ? t("New to you") : ask?.hours && ask.hours <= 8 ? t("A short one") : t("For you") }] : [];
+      return game ? [{ game, line: n < 2 && game.playtimeMinutes >= 30 ? t("Where you left it") : ask?.backlog === "first" ? t("Next in your backlog") : game.playtimeMinutes < 20 ? t("New to you") : ask?.hours && ask.hours <= 8 ? t("A short one") : t("Picked for you") }] : [];
     });
   const openKeyboard = () => { setText(words ?? ""); setTyping(true); };
   const press = (id: string) => {
@@ -130,12 +130,12 @@ export function AskPlay({ active, rollDie }: { active: boolean; rollDie: () => v
   useEffect(() => { if (active) { setSelected(current?.id ?? null); if (current) setFocus(current); } }, [active, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const about = useAbout(active ? current : undefined);
   const openOptions = () => { if (focused?.startsWith("game:") && current) { openGameMenu(current); return; } return "edge" as const; };
-  useMeanings("screen", { options: openOptions }, Layer.view + 1, active && !typing);
+  useMeanings("screen", { options: openOptions, ...(at ? { back: () => { clearAsk(); setFocused("bar"); } } : {}) /* B leaves the answer first: For you again */ }, Layer.view + 1, active && !typing);
   useHints([["a", focused === "bar" ? "Type" : focused?.startsWith("pill:") ? "Take it off" : "Select"], ...(focused?.startsWith("game:") ? [["x", "Options"]] as [string, string][] : [])] as Parameters<typeof useHints>[0], Layer.view + 1, active && !typing);
   const on = (id: string) => active && !typing && focused === id ? " is-focused" : "";
   const dropped = answer?.dropped ? droppedText(answer.dropped) : null;
   const none = at && (!row.length);
-  const heading = dropped?.head ?? (answer && row.length ? row.length === 1 ? t("One that fits") : t("{n} that fit", { n: t(numberWord(row.length)).replace(/^./, (c) => c.toUpperCase()) }) : at ? t("Nothing of yours fits that, sir.") : t("For you"));
+  const heading = dropped?.head ?? (answer && row.length ? row.length === 1 ? t("One that fits") : t("{n} that fit", { n: t(numberWord(row.length)).replace(/^./, (c) => c.toUpperCase()) }) : at ? t("Nothing of yours fits that, sir.") : "For you") /* not through t(): there it is Jarvis, the name of Aster's page of that name */;
   const sub = dropped?.sub ?? (answer?.unknown ? answer.unknown === 1 ? t("One more may fit. I don't know its kind yet.") : t("{n} more may fit. I don't know their kind yet.", { n: answer.unknown }) : "");
   const times = current ? hltbCached(current) : undefined;
   const pillMotion = (n: number) => reduced ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: SEC.fast } }

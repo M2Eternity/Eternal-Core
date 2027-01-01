@@ -1,5 +1,5 @@
 /* Core 4.1.0 (drawing 120, M41Parts). Board px at 1080p (1rem = 16px). */
-.core-parts { position: fixed; inset: 0; z-index: 70; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
+.core-parts { position: fixed; inset: 0; z-index: 24; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
 .core-parts-sky { position: absolute; inset: 0; z-index: 0; }
 .core-parts > :not(.core-parts-sky) { z-index: 1; }
 .core-parts-head { position: absolute; left: 6.5rem; top: 7.75rem; }
@@ -8,7 +8,7 @@
 .core-parts-head p { margin: .5rem 0 0; font-size: 1.5rem; font-weight: 550; color: rgb(244 244 241 / .72); }
 .core-parts-list { position: absolute; left: 6.25rem; top: 17.75rem; width: 70.75rem; }
 .core-parts-wait { margin: 2rem 1.5rem; font-size: 1.5rem; color: rgb(244 244 241 / .58); }
-.core-parts-row { position: relative; display: flex; align-items: center; gap: 1.375rem; height: 7.125rem; padding: 0 1.25rem 0 1.625rem; border-radius: 1.375rem; }
+.core-parts-row { position: relative; display: flex; align-items: center; gap: 1.375rem; height: 6.625rem; padding: 0 1.25rem 0 1.625rem; border-radius: 1.375rem; }
 .core-parts-row::after { content: ""; position: absolute; left: .375rem; right: .375rem; bottom: 0; height: 1.4px; background: rgb(244 244 241 / .11); }
 .core-parts-row.is-focused::after, .core-parts-row.is-open::after { opacity: 0; }
 .core-parts svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

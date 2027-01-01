@@ -23,6 +23,8 @@ export type ControlPageOptions = {
   /** Core 2.5.0: where it was opened from ("game page", "Control Center", "settings", ...), for the log and the look (over a
    *  game's page it draws on a dimmed copy of it). Worked out when not given. */
   from?: string;
+  /** 4.1.0: what B out of Core Control goes back to, when that isn't simply the page under it (a game's settings). */
+  after?: () => void;
 };
 
 /** Where the page is being opened from, as the log says it. */
@@ -59,9 +61,9 @@ export function goControl(view: ControlView, to: Omit<ControlPageOptions, "view"
 
 /** B on a page: the page it was opened from, or out of Core Control. */
 export function closeControlPage() {
-  const { back } = useControlPage.getState();
+  const { back, options } = useControlPage.getState();
   if (back.length) useControlPage.setState({ options: back[back.length - 1], back: back.slice(0, -1) });
-  else useControlPage.setState({ open: false });
+  else { useControlPage.setState({ open: false }); options.after?.(); }
 }
 
 /** Main window only: the route "control" asked for by name (src/eternal/routes.ts). */

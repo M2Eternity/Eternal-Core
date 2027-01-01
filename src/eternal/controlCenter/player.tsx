@@ -354,7 +354,7 @@ function VideoExtended({ pip, back, priority, extended }: { pip: PipMore; back: 
             focused={focus === "subtitles"} disabled={pip.subtitles === undefined} onPress={() => press("subtitles")} />
           <ValueTile id="audio" label="Audio" value={pip.audio ?? "–"} icon={ICONS.speaker} focused={focus === "audio"} disabled={pip.audio === undefined} onPress={() => press("audio")} />
           <ValueTile id="volume" label="Volume" value={`${volume}%`} icon={ICONS.speaker} focused={focus === "volume"} onPress={() => press("volume")} />
-          <ValueTile id="autoplay" label="Autoplay next" value={t(autoplay ? "On" : "Off")} icon={ICONS.autoplay} focused={focus === "autoplay"} onPress={() => press("autoplay")} />
+          <ValueTile id="autoplay" label="Autoplay" value={t(autoplay ? "On" : "Off")} icon={ICONS.autoplay} focused={focus === "autoplay"} onPress={() => press("autoplay")} />
         </div>
       </div>
       <div className="core-px-side">

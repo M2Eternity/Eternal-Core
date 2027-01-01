@@ -1,5 +1,5 @@
 /* Core 4.1.0 (drawing 113, M41Remote). Board px at 1080p (1rem = 16px). Pure black, hairlines, the crimson ring for the focus. */
-.core-remote { position: fixed; inset: 0; z-index: 70; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
+.core-remote { position: fixed; inset: 0; z-index: 24; background: #000; color: var(--core-ink, #f4f4f1); overflow: hidden; }
 .core-remote-sky { position: absolute; inset: 0; z-index: 0; }
 .core-remote > :not(.core-remote-sky) { z-index: 1; }
 .core-remote-head { position: absolute; left: 6.5rem; top: 7.75rem; }

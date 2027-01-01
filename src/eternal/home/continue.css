@@ -23,6 +23,7 @@
   font-size: .95rem; font-weight: 650; color: rgb(244 244 241 / .62); pointer-events: none; }
 .core-cw-peek-arrow { font-size: .8rem; }
 .app.is-ambient ~ .core-cw-peek, .app.is-ambient .core-cw-peek { opacity: 0; }
+:root.core-aster-mode .core-cw-peek { bottom: 4.4rem; } /* Aster mode: above its button line */
 .core-cw { position: fixed; z-index: 27; left: 0; right: 0; bottom: 0; padding: 1.6rem 4.5rem 2.6rem var(--pad-x, 6.5rem); /* 4.0.0 (tour 3): room under the last line */
   background: linear-gradient(0deg, #000 0%, rgb(0 0 0 / .92) 70%, transparent 100%); animation: core-cw-rise var(--core-dur-3, 320ms) var(--core-ease-out, cubic-bezier(.16, 1, .3, 1)) both; }
 .core-cw[data-reduced] { animation: core-cw-fade-in var(--core-dur-2, 200ms) ease both; }

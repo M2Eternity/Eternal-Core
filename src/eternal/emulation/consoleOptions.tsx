@@ -1,6 +1,6 @@
 // Core 3.1.0 (board M31Console, "X: the console's own options"): one sheet for everything about a console, "For every game
 // on this console": its emulator, its picture (the console's own page, board M31Graphics), less delay, black frames, startup
-// screens, system files and Move this tab. One game can still differ (its own settings page).
+// screens and system files. One game can still differ (its own settings page).
 import { useState } from "react";
 import { emulatorPresets } from "../../emulator";
 import { t } from "../../i18n";
@@ -11,7 +11,6 @@ import { emulationConsoleName } from "../../components/EmulationConsoleMark";
 import { consoleTitle } from "./consoleShort";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 import { useSaves } from "../saves/api";
-import { startTabMove } from "./tabs";
 import { useReadiness, fixConsole } from "./readiness";
 import { stateLabel } from "./readinessRules";
 import { RUN_AHEAD_CONSOLES, effectiveValue, runAheadOn, toggled, withRunAhead } from "./pictureModel";
@@ -35,7 +34,6 @@ const ICONS = {
   frames: sheetIcon(<><rect x="3" y="5" width="7" height="14" rx="1.5" /><rect x="14" y="5" width="7" height="14" rx="1.5" fill="currentColor" /></>),
   intro: SHEET_ICONS.play,
   files: SHEET_ICONS.folder,
-  move: SHEET_ICONS.move,
   here: sheetIcon(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>),
   // Core 3.4.0 (board M34Emulation): the rows that left the page's top.
   status: sheetIcon(<><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>),
@@ -114,7 +112,6 @@ export function ConsoleOptions({ console, onClose, chips = [], chosen = null, on
     { id: "files", icon: ICONS.files, label: t("System files"), sub: entry ? (entry.state === "ready" ? t("Ready") : entry.line) : t("Checking…"),
       value: entry ? t(stateLabel(entry.state, entry.console)) : undefined,
       run: () => { if (entry && entry.state !== "ready") fixConsole(entry); else toast(t("{console} has what it needs", { console: name }), "good"); } },
-    { id: "move", icon: ICONS.move, label: t("Move this tab"), run: () => { onClose(); window.setTimeout(() => startTabMove(`emulation:${console}`), 0); } },
   ];
 
   return <>

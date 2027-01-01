@@ -253,7 +253,9 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   const batteries = controllerBatteriesSnapshot();
   const wiimote = useWiimote.getState().status;
   // Core 4.1.0 (board M41Menu, "One menu for every controller"): each row opens Core Control's menu on that controller.
-  const rows: DeviceRow[] = [{ kind: "button", id: "core-pad-menu", label: t("Your controllers"), detail: t("Buttons, motion, feel, lights and checks, each controller with its own"), run: () => openControlPage({ from: "settings" }) }];
+  const rows: DeviceRow[] = [{ kind: "button", id: "core-pad-menu", label: t("Your controllers"), detail: t("Buttons, motion, feel, lights and checks, each controller with its own"),
+    description: t("Remap buttons, tune sticks and triggers, set rumble and turbo, per game and per controller. Games get one Xbox pad per player while your real controllers stay hidden. Steam's Xbox controller support goes off only while a Core Control game runs, then back on by itself."), // Core 3.1.0 (X1): Steam's support was a row whose A did nothing
+    run: () => openControlPage({ from: "settings" }) }];
   for (const controller of list) {
     const kind = kindOf(controller);
     const battery = batteryOf(controller, batteries, list.length);
@@ -304,14 +306,11 @@ function coreControlRows(): DeviceRow[] {
   const prefs = eternalSettings();
   const state = useControl.getState().state;
   const ready = driversReady(state);
-  const drivers = !state ? t("Checking…") : ready ? t("Ready · {drivers}", { drivers: ["HidHide", state.driver === "vibeshine" ? "Vibeshine's virtual pad" : "ViGEmBus"].join(" and ") })
-    : !state.hidhide && !state.driver ? t("Its drivers aren't installed yet: run Core setup again") : !state.hidhide ? t("HidHide isn't installed: run Core setup again") : t("The virtual pad driver isn't installed: run Core setup again");
+  const drivers = !state ? "" : !state.hidhide && !state.driver ? t("Its drivers aren't installed yet: run Core setup again") : !state.hidhide ? t("HidHide isn't installed: run Core setup again") : t("The virtual pad driver isn't installed: run Core setup again");
   const rows: DeviceRow[] = [
     { kind: "group", label: t("Core Control") },
-    { kind: "button", id: "core-control-open", label: t("Core Control"), detail: drivers,
-      // Core 3.1.0 (X1): Steam's Xbox controller support was a row whose A did nothing; it's this plain line now.
-      description: t("Remap buttons, tune sticks and triggers, set rumble and turbo, per game and per controller. Games get one Xbox pad per player while your real controllers stay hidden. Steam's Xbox controller support goes off only while a Core Control game runs, then back on by itself."),
-      run: () => openControlPage() },
+    // Core 4.1.0: Your controllers, at the top of the page, opens Core Control; this row is here only while its drivers aren't.
+    ...(state && !ready ? [{ kind: "button" as const, id: "core-control-open", label: t("Core Control's drivers"), detail: drivers, run: () => openControlPage({ from: "settings" }) }] : []),
   ];
   // Core 4.1.0: players and Check are each controller's own in the menu (control/menu/).
   // Core 2.1.0 (board T20Control): profiles in the menus, and Steam's Xbox support handled for you.

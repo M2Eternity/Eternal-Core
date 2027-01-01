@@ -44,3 +44,8 @@ html[data-pointer-navigation] .game-properties[data-core-settings] .game-menu-it
 }
 @keyframes core-setting-in { from { opacity: 0; transform: translateY(.7rem); } }
 @media (prefers-reduced-motion: reduce) { .core-section-mark { transition: none; } }
+/* The values at the right stay readable over a bright picture: it sits back behind the rows, as drawn. */
+.game-properties[data-core-settings]::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgb(0 0 0 / 0) 25%, rgb(0 0 0 / .58) 70%); }
+
+/* Aster mode keeps the old Game settings page: its drop down rows give the words room (they were squeezed to four lines). */
+:root.core-aster-mode .game-workspace .aster-list > .setup-news-region-row.setup-input-row { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); }

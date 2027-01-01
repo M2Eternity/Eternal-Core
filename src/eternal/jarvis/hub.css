@@ -207,3 +207,6 @@
 .core-hub-picks { display: flex; justify-content: flex-start; overflow: hidden; }
 .core-hub-picks > .core-hub-pick { flex: none; height: 100%; aspect-ratio: 1; }
 .core-hub-picks .core-hub-art img { object-fit: contain; background: #000; }
+
+/* Aster mode shows its button line at the foot: the page ends above it. */
+:root.core-aster-mode .core-hub { bottom: 4.25rem; }

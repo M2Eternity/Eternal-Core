@@ -14,7 +14,10 @@ import { EmulatorNativeSettings } from "../../components/EmulatorNativeSettings"
 import { PanelList, PanelRowAction, type PanelRow } from "../../components/PanelList";
 import { TextPrompt } from "../../components/TextPrompt";
 import { errorText, t } from "../../i18n";
-import { openControlPage } from "../control/open"; // Core 4.1.0
+import { openControlPage } from "../control/open"; import { openPinSheet } from "../control/pin"; // Core 4.1.0
+import { useEternal } from "../settings";
+import { reopenGameSettings } from "./customize";
+import { CORE_ROW } from "./gameSections";
 import { useCoreGamePage } from "./pages"; // used inside a press only: pages.tsx draws this page
 import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -174,14 +177,16 @@ export function useGameSettingsRows(game: Game, on: boolean) {
     }] : []),
   ];
   // Core 4.1.0 (boards M41Sees, M41Menu): what this game gets, and its layout, in Core Control.
-  const coreControl = (view?: "sees") => {
+  const coreControl = (view: "sees" | undefined, row: string) => {
     useCoreGamePage.setState({ page: null });
     useStore.setState({ gameMenu: null });
-    openControlPage({ view, game: { id: live.id, name: live.name }, from: "game page" });
+    openControlPage({ view, game: { id: live.id, name: live.name }, from: "game page", after: () => reopenGameSettings(live, CORE_ROW + row) });
   };
+  const pin = useEternal("controlPins")?.[live.id]; // board M41Props: "and which one is pinned"
   const controls: PanelRow[] = [
-    { id: "controller-sees", label: t("What the game sees"), detail: t("Your controller, and what reaches the game"), run: () => coreControl("sees") },
-    { id: "controller-buttons", label: t("Buttons and sticks"), detail: t("This game's own layout in Core Control"), run: () => coreControl() },
+    { id: "controller-sees", label: t("What the game sees"), detail: t("Your controller, and what reaches the game"), run: () => coreControl("sees", "controller-sees") },
+    { id: "controller-pin", label: t("Player 1"), detail: pin ? t("{pad} is always player 1", { pad: pin.name }) : t("Whichever you pick up"), run: () => openPinSheet(live) },
+    { id: "controller-buttons", label: t("Buttons and sticks"), detail: t("This game's own layout in Core Control"), run: () => coreControl(undefined, "controller-buttons") },
     ...mouseOpens, ...(steamAppId > 0 && !rom ? [{
     id: "controller-layout", label: t("Controller layout"), detail: t("Steam's layout for this game"),
     value: <PanelRowAction label={t("Open Steam Input")} />,
