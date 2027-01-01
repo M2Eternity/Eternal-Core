@@ -114,3 +114,12 @@ is MPL-2.0, which may be combined with GPL code and is shipped unmodified with i
 | Component | What it does in Core | License, and where it's stated |
 |---|---|---|
 | RetroAchievements guides wiki by its authors, https://github.com/RetroAchievements/guides/wiki | The Guide page on the monitor: a game's guide read from GitHub when needed and kept in Core's own folder (`Guides/RetroAchievements`), never bundled; every page names its author and links to the guide; pictures load from where they are hosted. A list of page names and RetroAchievements game ids is made at build time (`scripts/eternal/ra_guides_index.mjs`, `src/eternal/guides/raIndex.ts`) | GPL-3.0 (the wiki's own licence, https://github.com/RetroAchievements/guides) |
+
+## Core 4.1.0
+
+| Component | What it does in Core | License, and where it's stated |
+|---|---|---|
+| SDL 3.4.16 by Sam Lantinga and contributors, https://github.com/libsdl-org/SDL, built from its source release with one change (`src-tauri/resources/SDL3-core.patch`, after Aster's own) | Reads the controllers; the change tells a DualSense's microphone sound from its buttons over Bluetooth | zlib (`src-tauri/resources/SDL3-LICENSE.txt`, which says the build is altered) |
+| TheIntroDB and its contributors, https://theintrodb.org | Times of intros, recaps and credits in Stremio when the file has no chapters; asked per title, kept in memory only, never bundled | Its API terms; named in the setting's own line |
+| Nuvio's public API, https://nuvio.tv/docs/server-api | The library and your place, once you sign in | Nuvio's terms; only the calls that page lists, and no Nuvio logo |
+| unsafe-libopus 0.2.0 (with Aster 1.4.0) | The DualSense's sound over Bluetooth | BSD-3-Clause (the crate) |

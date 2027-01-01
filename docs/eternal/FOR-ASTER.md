@@ -1276,3 +1276,16 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
 - **emulators.rs `Profile::reads_format` / `disc_formats`.** A Xenia profile set up by hand reads only the formats saved with
   it, so a package renamed `.god` (1.3.5's own case) isn't listed by the refresh unless `god` was saved too. Core lets a
   Xenia profile always read `god` (`opens_packages`).
+
+## 121. Seen while building Core 4.1.0 (Aster 1.4.0)
+
+- melonDS: every joystick button starts at -1 and nothing fills it, so no controller works in DS games played with it.
+- PCSX2, DuckStation and Flycast are told "number 0": a DolphinBar's empty Wii slots are counted first by SDL.
+- `check_bands` puts a game's frame back, and `fit_frame` takes it off again when its attempts rest (4 s): a window with a menu loops for the whole game.
+- `emulators.rs`: an emulator with its own full screen that loses it is stretched without its frame, so its menu stays.
+- `GameChoiceField` drops the `detail` line `PreferenceDropdown` can draw.
+- `steam_account_web.rs` makes and destroys a WebView2 window for every Steam read; a friends list makes two in a row. Keeping one hidden window and navigating it avoids seconds of a blocked main thread.
+- `Sign::DirectX` wants every library of the June 2010 package in both folders, so a PC where one is gone is told it lacks DirectX though its games find theirs.
+- SDL 3.4.16 still reads the microphone's reports as input; the patch for it is SDL3-core.patch.
+- mpv's chapter list read in one call comes back empty with this plugin; `media/mpvRead.ts` reads it one value at a time.
+- `discordVoicePeople.test.mjs`'s stand-in client has no GuildMemberStore, which Discord always has (Core needs it).

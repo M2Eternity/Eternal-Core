@@ -18,5 +18,5 @@ test("the controller is read only while its page is up and the switch is on, and
   const feeder = readFileSync(new URL("./dockFeeder.ts", import.meta.url), "utf8");
   assert.match(feeder, /const go = wanted && onPage && !!map && isShown\(\)/);
   assert.match(feeder, /if \(!padTimer \|\| JSON\.stringify\(next\) === JSON\.stringify\(held\)\) return;/);
-  assert.match(feeder, /follow\(false\);\n    stopForza\(\);/);
+  assert.match(feeder, /follow\(false\);\r?\n    stopForza\(\);/);
 });

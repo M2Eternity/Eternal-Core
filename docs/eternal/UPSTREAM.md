@@ -100,6 +100,7 @@ check for `eternal` in the repo's branch protection (a repo setting, Vonn's call
 | 3.5.0 | 1.3.0 (313c8fd, tag and `main`) |
 | 4.0.0 (Mark IV) | 1.3.6 (fbfcaa2, tag; holds 1.3.5. Not Aster's `main`: 5d1e047 after it adds only 45 MB of unused voice recordings) |
 | 4.0.1 | 1.3.6, unchanged from 4.0.0 |
+| 4.1.0 | 1.4.0 (f452b57, tag and `main`) |
 
 A patch version is based on the same Aster as its minor version.
 
@@ -2038,3 +2039,16 @@ Each marked `Core 4.0.1`:
 - `src/components/AsterUpdates.tsx`: "Try this version again" for a version the rollback put aside (one import, the hook,
   the read beside the check, one action, one line of text; src/eternal/system/putAside.ts).
 - Not Aster's fault, so nothing for FOR-ASTER.md: only Core's plugin read the folders before they were set.
+
+## 4.1.0: Aster 1.4.0 merged
+
+Aster 1.4.0 (f452b57) is sorted in [aster-sorting/1.4.0.md](aster-sorting/1.4.0.md), signed off by Vonn, and merged with
+`git merge --no-ff` on top of Core 4.0.1 (2739163d): 61 files, 137 places in conflict. What stays off, by which switch and who
+asks it, what was joined and the hotspots for the next merge: [core-4.1.0/merge-rust.md](core-4.1.0/merge-rust.md) and
+[core-4.1.0/merge-front.md](core-4.1.0/merge-front.md). Everything above still holds unless an entry there says otherwise.
+
+- `resources/SDL3.dll` in the repo stays libsdl-org's 3.4.16. The Windows build replaces it with the same source plus
+  `SDL3-core.patch` (`scripts/eternal/build_sdl.py`); if that build fails, it warns and ships the stock one.
+- Aster's page pictures (`docs/readme`, `docs/screens`) are deleted here: keep them deleted when a merge stops on them.
+- Aster's files each slice of 4.1.0 changed: the "Aster's files touched" part of each note in `core-4.1.0/`.
+- `.github/workflows/build-check.yml` also presses R3 in the built page (`scripts/eternal/activities_check.mjs`).

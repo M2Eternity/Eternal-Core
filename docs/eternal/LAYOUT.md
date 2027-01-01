@@ -1827,3 +1827,11 @@ under `src/eternal/` and `src-tauri/src/eternal/` unless they say otherwise.
   `emulation/romGone.ts` + `romGoneRules.ts` (games whose file is gone leave the library while Core runs; Xbox 360 packages
   from RomM).
 - Join: `screens/dock/join.test.mjs` (the seams between the host and the other slices' pages and feeders).
+
+## Core 4.1.0, slice by slice (build/4.1-join)
+
+Aster 1.4.0 merged first, then eight slices. Each slice's own note says what is where: [inputs](core-4.1.0/inputs.md) (controllers
+in games and emulators), [emu](core-4.1.0/emu.md) (emulator windows, installs), [shell](core-4.1.0/shell.md) (the bar, Activities,
+covers, sorting, game settings), [system](core-4.1.0/system.md) (speed, music, club, shops), [control](core-4.1.0/control.md) (Core
+Control's menu), [devices](core-4.1.0/devices.md) (the remote, DualSense sound, Windows parts), [media](core-4.1.0/media.md)
+(YouTube, picture in picture, intros, Nuvio) and [backlog](core-4.1.0/backlog.md) (backlog, journal, picks, asking, PC versions).
