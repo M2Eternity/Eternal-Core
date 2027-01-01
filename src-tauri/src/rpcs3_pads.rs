@@ -119,7 +119,7 @@ fn sdl_player(slot: usize, device: &str) -> String {
         .replace("LED battery indicator brightness: 50", "LED battery indicator brightness: 10")
 }
 
-fn device_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+pub(crate) fn device_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut ordinals = std::collections::HashMap::<&str, usize>::new();
     names.into_iter().filter(|name| !name.chars().any(char::is_control)).map(|name| {
         let ordinal = ordinals.entry(name).or_default();
@@ -190,7 +190,7 @@ fn set_sdl_device(section: &str, device: &str) -> Option<String> {
     None
 }
 
-fn configure(original: &str, devices: &[String]) -> Option<String> {
+pub(crate) fn configure(original: &str, devices: &[String]) -> Option<String> {
     let mut positions = [const { None }; 7];
     let mut header = None;
     let mut offset = 0;

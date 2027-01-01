@@ -75,6 +75,7 @@ pub(crate) fn sony_guid(needs_gyro: bool, sdl3: bool) -> Option<String> {
 /// motion uses too); any other pad as «0», which Azahar's SDL engine reads as «every pad it sees», with port 0
 /// the first of them, so an Xbox or 8BitDo pad works whatever driver Azahar's SDL 2 opens it with.
 pub(crate) fn azahar_pad_guid(sdl3: bool) -> Option<String> {
+    if let Some(place) = crate::eternal::emu_players::first_place().filter(|place| *place > 0) { return Some(format!("0#{place}")); } // Core 4.1.0: Core's stand-in isn't the first it sees
     crate::guide::connected_pad_guids().into_iter().next()
         .map(|guid| if sony_hidapi(guid) { sdl_guid(guid, sdl3) } else { "0".into() })
 }
@@ -98,7 +99,7 @@ const WII_U_BUTTONS: [u8; 24] = [1, 0, 3, 2, 9, 10, 42, 43, 6, 4, 11, 12, 13, 14
 /// How a pad reaches Cemu: a Sony pad with a gyroscope through SDL (buttons and motion), an Xbox-family pad
 /// through XInput by its slot, the way Cemu itself sets them up.
 #[derive(Clone, Debug, PartialEq)]
-enum CemuPad {
+pub(super) enum CemuPad {
     Sdl(String), XInput(u32),
     /// The Steam Controller: its buttons on XInput, its motion from Aster (steam_motion.rs).
     SteamXInput(u32),
@@ -183,7 +184,7 @@ fn cemu_managed_guid(profile: &str) -> Option<String> {
 
 /// The connected pads Cemu can be told about, in connection order (Andrea, 17 Dec: the first pad connected is
 /// player 1, the next player 2, and the others move up when one goes). Each pad by the way that suits it.
-fn cemu_pads(sdl3: bool) -> Vec<CemuPad> {
+pub(super) fn cemu_pads(sdl3: bool) -> Vec<CemuPad> {
     cemu_pads_for(crate::eternal::steam_controller::pads_for_emulators().into_iter().map(|pad| (pad.guid, pad.xinput_slot)), sdl3)
 }
 

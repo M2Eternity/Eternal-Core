@@ -13,6 +13,9 @@ test("quiet: nothing owed; the overlay's state is named", () => {
   assert.match(steamQuietRow({ ...base, overlayWanted: true }).detail, /overlay is on by your choice/);
   assert.equal(steamQuietRow({ ...base, steamInstalled: false }), null);
   assert.match(steamQuietRow({ ...base, active: false }).detail, /Gaming Mode/);
+  // Core 4.1.0 (review of 4.0.1, item 2): the quiet restart is offered even with nothing owed, on the desktop too.
+  for (const status of [base, { ...base, active: false }]) assert.deepEqual([steamQuietRow(status).restart, steamQuietRow(status).value], [true, "Restart Steam quietly"]);
+  assert.match(steamQuietRow({ ...base, active: false, owed: ["Desktop layout"] }).detail, /one quiet restart/);
 });
 
 test("without his yes once, one press restarts Steam quietly; a game in the way is named and nothing is offered", () => {

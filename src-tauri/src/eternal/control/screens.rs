@@ -108,6 +108,22 @@ pub fn hearing(session: bool, shows_all: bool, hidden: Option<&[String]>) -> Hea
     match hidden { Some(paths) if !paths.is_empty() => Hearing::Unplugged, _ => Hearing::MayHear }
 }
 
+/// Pure (Core 4.1.0, review of 4.0.1, item 1): what a game can still hear of a controller on the monitor, for the log. Core
+/// believed "nothing" whenever its virtual pad rested; HidHide never lists the 2026 Steam Controller, so the real one is still
+/// there for a game that reads it itself. `hidden`: HidHide hides the real one in this Core Control game.
+pub fn still_heard(how: Hearing, steam_pad: bool, hidden: bool, steam_running: bool) -> String {
+    let real = match how {
+        Hearing::Unplugged => false,
+        Hearing::Rests => !hidden,
+        Hearing::MayHear => true,
+    };
+    let mut out = Vec::new();
+    if real { out.push(if steam_pad { "the real controller, if it reads a Steam Controller itself (HidHide doesn't list it)" } else { "the real controller (it isn't hidden)" }); }
+    if out.is_empty() { out.push("nothing"); }
+    let steam = if steam_pad && steam_running { "; Steam's keys, clicks and pointer for it are dropped while it's there" } else { "" };
+    format!("{}{steam}", out.join(", "))
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Moved {
@@ -186,6 +202,9 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
         Hearing::Unplugged => "hidden: a game reading it sees it unplugged",
         Hearing::MayHear => "a game reading it may still hear it",
     }));
+    let steam_pad = matches!(pad.kind, "steam" | "steam2026");
+    let hidden = session && super::session_hides(pad.vendor, pad.product);
+    crate::log::info(&format!("[core:screens] controller {number} on the monitor: the game can still hear {}", still_heard(how, steam_pad, hidden, crate::eternal::steam_tools::steam_running())));
     let moved = Moved { player: number, screen: "monitor", stays: false, unplugged: how == Hearing::Unplugged, may_hear: how == Hearing::MayHear, why: None };
     told(app, &moved);
     Some(moved)
@@ -339,6 +358,11 @@ pub fn report() -> serde_json::Value {
     })
 }
 
+/// Core 4.1.0 (review of 4.0.1, item 4): Start on the monitor: the controller comes back to the TV before the game starts, so
+/// anything asked before it is answered there.
+#[tauri::command]
+pub async fn core_controllers_to_tv(app: AppHandle, game: String) { back_to_tv_for_game(&app, &game); }
+
 /// The page's own call (a Home double press it saw itself): moves the controller that pressed Home last.
 #[tauri::command]
 pub async fn core_controller_move(app: AppHandle) -> Option<Moved> {
@@ -351,6 +375,15 @@ pub async fn core_controller_move(app: AppHandle) -> Option<Moved> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_says_what_the_game_can_still_hear() {
+        assert_eq!(still_heard(Hearing::Rests, false, true, true), "nothing");
+        let steam = still_heard(Hearing::Rests, true, false, true);
+        assert!(steam.starts_with("the real controller, if it reads a Steam Controller itself") && steam.contains("are dropped"), "{steam}");
+        assert_eq!(still_heard(Hearing::Unplugged, true, false, false), "nothing");
+        assert!(still_heard(Hearing::MayHear, false, false, false).contains("isn't hidden"));
+    }
 
     #[test]
     fn one_home_on_the_monitor_takes_the_tap_away() {

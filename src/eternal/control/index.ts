@@ -7,6 +7,7 @@ import { useStore } from "../../store";
 import { core } from "../coreApi";
 import { setLearnedPads } from "../pads/identify";
 import { controlShowAll } from "./api";
+import { watchControlNotices } from "./notices"; // Core 4.1.0: what Core Control says in Activities
 import { watchControlRoute } from "./open";
 import { watchMenuProfiles } from "./uiRemap";
 import { watchJarvisOverGame } from "./gyro/jarvisHud"; // Core 3.0.0: Jarvis over a game (board M3Jarvis)
@@ -18,6 +19,7 @@ export function watchCoreControl() {
   watchMenuProfiles();
   watchJarvisOverGame();
   watchGuitarKeyboard();
+  watchControlNotices();
   let sent: boolean | null = null;
   let buzz: boolean | null = null;
   const sync = () => {

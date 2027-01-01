@@ -258,7 +258,7 @@ fn press(hotkey: &Hotkey) -> Result<(), String> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC};
     let key = |code: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
         wVk: code, wScan: unsafe { MapVirtualKeyW(u32::from(code), MAPVK_VK_TO_VSC) } as u16,
-        dwFlags: if up { KEYEVENTF_KEYUP } else { 0 }, ..KEYBDINPUT::default()
+        dwFlags: if up { KEYEVENTF_KEYUP } else { 0 }, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK, ..KEYBDINPUT::default()
     } } };
     let modifiers: Vec<u16> = [(hotkey.ctrl, 0x11u16), (hotkey.alt, 0x12), (hotkey.shift, 0x10), (hotkey.win, 0x5b)]
         .into_iter().filter(|(on, _)| *on).map(|(_, code)| code).collect();

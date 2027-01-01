@@ -328,7 +328,7 @@ pub fn check() -> Status {
         if owed != before { save_owed(&owed); }
         for line in said { crate::log::info(&format!("[core:home] {line}")); }
         // Core 3.1.0 (A6): Steam's Desktop layout, by the same rules (Steam closed only, his copy kept).
-        crate::eternal::steam_desktop::check(active);
+        crate::eternal::steam_desktop::check(crate::eternal::steam_desktop::kept_quiet()); // Core 4.1.0: quiet on the Windows desktop too, while Core is the shell
     }
     let now = status();
     PAUSED.store(now.paused, Ordering::Relaxed);

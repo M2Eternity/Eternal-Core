@@ -127,6 +127,8 @@ export interface EternalSettings {
   /** Core 2.0.0, Core Control: each game's choice ("core" Core Control, "steam" Steam Input, "direct" Game sees your
    *  controller); a game not listed uses Core Control unless Core falls back by itself (src-tauri/src/eternal/control). */
   controlGames?: Record<string, "core" | "steam" | "direct">;
+  /** Core 4.1.0 (board M41Double): a controller that is always player 1 in a game (Options › Controller). */
+  controlPins?: Record<string, { key: string; name: string; kind: string }>;
   /** Players P1 to P4 in this order (controller keys as Core Control reports them); others follow as they connect. */
   controlPlayers?: string[];
   /** Settings › Controllers › Show my controllers to every program: Core hides nothing while this is on. */
@@ -536,6 +538,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   captureFolder: "",
   captureGameBarAsked: false,
   controlGames: {},
+  controlPins: {},
   controlPlayers: [],
   controlShowAll: false,
   noticesFromClock: true,

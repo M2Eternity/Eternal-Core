@@ -6,7 +6,8 @@ import { create } from "zustand";
 import { isTauri } from "../../api";
 import { t } from "../../i18n";
 import { notify } from "../../notifications";
-import { gamesRunning, launch, toast, useStore } from "../../store";
+import { gamesRunning, toast, useStore } from "../../store";
+import { startGame } from "./startGame"; // 4.1.0
 import type { Game } from "../../types";
 import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
@@ -75,7 +76,7 @@ export async function openGameOnSecond(game: Game) {
     await core("core_second_arm", { gameId: game.id });
     useSecondOpen.setState({ armed: game.id });
     sendDown(game.name);
-    await launch(game);
+    await startGame(game); // 4.1.0: it only opened the game's page
   } catch (error) { toast(t(String(error)), "warn"); }
 }
 

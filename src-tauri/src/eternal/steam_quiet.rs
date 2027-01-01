@@ -283,10 +283,13 @@ pub fn pending(layout_waits: bool, chords_wait: bool, overlay_settled: Option<bo
 
 fn owed_now() -> Vec<&'static str> {
     let Some(root) = steam_root() else { return Vec::new() };
-    if !crate::gaming_mode::active() { return Vec::new(); }
-    let desktop = crate::eternal::steam_desktop::status();
+    // Core 4.1.0: the Desktop layout is owed on the Windows desktop too while Core is the shell; the rest only in Gaming Mode.
+    let active = crate::gaming_mode::active();
+    if !active && !crate::eternal::steam_desktop::kept_quiet() { return Vec::new(); }
+    let layout = crate::eternal::steam_desktop::status().waiting_for_steam;
+    if !active { return pending(layout, false, None); }
     let keys = crate::eternal::home_keys::status();
-    pending(desktop.waiting_for_steam, keys.waiting_for_steam, overlay_settled(&root, overlay_target(true, overlay_wanted())))
+    pending(layout, keys.waiting_for_steam, overlay_settled(&root, overlay_target(true, overlay_wanted())))
 }
 
 /// Pure: whether a quiet restart may go now.
@@ -347,9 +350,23 @@ fn note(text: String) {
     if let Ok(mut last) = LAST.lock() { *last = Some(text); }
 }
 
+/// Core 4.1.0: at each start, and each time he comes back from the Windows desktop, the Desktop layout is looked at again and
+/// one line says what it is. A return also lets a quiet restart be tried once more.
+fn look_again() {
+    static WAS: Mutex<Option<bool>> = Mutex::new(None);
+    let active = crate::gaming_mode::active();
+    let before = WAS.lock().map(|mut was| was.replace(active)).unwrap_or(Some(active));
+    if before == Some(active) || !active { return; }
+    let desktop = crate::eternal::steam_desktop::status();
+    crate::log::info(&format!("{LOG} {}: Steam's Desktop layout {}", if before.is_none() { "Core started" } else { "back from the Windows desktop" },
+        if desktop.source == "none" { "wasn't found" } else if desktop.waiting_for_steam { "is live, and waits for Steam to close" } else { "is quiet" }));
+    if before.is_some() && desktop.waiting_for_steam { TRIED.store(false, Ordering::Relaxed); }
+}
+
 /// One look (every 30 s): Steam closed → write now; Steam running with something owed → a quiet restart when allowed.
 fn tick(app: &AppHandle) {
     if steam_root().is_none() { return; }
+    look_again();
     if !crate::eternal::steam_tools::steam_running() {
         let owed = owed_now();
         apply_closed("Steam was closed");
@@ -393,6 +410,8 @@ pub fn start(app: &AppHandle) {
     if APP.set(app.clone()).is_err() { return; }
     let app = app.clone();
     std::thread::Builder::new().name("Core quiet Steam".into()).spawn(move || {
+        // Core 4.1.0: before Steam is up, when it isn't yet: the one moment its files take a change without a restart.
+        if steam_root().is_some() && !crate::eternal::steam_tools::steam_running() { apply_closed("Core started before Steam"); }
         std::thread::sleep(Duration::from_secs(20));
         loop {
             tick(&app);

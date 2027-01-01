@@ -1075,7 +1075,7 @@ fn configure_flycast_launch(
         args.splice(0..0, defaults);
     }
     args.extend(["-config".into(), "window:fullscreen=yes".into()]);
-    args.extend(flycast_pad_config(crate::guide::connected_pads().len(), native));
+    args.extend(flycast_pad_config(&crate::eternal::emu_players::places(&crate::guide::connected_pads()), native)); // Core 4.1.0: each player by its place in the list
     args.push(game);
     args.extend(trailing);
     Ok(())
@@ -1085,9 +1085,9 @@ fn configure_flycast_launch(
 /// Dreamcast port an SDL pad by index (SDL counts pads in the order they arrive): port A the first pad, port B
 /// the second, and each connected pad's port gets a controller. Only for this launch; a choice made in Flycast
 /// for a port stays.
-fn flycast_pad_config(pads: usize, native: &Overrides) -> Vec<String> {
-    (0..pads.min(4)).flat_map(|port| [
-        (format!("maple_sdl_joystick_{port}"), port.to_string()),
+fn flycast_pad_config(places: &[usize], native: &Overrides) -> Vec<String> {
+    places.iter().take(4).enumerate().flat_map(|(port, place)| [
+        (format!("maple_sdl_joystick_{place}"), port.to_string()),
         (format!("device{}", port + 1), "0".to_owned()),
     ]).filter(|(key, _)| !native.has("input", key))
         .flat_map(|(key, value)| ["-config".to_owned(), format!("input:{key}={value}")]).collect()
@@ -3236,6 +3236,10 @@ fn save_emulated_game_settings_now(
     Ok((crate::snapshot(&state), other_game))
 }
 
+#[cfg(test)]
+#[path = "eternal/emu_players_table.rs"]
+mod core_players_table; // Core 4.1.0: player 1 in every emulator
+
 /// Core 3.5.0 (code check N0760): a `mame.ini` line that really picks a joystick provider. A full `mame -createconfig` file
 /// lists `joystickprovider auto`, which is MAME's default and no choice of the player's.
 fn mame_provider_chosen(line: &str) -> bool {
@@ -3692,6 +3696,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             video.push_str("input_joypad_driver = \"sdl2\"\ninput_autodetect_enable = \"true\"\n");
             if !native.has("", "input_player1_joypad_index") {
                 video.push_str("input_player1_joypad_index = \"0\"\n");
+                if !native.has("", "input_player1_reserved_device") { video.push_str(&crate::eternal::emu_players::retroarch_player_one()); } // Core 4.1.0
             }
         }
         // Core 3.4.0 (his 26 Dec "retroarch ... controls don't work. There is also no sound"): one line naming what decides
@@ -3758,6 +3763,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             args.insert(0, format!("--set-shader={shader}"));
         }
     }
+    if profile.preset == "melonds" { crate::eternal::emu_players::melonds(binary); } // Core 4.1.0: melonDS starts with no controller button set
     if profile.preset == "rpcs3" && binary_is(&["rpcs3.exe"]) {
         if let Some(root) = portable_rpcs3_root(binary) {
             if managed {

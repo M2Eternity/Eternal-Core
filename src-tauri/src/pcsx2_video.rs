@@ -240,12 +240,15 @@ pub(super) fn prepare(
     if !native.has("EmuCore", "EnableFastBoot") {
         set_or_add_windows(&mut launch_config, "EmuCore", "EnableFastBoot", "true").ok_or(CONFIG_ERROR)?;
     }
+    let faces = super::emulator_motion::program_has(binary, "FaceSouth").unwrap_or(true);
+    let map = |device: &str| PAD_BINDINGS.iter().map(|(action, input)| ((*action).to_owned(),
+        format!("{device}/{}", if faces { sdl_binding(input) } else { input }))).collect::<Vec<_>>(); // Core 4.1.0
+    launch_config = crate::eternal::emu_players::from_slots("pcsx2", &launch_config, &map); // Core 4.1.0: Core's stand-in by its Xbox slot
     let mut mapped = launch_config.clone();
     // Andrea, 14 Dec: «il DualSense non è stato rilevato da PCSX2». PCSX2 numbers the pads itself, from 0 in
     // the order it opens them (its log: «Opened gamepad 1 … player id 0»). The player number Aster's own SDL
     // gives a pad is another count, and had put the DualSense on «SDL-1», a pad PCSX2 never saw.
     let sdl_players: Vec<u32> = (0..crate::guide::connected_pads().len() as u32).collect();
-    let faces = super::emulator_motion::program_has(binary, "FaceSouth").unwrap_or(true);
     match pad_defaults_for(&mut mapped, &sdl_players, faces) {
         Some(true) => {
             launch_config = mapped;
@@ -254,6 +257,9 @@ pub(super) fn prepare(
         Some(false) => {}
         None => crate::log::warn("pcsx2: could not map the controllers in PCSX2.ini"),
     }
+    let (next, xbox) = crate::eternal::emu_players::to_slots("pcsx2", &launch_config, &map); // Core 4.1.0
+    launch_config = next;
+    if xbox { set_or_add_windows(&mut launch_config, "InputSources", "XInput", "true").ok_or(CONFIG_ERROR)?; }
     store_firmware_config(&config, Some(&original), &launch_config, CONFIG_ERROR)?;
     let temporary_video = match preference.map(|value| update_profile(&root, value, per_game, display, native)).transpose() {
         Ok(written) => written.unwrap_or(false),

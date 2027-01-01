@@ -1141,6 +1141,14 @@ const MELON_DSI: [(Firmware, &str, &str); 4] = [
     (Firmware::DsiNand, "NANDPath", "DSiNANDPath"),
 ];
 
+/// Core 4.1.0 (eternal/emu_players.rs): the settings file this melonDS reads, or will make in its own portable folder.
+pub(crate) fn melon_settings(binary: &Path) -> Option<PathBuf> {
+    match melon_config_path(binary.to_str()?) {
+        Some((file, format)) => matches!(format, MelonFormat::Toml).then_some(file),
+        None => Some(binary.parent()?.join("portable")).filter(|folder| folder.is_dir()).map(|folder| folder.join("melonDS.toml")),
+    }
+}
+
 fn melon_config_path(executable: &str) -> Option<(PathBuf, MelonFormat)> {
     let parent = executable_parent(executable)?;
     if !Path::new(executable)

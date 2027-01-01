@@ -239,6 +239,7 @@ fn sleep() -> Result<(), String> {
     crate::log::info("power: sleep asked from Aster");
     if let Some(app) = WAKING.get() { crate::sleep_rest::look_ahead(app); }
     let already = going_to_sleep();
+    crate::eternal::control::before_sleep(); // Core 4.1.0: Core Control's virtual pads let go first, as for Windows' own sleep below
     if unsafe { windows_sys::Win32::System::Power::SetSuspendState(false, false, false) } {
         return Ok(());
     }
@@ -278,6 +279,7 @@ fn hibernate() -> Result<(), String> {
     crate::log::info("power: hibernation asked from Aster");
     if let Some(app) = WAKING.get() { crate::sleep_rest::look_ahead(app); }
     let already = going_to_sleep();
+    crate::eternal::control::before_sleep(); // Core 4.1.0
     if unsafe { windows_sys::Win32::System::Power::SetSuspendState(true, false, true) } { return Ok(()); }
     crate::log::warn(&format!("power: Windows refused to hibernate ({})", std::io::Error::last_os_error()));
     // The power button came first: that sleep goes on, and says nothing about this PC.
@@ -473,6 +475,7 @@ fn nap_over() {
 #[cfg(windows)]
 fn never_slept() {
     nap_over();
+    crate::eternal::control::after_sleep(); // Core 4.1.0
     SCREEN_ON.store(screen_lit(), std::sync::atomic::Ordering::Release);
 }
 
@@ -548,6 +551,7 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
         crate::log::info(&format!("power: the PC is going to sleep, Aster in front={front}"));
         // The game first: it is what must not be caught halfway.
         if let Some(app) = WAKING.get() { crate::sleep_rest::before_sleep(app); }
+        crate::eternal::control::before_sleep(); // Core 4.1.0: the virtual pads let go (Windows' own sleep and hibernation too)
         crate::handheld::sleeping();
         // Windows gives a program up to two seconds here: enough for the page to draw the cover.
         if front { wake_intro("cover"); std::thread::sleep(std::time::Duration::from_millis(150)); }
@@ -560,6 +564,7 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
         // Core 3.3.0 (R1): the TV comes back on after every resume, a short sleep included (eternal/lgtv.rs).
         if let Some(app) = WAKING.get() { crate::eternal::lgtv::pc_resumed(app); }
         crate::handheld::woke();
+        let _ = std::thread::Builder::new().name("Core pads awake".into()).spawn(crate::eternal::control::after_sleep); // Core 4.1.0
         // Windows waits for this report to return: the window is looked after from a thread of its own.
         if front { let _ = std::thread::Builder::new().name("Aster wake".into()).spawn(move || return_after_wake(event)); }
     }

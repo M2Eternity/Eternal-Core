@@ -86,7 +86,7 @@ fn retroarch(command: &str) -> Result<(), String> {
 fn press(vk: u16) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP};
     let event = |up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT {
-        wVk: vk, wScan: 0, dwFlags: KEYEVENTF_EXTENDEDKEY | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 } } };
+        wVk: vk, wScan: 0, dwFlags: KEYEVENTF_EXTENDEDKEY | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } };
     unsafe {
         SendInput(1, &event(false), std::mem::size_of::<INPUT>() as i32);
         std::thread::sleep(std::time::Duration::from_millis(80));

@@ -192,7 +192,7 @@ fn update_profile(root: &Path, preference: Option<GraphicsPreference>, monitor: 
 /// (Xbox pads through SDL's own XInput support), so a pad's GUID is the same string in both. Ports without a
 /// pad are left free: xemu puts a pad connected during play on the first free port. A port bound in the
 /// emulator's settings in Aster stays as chosen.
-fn pad_ports(document: &mut DocumentMut, pads: &[[u8; 16]], native: &super::Overrides) -> Result<bool, &'static str> {
+pub(super) fn pad_ports(document: &mut DocumentMut, pads: &[[u8; 16]], native: &super::Overrides) -> Result<bool, &'static str> {
     let input = table_at(document.as_table_mut(), "input").ok_or(CONFIG_ERROR)?;
     let bindings = table_at(input, "bindings").ok_or(CONFIG_ERROR)?;
     let mut changed = false;

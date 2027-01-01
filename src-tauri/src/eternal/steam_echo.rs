@@ -14,6 +14,12 @@
 //! input (`CORE_INPUT_MARK`), Aster's foreground key, and anything sent with no controller change near it (a phone remote app,
 //! Windows' on-screen keyboard). A key or click that was dropped has its release and its repeats dropped too, and nothing else.
 //!
+//! Core 4.1.0 (review of 4.0.1, item 1, "Controls not locked to the second screen"): the same over a game (`guarded`), while
+//! the Steam Controller is on the monitor or the game in front runs through Core Control: Core gives the game its pad itself, so
+//! Steam's keys, clicks, pointer moves and wheel for the same hands are dropped there too. Pointer moves go while the
+//! controller is being used and for a moment after (Steam's trackpads roll on). A Steam game on Steam's own layout stays as it
+//! is, and Core's own mouse and typing over a game pass.
+//!
 //! Proof in aster.log: one `[core:pads] Steam Controller sources: …` line when SDL opens one, `[core:pads] Steam copy filter
 //! on/off …` when the filter starts or stops, and one `[core:pads] dropped Steam's copy of <key> (<why>)` line per press it drops.
 
@@ -21,10 +27,14 @@ use std::collections::{HashMap, HashSet};
 
 /// dwExtraInfo on input Core sends itself (the Wii Remote's click, Core Control, the mute shortcut): never dropped.
 pub const CORE_INPUT_MARK: usize = 0x436F_7265; // "Core"
+/// Core 4.1.0: Aster 1.4.0 marks what it sends itself too (its mouse, its keyboard, the foreground key).
+pub fn ours(mark: usize) -> bool { mark == CORE_INPUT_MARK || mark == crate::steam_keys::OURS }
 /// A Steam key or click is the same press as a change of the controller SDL saw up to this long before it.
 pub const PAIR_MS: u64 = 150;
 /// A Steam key or click that arrived before SDL saw the change waits this long for it (SDL is polled every 8 to 12 ms).
 pub const WAIT_MS: u64 = 50;
+/// Core 4.1.0: pointer moves and the wheel are Steam's up to this long after the controller was last touched: a trackpad swipe rolls on.
+pub const ROLL_MS: u64 = 2_500;
 /// The unassigned key Aster sends to take the foreground (guide.rs, launcher.rs): always passes.
 const FOREGROUND_KEY: u32 = 0xE8;
 
@@ -54,6 +64,8 @@ pub struct Context {
     /// Core 3.1.0 (T5): the window in front is one of Core's own web windows (the Steam store window, a sign-in), where
     /// the controller drives a web page as a pointer and Steam's trackpad clicks are wanted (Steam's age check).
     pub web_window: bool,
+    /// Core 4.1.0: a game is in front that must not hear Steam's copy of this controller (`guarded`).
+    pub guard: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +78,8 @@ pub enum Why {
     Held,
     /// The release of a key or click whose press was dropped.
     Release,
+    /// Core 4.1.0: a pointer move or the wheel, while the controller is in use.
+    Pointer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +93,16 @@ pub fn steam_copy_possible(input: Input, ctx: &Context) -> bool {
         Input::Click { down, .. } => down && !ctx.web_window,
         Input::Wheel | Input::Move => false,
     };
-    pressed && ctx.injected && !ctx.core_mark && ctx.core_front && ctx.controller_open && ctx.steam_running
+    pressed && ctx.injected && !ctx.core_mark && (ctx.core_front || ctx.guard) && ctx.controller_open && ctx.steam_running
+}
+
+/// Pure (Core 4.1.0): whether a game in front is kept from Steam's copy. `on_monitor`: a Steam Controller is on the monitor.
+/// `core_control`: the game in front runs through Core Control.
+pub fn guarded(on_monitor: bool, core_control: bool) -> bool { on_monitor || core_control }
+
+/// Pure (Core 4.1.0): Steam's pointer over a guarded game. `used`: when the controller was last touched.
+pub fn steam_pointer(ctx: &Context, now: u64, used: Option<u64>) -> bool {
+    ctx.guard && ctx.injected && !ctx.core_mark && ctx.controller_open && ctx.steam_running && used.is_some_and(|at| now.saturating_sub(at) <= ROLL_MS)
 }
 
 /// The filter's memory: which keys and buttons it dropped the press of, so their repeats and releases go too.
@@ -213,7 +236,7 @@ pub fn drop_line(input: Input, why: Why) -> Option<String> {
     let why = match why {
         Why::After(ms) => format!("Core read the pad {ms} ms before it"),
         Why::Before(ms) => format!("it came first, Core read the pad {ms} ms later"),
-        Why::Held | Why::Release => return None,
+        Why::Held | Why::Release | Why::Pointer => return None,
     };
     Some(format!("[core:pads] dropped Steam's copy of {what} ({why})"))
 }
@@ -226,13 +249,26 @@ pub fn sources_line(pads: &[Sample], steam_running: bool) -> String {
         while Core is in front (Steam {})", via.join(", "), if steam_running { "running" } else { "not running now" })
 }
 
-/// Called by the controller loop (guide.rs) every time round with each open Steam Controller.
-pub fn sample(tracker: &mut Tracker, pads: &[Sample]) {
+/// Called by the controller loop (guide.rs) every time round with each open Steam Controller. Core 4.1.0: `touched` is whether a
+/// finger is on one of its trackpads and `core_control` whether the game in front runs through Core Control.
+pub fn sample(tracker: &mut Tracker, pads: &[Sample], touched: bool, core_control: bool) {
     let change = tracker.sample(pads);
     #[cfg(windows)]
-    filter::note(change, pads);
+    {
+        let on_monitor = pads.iter().any(|(id, ..)| crate::eternal::control::screens::on_monitor(*id));
+        filter::guard(guarded(on_monitor, core_control), touched || pads.iter().any(|(_, buttons, axes, _)| signature(*buttons, *axes) != 0));
+        filter::note(change, pads);
+    }
     #[cfg(not(windows))]
-    let _ = change;
+    let _ = (change, touched, core_control);
+}
+
+/// Core 4.1.0: whether Steam's keys, clicks and pointer are kept from the game in front now (screens.rs says so in the log).
+pub fn guarding() -> bool {
+    #[cfg(windows)]
+    { filter::guarding() }
+    #[cfg(not(windows))]
+    { false }
 }
 
 #[cfg(windows)]
@@ -254,6 +290,17 @@ mod filter {
     /// When SDL last saw a Steam Controller change (crate::guide::uptime_ms), 0 for never.
     static ACTIVITY: AtomicU64 = AtomicU64::new(0);
     static THREAD: AtomicU32 = AtomicU32::new(0);
+    /// Core 4.1.0: a game in front is kept from Steam's copy; when the controller was last touched; whether its first dropped
+    /// pointer move has been said.
+    static GUARD: AtomicBool = AtomicBool::new(false);
+    static USED: AtomicU64 = AtomicU64::new(0);
+    static POINTER_SAID: AtomicBool = AtomicBool::new(false);
+    pub(super) fn guard(on: bool, used: bool) {
+        if used { USED.store(now(), Ordering::Release); }
+        if GUARD.swap(on, Ordering::AcqRel) != on { POINTER_SAID.store(false, Ordering::Release); }
+    }
+    pub(super) fn guarding() -> bool { GUARD.load(Ordering::Acquire) && OPEN.load(Ordering::Acquire) && STEAM.load(Ordering::Acquire) }
+    fn used() -> Option<u64> { match USED.load(Ordering::Acquire) { 0 => None, at => Some(at) } }
     enum Note { Line(String), CheckSteam }
     static NOTES: OnceLock<mpsc::Sender<Note>> = OnceLock::new();
     thread_local! { static GATE: RefCell<Gate> = RefCell::new(Gate::default()); }
@@ -354,11 +401,17 @@ mod filter {
             steam_running: STEAM.load(Ordering::Acquire),
             injected,
             core_mark: marked,
+            guard: GUARD.load(Ordering::Acquire),
             // Core 3.1.0 (T5): only for an injected click, only when a Core web window (login_window's list) is in front.
             web_window: clicked && injected && crate::login_window::owns(unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }),
         };
         if ctx.web_window && ctx.core_front && ctx.controller_open && ctx.steam_running && !marked {
             say("[core:pads] a click in Core's web window passed (Steam's trackpad and triggers click there)".into());
+        }
+        if matches!(input, Input::Move | Input::Wheel) {
+            if !steam_pointer(&ctx, at, used()) { return false; }
+            if !POINTER_SAID.swap(true, Ordering::AcqRel) { say("[core:pads] Steam's pointer is kept from the game while the controller is in use".into()); }
+            return true;
         }
         GATE.with(|gate| {
             let mut gate = gate.borrow_mut();
@@ -383,14 +436,14 @@ mod filter {
         if code == 0 {
             let event = &*(lparam as *const KBDLLHOOKSTRUCT);
             let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-            if judge(Input::Key { vk: event.vkCode, down }, event.flags & LLKHF_INJECTED != 0, event.dwExtraInfo == CORE_INPUT_MARK) { return 1; }
+            if judge(Input::Key { vk: event.vkCode, down }, event.flags & LLKHF_INJECTED != 0, ours(event.dwExtraInfo)) { return 1; }
         }
         CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
     }
 
     unsafe extern "system" fn mouse(code: i32, wparam: usize, lparam: isize) -> isize {
         let message = wparam as u32;
-        if code == 0 && message != WM_MOUSEMOVE {
+        if code == 0 && (message != WM_MOUSEMOVE || GUARD.load(Ordering::Acquire)) {
             let event = &*(lparam as *const MSLLHOOKSTRUCT);
             let x = || if (event.mouseData >> 16) & 0xffff == 2 { Button::Forward } else { Button::Back };
             let input = match message {
@@ -399,10 +452,11 @@ mod filter {
                 WM_MBUTTONDOWN | WM_MBUTTONUP => Some(Input::Click { button: Button::Middle, down: message == WM_MBUTTONDOWN }),
                 WM_XBUTTONDOWN | WM_XBUTTONUP => Some(Input::Click { button: x(), down: message == WM_XBUTTONDOWN }),
                 WM_MOUSEWHEEL | WM_MOUSEHWHEEL => Some(Input::Wheel),
+                WM_MOUSEMOVE => Some(Input::Move),
                 _ => None,
             };
             if let Some(input) = input {
-                if judge(input, event.flags & LLMHF_INJECTED != 0, event.dwExtraInfo == CORE_INPUT_MARK) { return 1; }
+                if judge(input, event.flags & LLMHF_INJECTED != 0, ours(event.dwExtraInfo)) { return 1; }
             }
         }
         CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
@@ -413,9 +467,38 @@ mod filter {
 mod tests {
     use super::*;
 
-    const STEAM: Context = Context { core_front: true, controller_open: true, steam_running: true, injected: true, core_mark: false, web_window: false };
+    const STEAM: Context = Context { core_front: true, controller_open: true, steam_running: true, injected: true, core_mark: false, web_window: false, guard: false };
     const ENTER: Input = Input::Key { vk: 0x0D, down: true };
     const ENTER_UP: Input = Input::Key { vk: 0x0D, down: false };
+
+    /// The review's case: the controller on the monitor, a game in front on the TV.
+    const OVER_GAME: Context = Context { core_front: false, guard: true, ..STEAM };
+
+    #[test]
+    fn a_game_hears_none_of_steams_copy_while_the_controller_is_elsewhere() {
+        let mut gate = Gate::default();
+        assert!(matches!(gate.first_look(ENTER, &OVER_GAME, 1_000, Some(980)), Verdict::Drop(_)));
+        assert_eq!(gate.first_look(ENTER_UP, &OVER_GAME, 1_060, None), Verdict::Drop(Why::Release));
+        let click = Input::Click { button: Button::Left, down: true };
+        assert!(matches!(gate.first_look(click, &OVER_GAME, 1_000, Some(980)), Verdict::Drop(_)));
+        // The trackpad's pointer, and the roll after a swipe; not a second later than that.
+        assert!(steam_pointer(&OVER_GAME, 3_000, Some(1_000)));
+        assert!(!steam_pointer(&OVER_GAME, 9_000, Some(1_000)));
+        assert!(!steam_pointer(&OVER_GAME, 3_000, None), "the controller was never touched: a phone remote's pointer");
+        // A real mouse, and what Core sends itself, always pass.
+        assert!(!steam_pointer(&Context { injected: false, ..OVER_GAME }, 1_000, Some(1_000)));
+        assert!(!steam_pointer(&Context { core_mark: true, ..OVER_GAME }, 1_000, Some(1_000)));
+        // A Steam game on Steam's own layout, with the controller on the TV: as it always was.
+        let own = Context { guard: guarded(false, false), ..OVER_GAME };
+        assert!(!steam_copy_possible(ENTER, &own) && !steam_pointer(&own, 1_000, Some(1_000)));
+    }
+
+    #[test]
+    fn a_game_is_guarded_for_the_monitor_and_for_core_control() {
+        assert!(guarded(true, false) && guarded(false, true) && !guarded(false, false));
+        // Core's own mouse, typing and save-state keys carry a mark of Core's or Aster's, and pass.
+        assert!(ours(CORE_INPUT_MARK) && ours(crate::steam_keys::OURS) && !ours(0));
+    }
 
     #[test]
     fn steams_key_after_the_pad_sample_is_dropped() {

@@ -520,13 +520,18 @@ pub fn status() -> Status {
         if owed.files.iter().any(|q| q.file == file && q.written != hash(&text)) { quiet = false; }
     }
     let source = if files.is_empty() { "none" } else { source };
-    let active = crate::gaming_mode::active();
+    let active = kept_quiet();
     Status {
         steam_installed: true, steam_running: running, active, quiet: quiet && bound.is_empty(),
         waiting_for_steam: active && !bound.is_empty(),
         bound, source: source.into(),
     }
 }
+
+/// Core 4.1.0 (review of 4.0.1, item 2, "X still opens the keyboard"): Steam's Desktop layout stays quiet for as long as Core is
+/// his shell, the Windows desktop open included. It went back whenever Steam closed while the desktop was open, and then stayed
+/// back: Steam takes the quiet one only while closed.
+pub fn kept_quiet() -> bool { crate::gaming_mode::active() || crate::shell_mode::is_shell() }
 
 /// One check (home_keys.rs's 20 s watch calls it): quiet while Gaming Mode is on, his layout back when it's off. Steam's
 /// files only while Steam is closed.

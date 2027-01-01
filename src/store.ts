@@ -1612,6 +1612,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
   preparingLaunch = game.id;
   try {
     if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
+    if (isTauri && !(await import("./eternal/control/double/beforePlay").then((pads) => pads.padsBeforePlay(game)).catch(() => true))) return; // Core 4.1.0: anything else reading his controller (board M41Double)
     if (isTauri && !(await import("./eternal/saves/api").then((saves) => saves.savesBeforePlay(game)).catch(() => true))) return; // Core 3.1.0: a newer save comes down from RomM first (src/eternal/saves/)
     if (isTauri && !(await import("./eternal/adult/friends").then((friends) => friends.friendsBeforePlay(game)).catch(() => true))) return; // Core 3.5.0: an adult game kept from friends (src/eternal/adult/friends.ts)
   } finally { preparingLaunch = null; }

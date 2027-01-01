@@ -245,6 +245,7 @@ pub fn guide_pad_state() -> guide_pad_state::PadState {
 
 #[derive(Clone)]
 pub(crate) struct ConnectedPad {
+    pub(crate) sdl_id: u32, // Core 4.1.0: which pad it is, so Core's stand-in is known among them (eternal/emu_players.rs)
     pub(crate) guid: Option<[u8; 16]>,
     pub(crate) sdl_name: Option<String>,
     pub(crate) sdl_player: Option<u32>,
@@ -320,10 +321,13 @@ static PAD_EXPECTED: AtomicBool = AtomicBool::new(false);
 
 /// Wait for it, two seconds at most: whether it was seen.
 #[cfg(windows)]
-pub(crate) fn expect_pad(seen: impl Fn() -> bool) -> bool {
+pub(crate) fn expect_pad(seen: impl Fn() -> bool) -> bool { expect_pad_within(seen, std::time::Duration::from_secs(2)) }
+/// Core 4.1.0: the same with the caller's own limit (eternal/emu_players.rs waits up to four seconds for Core's stand-in).
+#[cfg(windows)]
+pub(crate) fn expect_pad_within(seen: impl Fn() -> bool, limit: std::time::Duration) -> bool {
     let at = std::time::Instant::now();
     PAD_EXPECTED.store(true, AtomicOrdering::Release);
-    while !seen() && at.elapsed() < std::time::Duration::from_secs(2) { std::thread::sleep(std::time::Duration::from_millis(10)); }
+    while !seen() && at.elapsed() < limit { std::thread::sleep(std::time::Duration::from_millis(10)); }
     PAD_EXPECTED.store(false, AtomicOrdering::Release);
     seen()
 }
@@ -345,7 +349,7 @@ fn arranged(mut pads: Vec<ConnectedPad>, wanted: EmulatorPads) -> Vec<ConnectedP
 #[test]
 fn the_xbox_pad_takes_the_place_of_the_steam_controller_only_once_it_is_there() {
     let pad = |name: &str, steam_controller| ConnectedPad {
-        guid: None, sdl_name: Some(name.into()), sdl_player: None, xinput_slot: None, playstation: false, steam_controller,
+        sdl_id: 0, guid: None, sdl_name: Some(name.into()), sdl_player: None, xinput_slot: None, playstation: false, steam_controller,
     };
     let order = |pads, wanted| arranged(pads, wanted).into_iter().filter_map(|pad| pad.sdl_name).collect::<Vec<_>>();
     let names = |pads| order(pads, EmulatorPads::Xbox);
@@ -370,6 +374,7 @@ fn the_steam_controller_is_named_as_an_emulators_sdl_names_it() {
 }
 
 pub(crate) fn connected_pads() -> Vec<ConnectedPad> {
+    if let Some(players) = crate::eternal::emu_players::players() { return players; } // Core 4.1.0: one list of players for an emulator being set up
     #[cfg(windows)]
     {
         let mut pads = CONNECTED_PADS.lock().map(|pads| pads.clone()).unwrap_or_default();
@@ -391,6 +396,8 @@ pub(crate) fn connected_pads() -> Vec<ConnectedPad> {
 /// The SDL GUID of the pad the player used last, among the connected ones.
 #[cfg(windows)]
 static ACTIVE_PAD_GUID: std::sync::Mutex<Option<[u8; 16]>> = std::sync::Mutex::new(None);
+#[cfg(windows)] // Core 4.1.0: Core Control asks which pad is in his hands
+pub(crate) fn active_pad_guid() -> Option<[u8; 16]> { *ACTIVE_PAD_GUID.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// Connected pads in connection order: every emulator gets the same players. Andrea, 17 Dec: the first pad
 /// connected is player 1, the next one player 2; when player 1 goes away, the others move up; a game started
@@ -1821,7 +1828,8 @@ mod native {
                             super::XBOX_BRIDGE_PAD.store(connected.iter().any(|(id, pad)| !own.contains(id) && pad.identity.becomes_xbox()), Ordering::Release);
                             connected.sort_by_key(|(id, _)| **id);
                             if let Ok(mut inventory) = super::CONNECTED_PADS.lock() {
-                                *inventory = connected.into_iter().map(|(_, pad)| super::ConnectedPad {
+                                *inventory = connected.into_iter().map(|(id, pad)| super::ConnectedPad {
+                                    sdl_id: *id, // Core 4.1.0
                                     guid: pad.guid,
                                     sdl_name: pad.sdl_name.clone(),
                                     sdl_player: pad_player.and_then(|read| read(pad.handle).try_into().ok()),
@@ -2594,7 +2602,9 @@ mod native {
                     .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
                         std::array::from_fn(|index| axis(pad.handle, index as c_int)),
                         crate::eternal::pads::driver_name(pad.guid.map_or(b'?', |guid| guid[14])))).collect();
-                crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads);
+                // Core 4.1.0: a finger on its trackpads, and whether the game in front runs through Core Control (that game never hears Steam's copy).
+                let touched = pads.values().any(|pad| pad.identity.steam_controller() && motion_reader.read(pad.handle, control_engine).touch.iter().any(|finger| finger.down));
+                crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads, touched, crate::eternal::control::plays_in_front(foreground_renderer));
                 // Core 3.4.0 (tour 12, board M34Dock; eternal/dock_pad.rs): a controller moved to the monitor (Home twice) drives
                 // the dock there, beside a game too; while the dock shows, Core's main page hears nothing from it.
                 crate::eternal::dock_pad::frame(&app, &mut dock_pads, Instant::now(), pads.iter()

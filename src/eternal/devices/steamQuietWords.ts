@@ -29,10 +29,11 @@ export function steamQuietRow(status: SteamQuietStatus | null): SteamQuietRow | 
   if (!status) return { detail: "Checking…", description: "", value: "Check", restart: false };
   if (!status.steamInstalled) return null;
   const always = "Steam's in-game notifications stay off and stray Steam pop-ups are hidden. A game's launch questions, keys and agreements still come through.";
-  if (!status.active) return { detail: "Only while Gaming Mode is on", description: always, value: "Check", restart: false };
+  if (!status.active && !status.owed.length) return { detail: "Only while Gaming Mode is on", description: always, value: "Restart Steam quietly", restart: true };
   if (!status.owed.length) return {
     detail: status.overlayWanted ? "Quiet: X stays Core's, Home is Core's, the overlay is on by your choice" : "Quiet: X stays Core's, Home is Core's, no Steam overlay",
-    description: always, value: "Check", restart: false };
+    // Core 4.1.0 (review of 4.0.1, item 2): always offered, so X can be put right by hand even when Core thinks nothing is owed.
+    description: `${always} If X still opens Steam's keyboard, restart Steam here.`, value: "Restart Steam quietly", restart: true };
   const what = owedWords(status.owed);
   if (status.blocked) return {
     detail: `${what} wait for a quiet moment: ${status.blocked}`,

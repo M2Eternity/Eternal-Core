@@ -1030,6 +1030,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     crate::eternal::display_probe::launching(&game.id); // Core 3.1.0 (A5): the display as the game starts, read only
     #[cfg(windows)]
     let emulator_pad = EmulatorPad::new(app, game);
+    #[cfg(windows)] // Core 4.1.0: Core Control's stand-in is there before the emulator's settings name its players (eternal/emu_players.rs)
+    let core_players = crate::eternal::emu_players::before(game);
     let mut resolved = crate::emulators::game_for_launch(app, game).map_err(|error| {
         crate::log::emulation("ERROR", "launch", &game.id, format_args!("[{}] preparation failed: {error}", crate::failure::Code::LaunchPreparationFailed));
         error
@@ -1340,6 +1342,7 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                         cmd.env("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
                     }
                     cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+                    if let Some(players) = core_players.as_ref() { cmd.envs(players.environment(Path::new(path))); } // Core 4.1.0
                     if emulator_pad.as_ref().is_some_and(|pad| pad.hides) {
                         const IGNORED: &str = "SDL_GAMECONTROLLER_IGNORE_DEVICES";
                         cmd.env(IGNORED, without_steam_controller(std::env::var(IGNORED).ok().as_deref()));
