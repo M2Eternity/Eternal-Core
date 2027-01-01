@@ -47,6 +47,17 @@ export interface EternalSettings {
   /** Core 1.3.0: per controller ("vendor:product", or "steam-input"), what each physical button does while
    *  moving around Core: button index (standard mapping) → Core action, or "none". Games aren't affected. */
   buttonMaps?: Record<string, Record<string, string>>;
+  /** Core 4.1.0 (board M41Menu): controllers whose map above rests (kept exactly, just not used): the same keys. */
+  buttonMapsOff?: string[];
+  /** Core 4.1.0 (boards M41Menu, M41New): the controllers Core knows, by control/menu/known.ts padId; null before its first look. */
+  knownPads?: import("./control/menu/known").KnownPads | null;
+  /** Core 4.1.0 (M41Menu): how he holds a Wii Remote in Core's menus. */
+  wiimoteHeld?: "upright" | "sideways";
+  /** Core 4.1.0 (M41Test): each console's last check of what its emulator hears. */
+  hearChecks?: Record<string, import("./control/menu/hearModel").HearCheck>;
+  /** Core 4.1.0 (M41Copy): the monitor's controller page lights up as he presses, and shows what the game calls each button. */
+  dockPadLive?: boolean;
+  dockPadNames?: boolean;
   /** Games that Core scales with Lossless Scaling when their window is in front (game ids). */
   losslessGames?: string[];
 
@@ -491,6 +502,12 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamBlacklistAdded: [],
   losslessGames: [],
   buttonMaps: {},
+  buttonMapsOff: [],
+  knownPads: null,
+  wiimoteHeld: "upright",
+  hearChecks: {},
+  dockPadLive: true,
+  dockPadNames: true,
 
   rommServerGames: true,
   liveTvFavourites: [],

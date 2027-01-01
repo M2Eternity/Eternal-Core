@@ -45,6 +45,8 @@ function keyOfPad(pad: { native?: NativePad; id?: string }): string | null {
 const ACTIONS = new Set<string>(REMAP_ACTIONS.map(([action]) => action));
 
 let maps: Record<string, Record<string, string>> = {};
+/** Core 4.1.0 (board M41Menu): maps he switched off; they stay exactly as he made them. */
+let resting: readonly string[] = [];
 type PadRef = { native?: NativePad; id?: string };
 /** Core 2.1.0: Core Control's profile for the pad, in the menus (src/eternal/control/uiRemap.ts). A map set here for a
  *  button wins over it, since it's made for the menus alone. */
@@ -55,16 +57,17 @@ function install() {
   setCoreRemap(any || profileRemap ? (pad, button) => {
     if (any) {
       const key = keyOfPad(pad);
-      const mapped = key ? maps[key]?.[String(button)] : undefined;
+      const mapped = key && !resting.includes(key) ? maps[key]?.[String(button)] : undefined;
       if (mapped !== undefined && ACTIONS.has(mapped)) return mapped === "none" ? null : mapped as Action;
     }
     return profileRemap?.(pad, button);
   } : null);
 }
 function apply() {
-  const next = eternalSettings().buttonMaps;
-  if (next === maps) return;
+  const { buttonMaps: next, buttonMapsOff } = eternalSettings();
+  if (next === maps && buttonMapsOff === resting) return;
   maps = next;
+  resting = buttonMapsOff;
   install();
 }
 

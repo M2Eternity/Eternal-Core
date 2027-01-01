@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { t } from "../../i18n";
 import { toast } from "../../store";
 import { useEternal } from "../settings";
-import { OptionsSheet, type SheetRow } from "../ui/OptionsSheet";
+import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { useControl, watchControl } from "./api";
+import { openControlPage } from "./open";
 import { padLabel, setPin, usePinSheet, type Pin } from "./pin";
 
 export function PinSheet() {
@@ -29,6 +30,8 @@ export function PinSheet() {
       run: () => choose({ key: pad.key, name: padLabel(pad), kind: pad.kind }) })),
     ...(pin && !here.some(isPinned) ? [{ id: "pin:off", label: pin.name, sub: t("Off now. Core asks before the game starts."), chosen: true, run: () => close() } satisfies SheetRow] : []),
   ];
-  return <OptionsSheet open={!!game} title={t("Controller")} context={game?.name} onClose={close} sections={[{ rows }]}
+  return <OptionsSheet open={!!game} title={t("Controller")} context={game?.name} onClose={close} sections={[{ rows }, { rows: [
+      // Core 4.1.0 (board M41Sees): what this game gets, and the one choice for it.
+      { id: "sees", label: t("What the game sees"), sub: t("Your controller, and what reaches the game"), icon: SHEET_ICONS.list, chevron: true, run: () => { const to = game; close(); if (to) openControlPage({ view: "sees", game: { id: to.id, name: to.name }, from: "game page" }); } }] }]}
     note={t("Off when you start? Core asks, then starts with the one you have.")} />;
 }

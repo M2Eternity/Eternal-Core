@@ -35,7 +35,7 @@ import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
 import { PadIcon } from "../pads/PadIcon"; // Core 3.1.0: his small controller icons on the pad strip
 import { useLivePads } from "./live";
-import { closeControlPage, useControlPage } from "./open";
+import { closeControlPage, goControl, useControlPage } from "./open";
 import { RemapList, type ListItem } from "./RemapList";
 import { CheckPage } from "./check/CheckPage";
 import { GuitarPage } from "./guitar/GuitarPage"; // Core 3.1.0: his CRKD Gibson guitar
@@ -135,6 +135,14 @@ export function ControlPage({ active }: { active: boolean }) {
   // On "More buttons" the drawing and the panel keep the control before it.
   const lastReal = useRef("a");
   if (chipAt && chipAt.id !== MORE) lastReal.current = chipAt.id;
+  // Core 4.1.0: opened from the menu on one control (a trackpad's row, Motion's full settings).
+  const wanted = useRef(options.control ?? null);
+  useEffect(() => {
+    if (!wanted.current || !pad) return;
+    const to = strip.findIndex((entry) => entry.id === wanted.current);
+    if (to >= 0) { setFocus(to); setZone("panel"); setRow(0); }
+    wanted.current = null;
+  }, [strip, pad]);
   const onMore = chipAt?.id === MORE;
   const control = onMore ? lastReal.current : chipAt?.id ?? "a";
   const overGame = options.from === "game page";
@@ -480,6 +488,11 @@ export function ControlPage({ active }: { active: boolean }) {
       run: () => setList({ title: t("Add a set"), items: SET_KINDS.map((entry) => ({ value: entry.id, label: t(entry.name) })), pick: (value) => { setList(null); addSet(value as "menus" | "driving" | "own"); } }) }] : []),
     ...(setAt > 0 ? [{ id: "editset", label: t("This set: {name}", { name: (base as ProfileM3 | null)?.sets?.[setAt - 1]?.name ?? "" }), sub: t("Name, picture, the button that switches to it"), icon: SHEET_ICONS.list, chevron: true,
       run: () => setM3({ sheet: "set" }) }] : []),
+    // Core 4.1.0: the pages of the one menu (control/menu/), for the game this page is about.
+    ...(game ? [{ id: "sees", label: t("What the game sees"), sub: t("Your controller, and what {game} gets", { game: game.name }), icon: SHEET_ICONS.list, chevron: true, run: () => goControl("sees", { pad: pad?.key ?? null, game }, { pad: pad?.key ?? null, game }) }] : []),
+    ...(pad && !def.noTuning ? [{ id: "copy", label: t("Copy a layout"), sub: t("From another controller of yours"), icon: SHEET_ICONS.list, chevron: true, run: () => goControl("copy", { pad: pad.key, kind, game }, { pad: pad.key, game }) }] : []),
+    ...(pad && capabilities(kind).gyro ? [{ id: "motion", label: t("Motion by name"), sub: t("Casual, Standard or Expert"), icon: SHEET_ICONS.list, chevron: true, run: () => goControl("motion", { pad: pad.key, kind, game }, { pad: pad.key, game }) }] : []),
+    ...(options.from === "game page" || options.game ? [{ id: "menu", label: t("Your controllers"), sub: t("Every controller and its settings"), icon: SHEET_ICONS.list, chevron: true, run: () => goControl("menu", { pad: pad?.key ?? null, game: null }, { pad: pad?.key ?? null, game }) }] : []),
     ...(game ? [{ id: "select", label: t("Holding Select"), sub: selectToGame ? t("Goes to {game}. Jarvis is Home + Select here", { game: game.name }) : t("Calls Jarvis, in this game too"),
       icon: SHEET_ICONS.list, value: selectToGame ? t("The game") : t("Jarvis"), run: () => { toggleSelect(); return "stay" as const; } }] : []),
   ];
@@ -551,7 +564,7 @@ export function ControlPage({ active }: { active: boolean }) {
     {!overGame && <CoreStarfield />}
     <AskPadSheet ask={ask} active={active && !tester} />
     {guitar && pad && !tester ? <GuitarPage active={active} pad={pad} pads={pads} onPickPad={(key) => { setPadKey(key); setFocus(0); }} overGame={overGame} />
-      : tester ? <CheckPage padKey={pad?.key} onLeave={() => setTester(false)} active={active} /> : <>
+      : tester ? <CheckPage padKey={pad?.key} onLeave={() => { if (options.tester) closeControlPage(); else setTester(false); }} active={active} /> : <>
       <div className="core-ctl-top">
         <h1>{t("Core Control")}</h1>
         {pads.length > 1 && <PadStrip pads={pads} shown={pad?.key} focused={zone === "pads"} onPick={(key) => { setPadKey(key); setFocus(0); }} />}

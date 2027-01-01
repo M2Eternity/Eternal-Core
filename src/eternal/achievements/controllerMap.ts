@@ -9,7 +9,22 @@ export type MapSide = "left" | "right";
 export type MapLine = { control: string; label: string; name: string; side: MapSide; spot: [number, number] | null };
 export type MapPicture = { src: string; w: number; h: number };
 /** What the monitor's Controller page gets on its channel ("core-dock-controller"). */
-export type ControllerData = { gameName: string; picture: MapPicture | null; lines: MapLine[] };
+export type ControllerData = { gameName: string; picture: MapPicture | null; lines: MapLine[];
+  /** Core 4.1.0 (board M41Copy): what he presses now, each at its place on the picture; null while the map stands still. */
+  pressed?: { control: string; spot: [number, number] | null }[] | null;
+  /** 4.1.0: he hid the game's names, so the page doesn't say they're missing. */
+  namesOff?: boolean };
+/** Pure (4.1.0): what the map lights for a live reading: an arm of the D-pad lights the D-pad's line when the game names it as one. */
+export function pressedNow(on: ReadonlySet<string>, lines: readonly MapLine[], spotOf: (control: string) => [number, number] | null): { control: string; spot: [number, number] | null }[] {
+  const whole = lines.some((line) => line.control === "dpad");
+  const out = new Map<string, [number, number] | null>();
+  for (const control of [...on].sort()) {
+    if (control === "dpad" || control === "home" || control === "capture") continue;
+    const arm = ["up", "down", "left", "right"].includes(control);
+    out.set(arm && whole ? "dpad" : control, spotOf(control));
+  }
+  return [...out].map(([control, spot]) => ({ control, spot }));
+}
 
 /** Each side's controls, in the drawing's order (top to bottom); a side shows MAX_PER_SIDE at most. */
 const LEFT = ["lt", "lb", "dpad", "up", "down", "left", "right", "ls", "l3", "view", "l4", "l5"] as const;

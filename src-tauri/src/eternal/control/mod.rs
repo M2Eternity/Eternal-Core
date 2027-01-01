@@ -25,6 +25,8 @@ pub mod hidhide;
 pub mod inject;
 pub mod model;
 pub mod shown; // Core 4.1.0: what a game sees, and the real controller for emulators where it brings more
+pub mod hears; // Core 4.1.0: what the game gets, for the check of each console's emulator
+mod hears_read;
 pub mod double; // Core 4.1.0: presses that would count twice, looked for just before a game starts
 pub mod steam;
 pub mod store;

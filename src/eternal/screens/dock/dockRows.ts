@@ -45,6 +45,7 @@ export function dockSection(): PanelSection {
 }
 
 type SettingsRow = { kind: "group"; label: string }
+  | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
   | { kind: "button"; id: string; label: string; description: string; run: () => void;
       choices: { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void; display?: string } };
 
@@ -65,5 +66,8 @@ export function dockSettingsRows(): SettingsRow[] {
     row("dockNews", "core-dock-news", "News on the monitor", "Messages, achievements and hints share one strip along the foot", NEWS_CHOICES, NEWS_WORDS),
     row("dockChat", "core-dock-chat", "Chat on the monitor", "Other chat is only a dot on Friends", CHAT_CHOICES, CHAT_WORDS),
     row("dockFirstPage", "core-dock-first", "First page in a game", "What the monitor shows when a game starts", FIRST_CHOICES, FIRST_WORDS),
+    // Core 4.1.0 (board M41Copy): the controller's page on the monitor.
+    { kind: "toggle", id: "core-dock-pad-live", label: t("Your controller live on the monitor"), detail: t("Each press lights up on its page. Off: the map stands still"), value: settings.dockPadLive, set: (dockPadLive) => save({ dockPadLive }) },
+    { kind: "toggle", id: "core-dock-pad-names", label: t("Names of the actions"), detail: t("Only where the game gives them"), value: settings.dockPadNames, set: (dockPadNames) => save({ dockPadNames }) },
   ];
 }

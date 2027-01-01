@@ -11,6 +11,7 @@ import { watchControlNotices } from "./notices"; // Core 4.1.0: what Core Contro
 import { watchControlRoute } from "./open";
 import { watchMenuProfiles } from "./uiRemap";
 import { watchJarvisOverGame } from "./gyro/jarvisHud"; // Core 3.0.0: Jarvis over a game (board M3Jarvis)
+import { watchKnownPads } from "./menu/watchKnown"; // Core 4.1.0: the controllers Core knows, and a new one's three steps
 import { watchGuitarKeyboard } from "./guitar/keyboard"; // Core 3.1.0: the guitar's dial on 9
 
 export function watchCoreControl() {
@@ -20,6 +21,7 @@ export function watchCoreControl() {
   watchJarvisOverGame();
   watchGuitarKeyboard();
   watchControlNotices();
+  watchKnownPads();
   let sent: boolean | null = null;
   let buzz: boolean | null = null;
   const sync = () => {
