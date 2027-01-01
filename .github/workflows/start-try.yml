@@ -1,0 +1,24 @@
+name: Start try
+on:
+  push:
+    branches: [build/4.0.1-start]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 3.5.0, run: 52495684729 }
+          - { version: 4.0.0, run: 52700684754 }
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download ${{ matrix.run }} --repo "$GITHUB_REPOSITORY" --dir got
+      - shell: pwsh
+        run: ./scripts/eternal/start_check.ps1 -Msi (Get-ChildItem got -Recurse -Filter *.msi | Select-Object -First 1).FullName -Version ${{ matrix.version }}
