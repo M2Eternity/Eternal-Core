@@ -53,7 +53,9 @@ pub enum Scope {
     #[default]
     All,
     /// An emulated game on automatic: every one but this real one (by its USB ids) and the pads that read as Xbox pads already.
-    Emulated { real: Option<(u16, u16)> },
+    /// `xbox` (after Core 4.1.0): those too, so that a controller moved to the monitor leaves the game. An emulator that has
+    /// the real one open goes on hearing it whatever Core hides then (his 4.1.0 log of 1 Jan: an Xbox controller in RetroArch).
+    Emulated { real: Option<(u16, u16)>, xbox: bool },
 }
 
 impl Scope {
@@ -61,22 +63,29 @@ impl Scope {
     pub fn takes(&self, pad: &LivePad) -> bool {
         match self {
             Scope::All => true,
-            Scope::Emulated { real } => pad.kind != "guitar" && !Hand::of(pad).xbox && *real != Some((pad.vendor, pad.product)),
+            Scope::Emulated { real, xbox } => pad.kind != "guitar" && (*xbox || !Hand::of(pad).xbox) && *real != Some((pad.vendor, pad.product)),
         }
     }
 }
 
 /// Pure: the scope of a session. `all`: a PC game, or his own Core Control or Xbox only choice. `layout`: he set a Core layout
-/// for this game and this kind of controller, which only works through Core.
-pub fn scope(all: bool, platform: &str, hand: Option<Hand>, layout: bool) -> Scope {
+/// for this game and this kind of controller, which only works through Core. `xbox`: Xbox pads play through Core too (`locks`).
+pub fn scope(all: bool, platform: &str, hand: Option<Hand>, layout: bool, xbox: bool) -> Scope {
     if all { return Scope::All; }
-    Scope::Emulated { real: hand.filter(|hand| !layout && !gains(platform, hand).is_empty()).map(|hand| (hand.vendor, hand.product)) }
+    Scope::Emulated { real: hand.filter(|hand| !layout && !gains(platform, hand).is_empty()).map(|hand| (hand.vendor, hand.product)), xbox }
 }
+
+/// Pure (after Core 4.1.0): whether Xbox pads play an emulated game through Core: with the monitor there, so that Home twice
+/// takes them off the game. Not in the emulators that always read the first Xbox slot, which the real one may keep.
+pub fn locks(monitor: bool, emulator: Option<&str>) -> bool { monitor && emulator.is_some_and(|preset| !matches!(preset, "xenia" | "ppsspp" | "mesen")) }
 
 /// Pure (review): the scope of a game started while others wait suspended: everything they take is hidden already, so it plays
 /// through Core here too. The same scope as theirs, or nobody waiting: its own.
 pub fn beside<'a>(own: Scope, others: impl Iterator<Item = &'a Scope>) -> Scope {
-    others.fold(own, |own, other| if own == *other { own } else if own == Scope::All || *other == Scope::All { Scope::All } else { Scope::Emulated { real: None } })
+    others.fold(own, |own, other| if own == *other { own } else if own == Scope::All || *other == Scope::All { Scope::All } else {
+        let xbox = [&own, other].iter().any(|scope| matches!(scope, Scope::Emulated { xbox: true, .. }));
+        Scope::Emulated { real: None, xbox }
+    })
 }
 
 // ——— His choice, kept per game ———
@@ -132,7 +141,7 @@ pub struct ShownAs {
 }
 
 /// Pure: the page's answer. `mode`: what Core Control does with the game ("core", "steam", "direct") and its reason.
-pub fn shown(hand: Option<(Hand, &str)>, platform: Option<&str>, mode: &str, mode_reason: Option<&str>, xbox_only: bool, layout: bool) -> ShownAs {
+pub fn shown(hand: Option<(Hand, &str)>, platform: Option<&str>, mode: &str, mode_reason: Option<&str>, xbox_only: bool, layout: bool, locks: bool) -> ShownAs {
     let label = |hand: &Option<(Hand, &str)>| hand.map(|(hand, label)| Shape { kind: hand.kind.into(), label: label.into() });
     let in_hands = label(&hand);
     if mode_reason == Some(ANTI_CHEAT) {
@@ -144,9 +153,9 @@ pub fn shown(hand: Option<(Hand, &str)>, platform: Option<&str>, mode: &str, mod
         return ShownAs { in_game: in_hands.clone(), in_hands, choices: if mode_reason.is_none() { offered() } else { Vec::new() },
             choice: choice.into(), reason: mode_reason.map(str::to_owned), gains: Vec::new() };
     }
-    let scope = scope(platform.is_none() || xbox_only, platform.unwrap_or_default(), hand.map(|(hand, _)| hand), layout);
+    let scope = scope(platform.is_none() || xbox_only, platform.unwrap_or_default(), hand.map(|(hand, _)| hand), layout, locks);
     let real = match (&scope, hand) {
-        (Scope::Emulated { real }, Some((hand, _))) => hand.xbox || *real == Some((hand.vendor, hand.product)),
+        (Scope::Emulated { real, xbox }, Some((hand, _))) => hand.xbox && !xbox || *real == Some((hand.vendor, hand.product)),
         _ => false,
     };
     let gains = match (real, platform, hand) {
@@ -157,6 +166,8 @@ pub fn shown(hand: Option<(Hand, &str)>, platform: Option<&str>, mode: &str, mod
     };
     let reason = if layout && platform.is_some() && !xbox_only && hand.is_some_and(|(hand, _)| !self::gains(platform.unwrap_or_default(), &hand).is_empty()) {
         Some("Your own layout for this game plays through Core".to_owned())
+    } else if locks && !real && platform.is_some() && !xbox_only && hand.is_some_and(|(hand, _)| hand.xbox) {
+        Some("Through Core, so it leaves the game when you move it to the monitor".to_owned())
     } else { None };
     ShownAs { in_game: if real { in_hands.clone() } else { Some(Shape { kind: "xbox".into(), label: "Xbox controller".into() }) },
         in_hands, choices: offered(), choice: choice.into(), reason, gains }
@@ -172,7 +183,8 @@ pub async fn control_shown_as(game: GameRef) -> Option<ShownAs> {
         let hand = hands.map(|pad| (Hand::of(pad), crate::eternal::pads::identify(pad.vendor, pad.product, &pad.name).label));
         let layout = hands.is_some_and(|pad| super::store::own_layout(&game.id, pad.kind));
         let platform = game.emulation_platform.as_deref().map(str::to_ascii_lowercase);
-        shown(hand, platform.as_deref(), &mode.mode, mode.reason.as_deref(), xbox_only(&game.id), layout)
+        let locks = platform.is_some() && locks(crate::eternal::two_screens::present(), super::emulator_preset(&game.source_id).as_deref());
+        shown(hand, platform.as_deref(), &mode.mode, mode.reason.as_deref(), xbox_only(&game.id), layout, locks)
     }).await.ok()
 }
 
@@ -200,17 +212,17 @@ mod tests {
         for (platform, hand) in [("ps2", DUALSENSE), ("switch", STEAM), ("switch", GAMECUBE), ("gc", DUALSENSE), ("n64", GAMECUBE), ("switch", XBOX)] {
             assert!(gains(platform, &hand).is_empty(), "{platform} {hand:?}");
         }
-        assert_eq!(scope(false, "switch", Some(DUALSENSE), false), Scope::Emulated { real: Some((0x054c, 0x0ce6)) });
+        assert_eq!(scope(false, "switch", Some(DUALSENSE), false, false), Scope::Emulated { real: Some((0x054c, 0x0ce6)), xbox: false });
         // His own layout for the game, his "Xbox controller only", or nothing to gain: through Core.
-        assert_eq!(scope(false, "switch", Some(DUALSENSE), true), Scope::Emulated { real: None });
-        assert_eq!(scope(true, "switch", Some(DUALSENSE), false), Scope::All);
-        assert_eq!(scope(false, "ps2", Some(DUALSENSE), false), Scope::Emulated { real: None });
-        assert_eq!(scope(false, "switch", None, false), Scope::Emulated { real: None });
+        assert_eq!(scope(false, "switch", Some(DUALSENSE), true, false), Scope::Emulated { real: None, xbox: false });
+        assert_eq!(scope(true, "switch", Some(DUALSENSE), false, false), Scope::All);
+        assert_eq!(scope(false, "ps2", Some(DUALSENSE), false, false), Scope::Emulated { real: None, xbox: false });
+        assert_eq!(scope(false, "switch", None, false, false), Scope::Emulated { real: None, xbox: false });
     }
 
     #[test]
     fn a_game_beside_a_waiting_one_gets_what_really_reaches_it() {
-        let (real, none) = (Scope::Emulated { real: Some((0x054c, 0x0ce6)) }, Scope::Emulated { real: None });
+        let (real, none) = (Scope::Emulated { real: Some((0x054c, 0x0ce6)), xbox: false }, Scope::Emulated { real: None, xbox: false });
         // A PS2 game waits with the DualSense hidden; the Switch game after it can't have the real one.
         assert_eq!(beside(real.clone(), [&none].into_iter()), none);
         assert_eq!(beside(none.clone(), [&Scope::All].into_iter()), Scope::All);
@@ -224,38 +236,52 @@ mod tests {
             product: hand.product, buttons: 0, axes: [0; 6], motion: Default::default() };
         let (dualsense, steam, xbox) = (pad(DUALSENSE, "050000004c050000e60c000000006800"), pad(STEAM, "03000000de2800000413000000006800"),
             pad(XBOX, "030000005e040000130b000000007801"));
-        let with_motion = scope(false, "switch", Some(DUALSENSE), false);
+        let with_motion = scope(false, "switch", Some(DUALSENSE), false, false);
         assert!(!with_motion.takes(&dualsense) && with_motion.takes(&steam) && !with_motion.takes(&xbox));
-        let plain = scope(false, "ps2", Some(DUALSENSE), false);
+        let plain = scope(false, "ps2", Some(DUALSENSE), false, false);
         assert!(plain.takes(&dualsense) && plain.takes(&steam) && !plain.takes(&xbox), "an Xbox pad needs no stand-in");
         assert!(Scope::All.takes(&xbox));
         // An arcade stick that comes in on an Xbox slot is one too.
         let mut arcade = pad(Hand { kind: "arcade", ..XBOX }, "030000005e040000ff02000000007801");
         arcade.kind = "arcade";
         assert!(!plain.takes(&arcade));
+        // With the monitor there, Xbox pads go through Core too; the one with motion still goes in as it is.
+        let locked = scope(false, "switch", Some(DUALSENSE), false, true);
+        assert!(locked.takes(&xbox) && locked.takes(&arcade) && !locked.takes(&dualsense));
+        assert_eq!(beside(plain, [&locked].into_iter()), Scope::Emulated { real: None, xbox: true });
+    }
+
+    #[test]
+    fn xbox_pads_go_through_core_only_beside_the_monitor() {
+        assert!(locks(true, Some("retroarch")) && locks(true, Some("cemu")));
+        assert!(!locks(false, Some("retroarch")), "no monitor: as before");
+        for first_slot in ["xenia", "ppsspp", "mesen"] { assert!(!locks(true, Some(first_slot))); }
+        assert!(!locks(true, None));
+        let page = shown(Some((XBOX, "Xbox Series X Controller")), Some("nes"), "core", None, false, false, true);
+        assert!(page.in_game.unwrap().label == "Xbox controller" && page.reason.unwrap().contains("the monitor"));
     }
 
     #[test]
     fn the_page_says_what_the_game_gets() {
-        let real = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, false, false);
+        let real = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, false, false, false);
         assert_eq!((real.in_game.as_ref().unwrap().kind.as_str(), real.gains.clone()), ("dualsense", vec!["motion"]));
-        let own = shown(Some((DUALSENSE, "DualSense")), Some("ps2"), "core", None, false, false);
+        let own = shown(Some((DUALSENSE, "DualSense")), Some("ps2"), "core", None, false, false, false);
         assert_eq!(own.in_game.as_ref().unwrap().kind, "xbox");
         assert!(own.gains.is_empty() && own.reason.is_none());
-        let his = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, true, false);
+        let his = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, true, false, false);
         assert_eq!((his.choice.as_str(), his.in_game.unwrap().kind.as_str()), ("xbox", "xbox"));
-        let layout = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, false, true);
+        let layout = shown(Some((DUALSENSE, "DualSense")), Some("switch"), "core", None, false, true, false);
         assert_eq!((layout.in_game.unwrap().kind.as_str(), layout.reason.is_some()), ("xbox", true));
-        let steam = shown(Some((STEAM, "Steam Controller")), Some("switch"), "core", None, false, false);
+        let steam = shown(Some((STEAM, "Steam Controller")), Some("switch"), "core", None, false, false, false);
         assert_eq!((steam.in_game.unwrap().kind.as_str(), steam.gains), ("xbox", vec!["motion"]));
-        let pc = shown(Some((DUALSENSE, "DualSense")), None, "core", None, false, false);
+        let pc = shown(Some((DUALSENSE, "DualSense")), None, "core", None, false, false, false);
         assert_eq!(pc.in_game.unwrap().kind, "xbox");
-        assert!(shown(None, None, "core", None, false, false).in_hands.is_none());
+        assert!(shown(None, None, "core", None, false, false, false).in_hands.is_none());
     }
 
     #[test]
     fn nothing_to_choose_with_anti_cheat_and_no_untried_shapes_anywhere() {
-        let guarded = shown(Some((DUALSENSE, "DualSense")), None, "direct", Some(ANTI_CHEAT), false, false);
+        let guarded = shown(Some((DUALSENSE, "DualSense")), None, "direct", Some(ANTI_CHEAT), false, false, false);
         assert!(guarded.choices.is_empty() && guarded.reason.unwrap().contains("anti-cheat"));
         assert_eq!(guarded.in_game.unwrap().kind, "dualsense");
         assert!(!PAD_SHAPES_READY);

@@ -1845,3 +1845,6 @@ Control's menu), [devices](core-4.1.0/devices.md) (the remote, DualSense sound, 
   game ends, and What emulators hear: command `control_last_games`). Before it the stand-in stayed at rest in every emulator.
 - `control/held.rs`: a Steam Controller on the monitor is kept from a game on Steam's own layout, by asking Steam
   (`steam://forceinputappid`). `screens.rs` `hearing` no longer says "unplugged" of a game that already has a controller open.
+- `control/mod.rs` `with_console`: a launch knows its console before the emulator's settings are written, so `emu_players.rs`
+  `before` (4.1.0's list of players) runs at all. `control/shown.rs` `locks`: with the monitor there, Xbox pads play emulated
+  games through Core too, so Home twice takes them off the game (not in Xenia, PPSSPP and Mesen, which read the first Xbox slot).

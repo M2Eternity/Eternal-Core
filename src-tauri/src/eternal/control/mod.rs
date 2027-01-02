@@ -478,6 +478,28 @@ pub fn has_session(game_id: &str) -> bool {
     RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).sessions.contains_key(game_id)
 }
 
+/// After Core 4.1.0: the game as its launch needs it. The library Core remembers holds an emulated game without its console
+/// (Aster's own achievement_events.rs says so), so at his PC everything 4.1.0 does before an emulator's settings are written
+/// (emu_players.rs `before`) took each of his games for a PC game and did nothing: his 4.1.0 log has no "players" line.
+#[cfg(windows)]
+pub fn with_console(game: &crate::model::Game) -> crate::model::Game {
+    let mut game = game.clone();
+    if game.emulation_platform.is_some() || game.source != "custom" || !game.source_id.starts_with("emu-") { return game; }
+    let Some(state) = APP.get().and_then(|app| app.try_state::<crate::store::AppState>()) else { return game };
+    let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(entry) = user.custom.iter().find(|entry| entry.id == game.source_id) {
+        game.emulation_platform = crate::emulators::game_emulation_platform(entry, &user.settings).map(str::to_owned);
+    }
+    drop(user);
+    game
+}
+/// The emulator an emulated game plays with (Aster's preset name).
+#[cfg(windows)]
+fn emulator_preset(source_id: &str) -> Option<String> {
+    let game = crate::model::Game::new("custom", source_id, "", crate::model::Launch::Uri { uri: String::new() });
+    crate::emulators::steam_controller_in(APP.get()?, &game).map(|(preset, _)| preset)
+}
+
 fn reference(game: &crate::model::Game) -> GameRef {
     GameRef { id: game.id.clone(), name: game.name.clone(), source: game.source.clone(),
         source_id: game.source_id.clone(), emulation_platform: game.emulation_platform.clone() }
@@ -543,8 +565,8 @@ pub fn give_real(ids: (u16, u16)) -> bool {
     let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
     if runtime.sessions.len() != 1 { return false; }
     let Some((id, session)) = runtime.sessions.iter_mut().next() else { return false };
-    if !session.early || session.scope != (shown::Scope::Emulated { real: None }) || kind.is_none_or(|kind| store::own_layout(id, kind)) { return false; }
-    session.scope = shown::Scope::Emulated { real: Some(ids) };
+    if !session.early || !matches!(session.scope, shown::Scope::Emulated { real: None, .. }) || kind.is_none_or(|kind| store::own_layout(id, kind)) { return false; }
+    session.scope = shown::Scope::Emulated { real: Some(ids), xbox: matches!(session.scope, shown::Scope::Emulated { xbox: true, .. }) };
     session.pin = None;
     runtime.players.clear();
     (runtime.unclaimed, runtime.lead) = (0, false);
@@ -620,18 +642,20 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     let hands = in_his_hands(&sources, &game.id).cloned();
     let platform = game.emulation_platform.as_deref().unwrap_or_default().to_ascii_lowercase();
     let scope = shown::scope(!emulated || mode.chosen.as_deref() == Some("core") || shown::xbox_only(&game.id), &platform,
-        hands.as_ref().map(shown::Hand::of), hands.as_ref().is_some_and(|pad| store::own_layout(&game.id, pad.kind)));
+        hands.as_ref().map(shown::Hand::of), hands.as_ref().is_some_and(|pad| store::own_layout(&game.id, pad.kind)),
+        emulated && shown::locks(super::two_screens::present(), emulator_preset(&game.source_id).as_deref()));
     // Core 4.1.0 (review): a game that waits suspended keeps its controllers hidden, so this one is set up for what really reaches
     // it, and stays so when the other one ends.
     let scope = shown::beside(scope, RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).sessions.iter().filter(|(id, _)| **id != game.id).map(|(_, session)| &session.scope));
     let pin = hands.as_ref().filter(|pad| scope.takes(pad) && pinned(&game.id).and_then(|pin| pin.pad(&sources).map(|found| found.id)) == Some(pad.id)).map(|pad| pad.key.clone());
-    if let shown::Scope::Emulated { real } = &scope {
+    if let shown::Scope::Emulated { real, xbox } = &scope {
         if !sources.iter().any(|pad| plays(pad) && scope.takes(pad)) {
             crate::log::info(&format!("[core] control: {} is emulated and its controllers reach it as they are", game.id));
             return false;
         }
         crate::log::info(&format!("[core] control: {} is emulated ({platform}): {}", game.id, match (real, &hands) {
             (Some(_), Some(pad)) => format!("it gets the real {}, the others go through Core Control", pad.kind),
+            _ if *xbox => "its controllers go through Core Control, Xbox pads too: the monitor is there".into(),
             _ => "its controllers go through Core Control, but for Xbox pads".into(),
         }));
     }
@@ -827,7 +851,7 @@ fn rescope(runtime: &mut Runtime) {
 }
 /// Pure: the hidden ids whose controller the scope leaves to the game as it is.
 fn no_longer_taken(scope: &shown::Scope, hidden: &HashSet<(u16, u16)>, live: &[LivePad]) -> Vec<(u16, u16)> {
-    let shown::Scope::Emulated { real } = scope else { return Vec::new() };
+    let shown::Scope::Emulated { real, .. } = scope else { return Vec::new() };
     hidden.iter().copied().filter(|ids| *real == Some(*ids) || live.iter().any(|pad| (pad.vendor, pad.product) == *ids && !scope.takes(pad))).collect()
 }
 /// Core 4.1.0 (review): the game being played: the one in front, else the newest.
@@ -1408,7 +1432,7 @@ mod tests {
         let emulator = GameProcess { pid: 4316, created: 11 };
         {
             let mut runtime = RUNTIME.lock().unwrap();
-            runtime.sessions.insert("rom".into(), session(shown::Scope::Emulated { real: None }, true, false));
+            runtime.sessions.insert("rom".into(), session(shown::Scope::Emulated { real: None, xbox: false }, true, false));
             runtime.unlisted.insert((0x28de, 0x1304)); // HidHide doesn't list it, as on his PC
             runtime.settings_at = Some(Instant::now() + Duration::from_secs(600));
             rescope(&mut runtime);
@@ -1488,10 +1512,10 @@ mod tests {
         let mut dualsense = pad("050000004c050000e60c000000006800", 0, [0; 6]);
         dualsense.kind = "dualsense"; dualsense.vendor = 0x054c; dualsense.product = 0x0ce6;
         let hidden: HashSet<(u16, u16)> = [(0x054c, 0x0ce6), (0x28de, 0x1304)].into_iter().collect();
-        let real = shown::Scope::Emulated { real: Some((0x054c, 0x0ce6)) };
+        let real = shown::Scope::Emulated { real: Some((0x054c, 0x0ce6)), xbox: false };
         assert_eq!(no_longer_taken(&real, &hidden, &[dualsense.clone()]), [(0x054c, 0x0ce6)]);
         assert_eq!(no_longer_taken(&real, &hidden, &[]), [(0x054c, 0x0ce6)], "off for the moment: it comes back shown");
-        assert!(no_longer_taken(&shown::Scope::Emulated { real: None }, &hidden, &[dualsense.clone()]).is_empty());
+        assert!(no_longer_taken(&shown::Scope::Emulated { real: None, xbox: false }, &hidden, &[dualsense.clone()]).is_empty());
         assert!(no_longer_taken(&shown::Scope::All, &hidden, &[dualsense]).is_empty());
     }
 
@@ -1540,7 +1564,7 @@ mod tests {
         runtime.hidden.insert((0x045e, 0x0b13));
         assert!(!stands_in(&runtime, &steam), "no session yet");
         // An emulated game on automatic: its stand-in, and the Xbox pad as it is.
-        runtime.sessions.insert("rom".into(), session(shown::Scope::Emulated { real: None }, true, false));
+        runtime.sessions.insert("rom".into(), session(shown::Scope::Emulated { real: None, xbox: false }, true, false));
         rescope(&mut runtime);
         assert!(stands_in(&runtime, &steam) && !stands_in(&runtime, &xbox));
         // A PC game Steam didn't start can't read it either.
