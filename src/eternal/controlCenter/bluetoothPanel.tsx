@@ -118,7 +118,7 @@ function useSearch(on: boolean) {
     busy.current = device.id;
     setPairing(device.id);
     void commands.then(() => api.bluetoothPair(device.id))
-      .then(() => { notify(t("{name} paired", { name: device.name }), "good"); setFound((list) => list.filter((item) => item.id !== device.id)); void readPaired(); })
+      .then(() => { notify(t("{name} paired", { name: device.name }), "good", "system", false, { passing: true }); setFound((list) => list.filter((item) => item.id !== device.id)); void readPaired(); })
       .catch((error) => notify(errorText(error), "warn"))
       .finally(() => { busy.current = null; setPairing(null); setPin(null); if (open.current) start(); });
   };
@@ -160,17 +160,17 @@ function BluetoothPanel({ priority, close }: { priority: number; close: () => vo
   useEffect(() => { list.current?.querySelector<HTMLElement>(".is-focused")?.scrollIntoView({ block: "nearest" }); }, [at.zone, at.index]);
 
   const connect = (target: PairedDevice, yes: boolean) => {
-    if (!target.audio) { notify(t("{name} connects from its own button.", { name: target.name }), "info"); return; }
+    if (!target.audio) { notify(t("{name} connects from its own button.", { name: target.name }), "info", "system", false, { passing: true }); return; }
     setWorking(target.id);
     void core("bluetooth_audio_connect", { id: target.id, connect: yes })
-      .then(() => { notify(t(yes ? "Connecting {name}…" : "{name} disconnected", { name: target.name }), "info"); window.setTimeout(() => void readPaired(), 2500); })
+      .then(() => { notify(t(yes ? "Connecting {name}…" : "{name} disconnected", { name: target.name }), "info", "system", false, { passing: true }); window.setTimeout(() => void readPaired(), 2500); })
       .catch((error) => notify(errorText(error), "warn"))
       .finally(() => setWorking(null));
   };
   const forget = (target: PairedDevice) => {
     setWorking(target.id);
     void api.bluetoothUnpair(target.id)
-      .then(() => { notify(t("{name} forgotten. Pair it again to use it.", { name: target.name }), "info"); void readPaired(); })
+      .then(() => { notify(t("{name} forgotten. Pair it again to use it.", { name: target.name }), "info", "system", false, { passing: true }); void readPaired(); })
       .catch((error) => notify(errorText(error), "warn"))
       .finally(() => setWorking(null));
   };

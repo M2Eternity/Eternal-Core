@@ -770,7 +770,8 @@ export function gameDownloadNotice(game: Pick<Game, "id" | "name"> & Partial<Pic
 export function toast(text: string | NoticeMessage, tone: NotificationTone = "info", category: NotificationCategory = "system", gameId?: string) {
   if (steamHandoffNotice(text)) return; // Core: Aster's raw Steam error is never shown (src/eternal/devices/steamHandoff.ts)
   const media = category === "installs" && gameId ? gameNoticeMedia({ id: gameId }) : gameId ? { gameId } : undefined;
-  notify(text, tone, category, false, media);
+  // Core 4.1.1: a plain line that answers a press shows and goes; Activities doesn't keep it (activities/sortRules.ts).
+  notify(text, tone, category, false, category === "system" && tone === "info" ? { ...media, passing: true } : media);
 }
 
 let focusTimer = 0;

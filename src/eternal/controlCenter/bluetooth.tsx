@@ -80,7 +80,7 @@ const padName = (pad: ConnectedController) => pad.name.replace(/\s*\((?:STANDARD
 export async function toggleBluetooth() {
   const state = useBluetooth.getState();
   if (!state.radio?.present || state.switching != null) return;
-  if (state.radio.disabled) { notify(t("Bluetooth is off in Windows itself, so Core can't turn it on from here."), "info"); return; }
+  if (state.radio.disabled) { notify(t("Bluetooth is off in Windows itself, so Core can't turn it on from here."), "info", "system", false, { passing: true }); return; }
   const on = !state.radio.on;
   if (!on) {
     // 4.0.0 (code check N1245): whether the question was on screen is read at the press, before the wait.
@@ -91,7 +91,7 @@ export async function toggleBluetooth() {
     if (pads.length && !armed) {
       useBluetooth.setState({ armedUntil: Date.now() + ASK_MS });
       const who = pads.length === 1 ? padName(pads[0]) : t("{n} controllers", { n: pads.length });
-      notify(t("{who} is on Bluetooth and would drop. Press Bluetooth again to turn it off anyway.", { who }), "info");
+      notify(t("{who} is on Bluetooth and would drop. Press Bluetooth again to turn it off anyway.", { who }), "info", "system", false, { passing: true });
       window.setTimeout(() => { if (Date.now() >= useBluetooth.getState().armedUntil) useBluetooth.setState({ armedUntil: 0 }); }, ASK_MS + 50);
       return;
     }

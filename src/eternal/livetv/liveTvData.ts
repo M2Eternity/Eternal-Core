@@ -141,7 +141,7 @@ export function undoLast(now = Date.now()): boolean {
 /** Offers X to bring back what was just hidden, with a notice that says so. */
 export function offerUndo(text: string, undo: () => void) {
   useLiveUndo.setState({ until: Date.now() + UNDO_MS, undo });
-  notify(text, "info", "system", false, { detail: t("X brings it back"), duration: UNDO_MS });
+  notify(text, "info", "system", false, { passing: true, detail: t("X brings it back"), duration: UNDO_MS });
 }
 
 /** Leaves the list as it is now, without these channels, until the next read (that applies the same filter). */

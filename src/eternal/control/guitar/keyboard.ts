@@ -16,7 +16,7 @@ export function watchGuitarKeyboard() {
   void listen<boolean>("core-guitar-keyboard", (event) => {
     if (!event.payload) return;
     said = keyboardLine(said);
-    notify(t(KEYBOARD_LINES[said]), "info", "system", false, { duration: 8000 });
+    notify(t(KEYBOARD_LINES[said]), "info", "system", false, { passing: true, duration: 8000 });
     void api.log("info", "[core:guitar] told him to turn the dial back to 1");
   }).catch(() => {});
 }

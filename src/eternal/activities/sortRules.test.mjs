@@ -74,3 +74,15 @@ test("the emu slice's save problems stay in Activities, under Needs you", async 
     assert.equal(needsYou(notice), true, text);
   }
 });
+
+// Core 4.1.1 (his 4.1.0 tour: "things like controller is here shouldn't stay in activities").
+test("news of the moment shows and goes: a controller that changed screens, the answer to a press", async () => {
+  const { keptInActivities } = await import("./sortRules.ts");
+  const notice = (media, extra = {}) => ({ id: "1", text: "x", category: "system", tone: "info", at: 1, media, ...extra });
+  assert.equal(keptInActivities(notice({ passing: true, detail: "The TV keeps the others" })), false);
+  assert.equal(keptInActivities(notice({ detail: "another program reads it" })), true, "one without the mark is kept, as he signed off on 27 Dec");
+  const { readFileSync } = await import("node:fs");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../screens/controllerScreen.ts"), /notify\(t\(tvNoticeText\(moved\)\), "info", "system", false, \{ passing: true,/);
+  assert.match(read("../../store.ts"), /category === "system" && tone === "info" \? \{ \.\.\.media, passing: true \} : media/);
+});

@@ -46,7 +46,7 @@ export async function cancelSleepAfterDownloads(why: string) {
     const { tvDo } = await import("../second");
     void tvDo("on").catch(() => {});
   }
-  if (why === "a button") notify(t("Sleep after downloads is off"), "info", "system", false, { detail: t("Core stays awake") });
+  if (why === "a button") notify(t("Sleep after downloads is off"), "info", "system", false, { passing: true, detail: t("Core stays awake") });
 }
 
 /** The download rows as RoomLayer last saw them (Activities' own rows: Steam, RomM, direct downloads, store installs), so a

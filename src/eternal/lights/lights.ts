@@ -58,7 +58,7 @@ let turn = 0;
 const BULB = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#F5B84B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>`);
 
 function sayIt(moment: Moment, scene: string, game: string) {
-  notify(scene, "info", "system", false, { icon: BULB, detail: t(noticeLine(moment, game, turn++)) });
+  notify(scene, "info", "system", false, { passing: true, icon: BULB, detail: t(noticeLine(moment, game, turn++)) });
 }
 
 let queue: Promise<unknown> = Promise.resolve();

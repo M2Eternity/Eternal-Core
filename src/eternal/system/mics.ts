@@ -53,10 +53,10 @@ export function watchMicSwitch() {
   void import("@tauri-apps/api/event").then(({ listen }) => listen<{ from: string; to: string; why: string }>("core-mic-switch", ({ payload }) => {
     if (payload.why === "game") { // 4.1.0 (drawing 118): one notice as a game takes the DualSense
       notify(payload.from ? t("{game} has the controller", { game: payload.from }) : t("A game has the controller"), "info", "system", false,
-        { overGame: true, detail: payload.to ? t("Using the {mic} until you leave", { mic: shortName(payload.to) }) : undefined });
+        { passing: true, overGame: true, detail: payload.to ? t("Using the {mic} until you leave", { mic: shortName(payload.to) }) : undefined });
       return;
     }
     const title = payload.why === "back" ? t("Clip-on is back") : t("Clip-on switched off");
-    notify(title, "info", "system", false, { detail: t("Using the {mic} now", { mic: shortName(payload.to) }) });
+    notify(title, "info", "system", false, { passing: true, detail: t("Using the {mic} now", { mic: shortName(payload.to) }) });
   }));
 }

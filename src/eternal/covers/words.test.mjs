@@ -39,3 +39,10 @@ test("Core's covers draw the picture and a download's thin line, nothing else", 
   assert.doesNotMatch(art, /ConsoleTileMarks|SystemTileBadge/, "no Continue, screen or console mark on a tile");
   assert.match(art, /ConsoleBanner src=\{real\}/, "the console's own strip stays");
 });
+
+// Core 4.1.1 (his 4.1.0 tour: "last played shouldn't be here"): 4.1.0 asked for the words whenever Home info's Last played was off.
+test("Home's line never says when the game was last played", () => {
+  const home = read("./HomeWords.tsx");
+  assert.match(home, /useGameWords\(game, \{[^}]*played: false/);
+  assert.doesNotMatch(home, /homeLastPlayed/);
+});

@@ -115,7 +115,7 @@ function filmStarted() {
   filmArmed = null;
   if (!armed || Date.now() - armed.at > FILM_ARM_MS) return;
   if (!useSecond.getState().layout?.lower) {
-    notify(t("The monitor is off"), "info", "system", false, { detail: t("{name} opened on the TV", { name: armed.title }) });
+    notify(t("The monitor is off"), "info", "system", false, { passing: true, detail: t("{name} opened on the TV", { name: armed.title }) });
     return;
   }
   coreLog("info", `[core:second] ${armed.title}: into picture in picture, then onto the monitor`);
@@ -157,10 +157,10 @@ export function watchSecondOpen() {
       if (payload?.kind === "film") setPipOnMonitor(payload.on === "monitor");
       if (payload?.kind === "gone" && payload.film) setPipOnMonitor(false);
       if (payload?.kind === "game" && payload.monitorOff) {
-        notify(t("The monitor is off"), "info", "system", false, { detail: t("{name} opened on the TV", { name: nameOf(payload.id) }), overGame: true });
+        notify(t("The monitor is off"), "info", "system", false, { passing: true, detail: t("{name} opened on the TV", { name: nameOf(payload.id) }), overGame: true });
       } else if (payload?.kind === "gone") {
         const what = payload.game && payload.film ? t("The game and the film are") : payload.game ? t("The game is") : t("The film is");
-        notify(t("The monitor went away"), "info", "system", false, { detail: t("{what} back on the TV", { what }), overGame: true });
+        notify(t("The monitor went away"), "info", "system", false, { passing: true, detail: t("{what} back on the TV", { what }), overGame: true });
       }
     })).catch(() => {});
 }

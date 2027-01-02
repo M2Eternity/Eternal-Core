@@ -43,7 +43,7 @@ function mark(moved: ControllerMoved) {
     // The dock shows it with a glow along the top for 2 s (Dock.tsx); a dock that isn't up shows nothing, so say it on the TV too.
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-marker", { text, detail })).catch(() => {});
   }
-  notify(t(tvNoticeText(moved)), "info", "system", false, { duration: detail ? 3500 : 2000, overGame: true, detail });
+  notify(t(tvNoticeText(moved)), "info", "system", false, { passing: true, duration: detail ? 3500 : 2000, overGame: true, detail });
 }
 
 /** The page's own call: moves the controller that pressed Home last (the native double press does this by itself). */

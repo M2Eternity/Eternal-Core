@@ -30,6 +30,10 @@ export type NoticeMedia = {
   volume?: { level: number; muted: boolean };
   /** No sound: one already played for the same moment (a device coming on, request 106). */
   silent?: boolean;
+  /** Core 4.1.1: where a Discord message came from, so A on its notice opens it (friends/noticeOpen.ts). Ids only. */
+  discordFrom?: { channel: string; dm: boolean };
+  /** Core 4.1.1: news of this moment only (a controller that changed screens, the answer to a press): shown, then gone, never in Activities. */
+  passing?: boolean;
   /** A fixed time on screen instead of the category's (the controller notice lasts three seconds). */
   duration?: number;
   /** Shown above the game or app in front as well, like an achievement: the answer to a pad shortcut made there. */

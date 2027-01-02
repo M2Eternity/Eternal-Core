@@ -78,7 +78,7 @@ function DockGone() {
     if (!shown) return;
     useDock.setState({ shown: false });
     if (gamesRunning(useStore.getState()).length) {
-      notify(t("The monitor went away"), "info", "system", false, { detail: t("The dock comes back with it"), overGame: true });
+      notify(t("The monitor went away"), "info", "system", false, { passing: true, detail: t("The dock comes back with it"), overGame: true });
     }
     useSecond.setState({ dockWord: null });
     useDockPage.setState({ page: null });

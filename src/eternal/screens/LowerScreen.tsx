@@ -120,7 +120,7 @@ export function watchTwoScreens() {
     if (payload?.kind === "started" || payload?.kind === "ended") {
       void twoScreenSession().then((session) => useTwoScreenGame.setState({ session }));
     } else if (payload?.kind === "off") {
-      notify(t("The monitor is off"), "info", "system", false, { detail: t("{system} games play on one screen today", { system: payload.system ?? "" }), overGame: true });
+      notify(t("The monitor is off"), "info", "system", false, { passing: true, detail: t("{system} games play on one screen today", { system: payload.system ?? "" }), overGame: true });
     } else if (payload?.kind === "save") {
       notify(t("One screen for this game"), "info", "system", false, { detail: t("Its save can't go to melonDS safely, so it stays with RetroArch"), overGame: true });
     } else if (payload?.kind === "save-waits") {
@@ -128,7 +128,7 @@ export function watchTwoScreens() {
     } else if (payload?.kind === "stuck") { // Core 4.1.0 (item 43)
       notify(t("The second screen didn't open on the monitor"), "warn", "system", false, { detail: t("Close {system} and start the game again", { system: payload.system ?? "" }), overGame: true });
     } else if (payload?.kind === "gone") {
-      notify(t("The monitor went away"), "info", "system", false, { detail: t("The game's second screen is on the TV now"), overGame: true });
+      notify(t("The monitor went away"), "info", "system", false, { passing: true, detail: t("The game's second screen is on the TV now"), overGame: true });
       void twoScreenSession().then((session) => useTwoScreenGame.setState({ session }));
     }
   })).catch(() => {});

@@ -98,13 +98,13 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
       if (current.length < 2) return;
       // 3.4.0 (N0343): only the card's six are kept, so a hidden seventh pin never slides onto the card in its place.
       void patchAster({ quickPins: current.filter((pin) => pin !== id), coreQuickPins23: true }).catch((error) => notify(errorText(error), "warn"));
-      notify(t("Off the card"), "info");
+      notify(t("Off the card"), "info", "system", false, { passing: true });
       return;
     }
-    if (current.length >= MAX_PINS) { notify(t("The card holds six. Take one off first."), "info"); return; }
+    if (current.length >= MAX_PINS) { notify(t("The card holds six. Take one off first."), "info", "system", false, { passing: true }); return; }
     void patchAster({ quickPins: [...current, id, ...pins.slice(MAX_PINS).filter((pin) => pin !== id)], coreQuickPins23: true })
       .catch((error) => notify(errorText(error), "warn"));
-    notify(t("On the card"), "info");
+    notify(t("On the card"), "info", "system", false, { passing: true });
   };
   const { focus } = useFocusGrid({ grid, priority, press: (id) => { const tile = all.find((entry) => entry.id === id); if (tile && !tile.disabled) tile.press(); },
     other: (action, repeat, at) => {

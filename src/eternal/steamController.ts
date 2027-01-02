@@ -20,7 +20,7 @@ export async function startSteamForController() {
   const { invoke } = await import("@tauri-apps/api/core");
   try {
     await invoke("plugin:eternal|steam_controller_start_steam");
-    notify(t("Starting Steam for your Steam Controller"), "info", "system");
+    notify(t("Starting Steam for your Steam Controller"), "info", "system", false, { passing: true });
   } catch {
     notify(t("Your Steam Controller needs Steam, and Steam couldn't be started"), "warn", "system");
   }

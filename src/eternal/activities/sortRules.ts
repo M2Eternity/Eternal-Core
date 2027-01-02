@@ -15,9 +15,13 @@ export type DayRow<I extends NoticeItem = NoticeItem> = { type: "notice"; item: 
 
 /** Core 3.5.0 (his 3.4.0 tour 7, the suggestion he agreed on 28 Dec, board T34Activities "Still shown, no longer kept:
  *  battery, controller and save notices"): what Activities keeps after its banner. A battery notice, a controller coming on
- *  and what happened to a save show and go; a save that differs still waits in Needs you, since it asks him something. */
-export function keptInActivities(notice: SortNotice & { media?: SortNotice["media"] & { controller?: unknown } }): boolean {
+ *  and what happened to a save show and go; a save that differs still waits in Needs you, since it asks him something.
+ *  Core 4.1.1 (his 4.1.0 tour: "things like controller is here shouldn't stay in activities"): 3.5.0 knew a controller notice only
+ *  by its kind, and the later ones ("The controller is here", the monitor, the microphone, Bluetooth, "On the card") carry none.
+ *  Each says it is `passing` where it's sent, and so does every plain line that answers a press (store.ts `toast`). A warning stays. */
+export function keptInActivities(notice: SortNotice & { media?: SortNotice["media"] & { controller?: unknown; passing?: boolean } }): boolean {
   const media = notice.media ?? {};
+  if (media.passing) return false;
   if (media.brand === "battery" || media.kind === "controller" || media.controller) return false;
   if (media.brand === "saves") return needsYou(notice);
   return true;

@@ -987,6 +987,7 @@ function showDiscordMessage(payload: DiscordNoticeEvent | null, source: DiscordN
   // A name is never translated: as plain text «Online» or «Xbox» would be rewritten.
   notify({ key: "{name}", vars: { name: title } }, "info", "discord", false, {
     kind: "message", detail, icon, eventId: source === "client" ? payload.id as string : undefined,
+    ...(source === "client" ? { discordFrom: { channel: payload.channel as string, dm: payload.dm === true } } : {}), // Core 4.1.1
   });
 }
 const DISCORD_EMPTY_MESSAGE: Record<string, string> = {

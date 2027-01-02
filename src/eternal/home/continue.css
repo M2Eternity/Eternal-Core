@@ -19,7 +19,8 @@
 
 /* Continue watching: a peek at the bottom right, and a row that rises from the bottom like Holiday picks.
    3.0.0 (review L3): 2.4.0's again; 2.5.0's always-on row that lifted the shelf and hero is gone. Motion on Core's tokens. */
-.core-cw-peek { position: fixed; z-index: 24; right: 4.5rem; bottom: 1.4rem; display: flex; align-items: center; gap: .5rem;
+/* 4.1.1 (his 4.1.0 tour: "too close to the game art"): .5rem from the edge, was 1.4rem, which left 2 px under the covers at 1280x720. */
+.core-cw-peek { position: fixed; z-index: 24; right: 4.5rem; bottom: .5rem; display: flex; align-items: center; gap: .5rem;
   font-size: .95rem; font-weight: 650; color: rgb(244 244 241 / .62); pointer-events: none; }
 .core-cw-peek-arrow { font-size: .8rem; }
 .app.is-ambient ~ .core-cw-peek, .app.is-ambient .core-cw-peek { opacity: 0; }

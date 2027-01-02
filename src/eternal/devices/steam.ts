@@ -76,7 +76,7 @@ async function applyBlacklist() {
 /** Vonn pressed Restart Steam: Steam closes, takes any waiting blacklist change, and starts again in the background. */
 export async function restartSteam() {
   useSteamTools.setState({ restartAsk: null, restarting: true });
-  notify(t("Restarting Steam"), "info", "system");
+  notify(t("Restarting Steam"), "info", "system", false, { passing: true });
   const change = pendingBlacklist();
   try {
     const changed = await core<string[]>("steam_restart", change ? { blacklistAdd: change.add, blacklistIds: change.ids } : {});
