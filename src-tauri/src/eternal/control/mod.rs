@@ -27,6 +27,8 @@ pub mod model;
 pub mod shown; // Core 4.1.0: what a game sees, and the real controller for emulators where it brings more
 pub mod hears; // Core 4.1.0: what the game gets, for the check of each console's emulator
 mod hears_read;
+pub mod passed; // after Core 4.1.0: the emulator in front, and the presses that really reached a game
+pub mod held; // after Core 4.1.0: a controller on the monitor stays there, Steam's own pad for it too
 pub mod double; // Core 4.1.0: presses that would count twice, looked for just before a game starts
 pub mod steam;
 pub mod store;
@@ -147,6 +149,13 @@ struct Session {
     early: bool,
     /// Core 4.1.0 (review): the key of the controller pinned to player 1 in this game, while it plays through Core.
     pin: Option<String>,
+    /// After Core 4.1.0 (passed.rs): the emulator's process, seen in front before its window was confirmed; the console's id.
+    seen: Option<GameProcess>,
+    console: Option<String>,
+}
+impl Session {
+    /// This process shows the session's game.
+    fn shows(&self, process: GameProcess) -> bool { self.renderer == Some(process) || self.renderer.is_none() && self.seen == Some(process) }
 }
 
 #[derive(Default)]
@@ -166,6 +175,8 @@ struct Player {
     game_rumble: (u16, u16),
     feel: press::Feel,
     tick_until: Option<Instant>,
+    /// After Core 4.1.0: this player's presses in the game running now (passed.rs).
+    count: passed::Count,
 }
 
 #[derive(Default)]
@@ -271,8 +282,10 @@ pub fn init(app: &AppHandle) {
         hidhide::restore();
         // 2.0.0 left Steam's Xbox support off for good: put it back now if Steam is closed (else at a later check).
         if steam::owes_restore() { steam::restore_xbox_support(); }
+        held::start();
         loop {
             std::thread::sleep(Duration::from_secs(20));
+            held::look(); // a game came or went, or the other controller was put down, while one is on the monitor
             end_gone_sessions(Instant::now());
             // Core 3.3.0 (review): HidHide was busy when a controller should have been shown again: once more.
             if !ACTIVE.load(Ordering::Acquire) && hidhide::owes_restore() { hidhide::restore(); screens::after_restore(); }
@@ -318,6 +331,7 @@ fn end_gone_sessions(now: Instant) {
     }
     for id in ended {
         crate::log::info(&format!("[core] control: {id}'s game has gone, so its session ends"));
+        passed::ended(&mut runtime, &id);
         runtime.sessions.remove(&id);
     }
     rescope(&mut runtime); // Core 4.1.0 (review)
@@ -626,7 +640,8 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
         if runtime.sessions.get(&game.id).is_some_and(|old| old.requested_at >= requested_at) { return true; }
         let fresh = runtime.sessions.is_empty();
         runtime.sessions.insert(game.id.clone(), Session { requested_at, renderer: None, kept: false, launch, name: game.name.clone(), gone_since: None,
-            scope, emulated, steam_game: through_steam(game), early: false, pin });
+            scope, emulated, steam_game: through_steam(game), early: false, pin,
+            seen: None, console: game.emulation_platform.as_deref().map(str::to_ascii_lowercase) });
         rescope(&mut runtime);
         runtime.owner = None; // Core 4.1.0 (review): the game that starts decides, not the one it covers (`played`)
         SLEEPING.store(false, Ordering::Release); // nothing starts asleep: a sleep that was never undone ends here
@@ -817,7 +832,7 @@ fn no_longer_taken(scope: &shown::Scope, hidden: &HashSet<(u16, u16)>, live: &[L
 }
 /// Core 4.1.0 (review): the game being played: the one in front, else the newest.
 fn played(runtime: &Runtime) -> Option<&Session> {
-    runtime.owner.and_then(|owner| runtime.sessions.values().find(|session| session.renderer == Some(owner)))
+    runtime.owner.and_then(|owner| runtime.sessions.values().find(|session| session.shows(owner)))
         .or_else(|| runtime.sessions.values().max_by_key(|session| session.requested_at))
 }
 /// Core 4.1.0 (review): Steam starts it, one he added to Steam himself too (launcher.rs has the same rule for Aster's pad).
@@ -879,6 +894,7 @@ pub fn finish(id: &str, requested_at: Instant, waiting_only: bool) {
     let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
     let Some(session) = runtime.sessions.get(id) else { return };
     if session.requested_at != requested_at || waiting_only && (session.renderer.is_some() || session.kept) { return; }
+    passed::ended(&mut runtime, id);
     runtime.sessions.remove(id);
     rescope(&mut runtime);
     if runtime.sessions.is_empty() { teardown(&mut runtime); }
@@ -972,6 +988,10 @@ pub fn player_of(sdl_id: u32) -> Option<usize> {
     if !ACTIVE.load(Ordering::Acquire) { return None; }
     RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).players.iter().position(|player| player.sdl_id == Some(sdl_id))
 }
+/// After Core 4.1.0 (screens.rs): this controller plays the game through one of Core Control's virtual pads.
+pub fn stands_in_for(sdl_id: u32) -> bool {
+    RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).players.iter().any(|player| player.sdl_id == Some(sdl_id) && player.pad.is_some())
+}
 /// Core 3.3.0: a Core Control game runs (its real pads are hidden and its virtual pads rest for a controller on the monitor).
 pub fn session_active() -> bool { ACTIVE.load(Ordering::Acquire) }
 /// Core 4.1.0 (steam_echo.rs): the game in front is a Core Control game that gets its pad from Core: Steam's keys, clicks and
@@ -980,7 +1000,7 @@ pub fn plays_in_front(front: Option<GameProcess>) -> bool {
     static LAST: AtomicBool = AtomicBool::new(false);
     if !ACTIVE.load(Ordering::Acquire) || front.is_none() { return false; }
     let Ok(runtime) = RUNTIME.try_lock() else { return LAST.load(Ordering::Acquire) };
-    let plays = !runtime.show_all && !runtime.paused && runtime.sessions.values().any(|session| session.renderer == front && !steams_layout(session));
+    let plays = !runtime.show_all && !runtime.paused && runtime.sessions.values().any(|session| front.is_some_and(|front| session.shows(front)) && !steams_layout(session));
     LAST.store(plays, Ordering::Release);
     plays
 }
@@ -1055,7 +1075,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     let unhidden: Vec<(u16, u16)> = unhidden.into_iter().filter(|ids| *ids != (0x045e, 0x028e) || runtime.driver != Some(vpad::Driver::Vigem)).collect();
     let may_try = runtime.hide_tries < HIDE_TRIES && runtime.hide_retry_at.is_none_or(|at| now >= at);
     // Core 3.4.0 (code check 41): shown for another game; hidden again once a Core Control game is in front.
-    if runtime.paused && foreground.is_some_and(|front| runtime.sessions.values().any(|session| session.renderer == Some(front))) {
+    if runtime.paused && foreground.is_some_and(|front| runtime.sessions.values().any(|session| session.shows(front))) {
         runtime.paused = false;
         crate::log::info("[core] control: a Core Control game is in front again; its controllers are hidden again");
     }
@@ -1074,8 +1094,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
 
     // Which game is in front decides the profile (auto-switch on focus); only that game gets input.
     // Core 2.1.0: picture in picture's big view takes the controller over the game too (pip.rs).
-    let front = foreground.filter(|front| !panel_open && !super::pip::big() && runtime.sessions.values().any(|session| session.renderer == Some(*front)));
-    let focus: Option<String> = foreground.and_then(|front| runtime.sessions.iter().find(|(_, session)| session.renderer == Some(front)).map(|(id, _)| id.clone()))
+    let front = foreground.filter(|front| !panel_open && !super::pip::big() && runtime.sessions.values().any(|session| session.shows(*front)));
+    let focus: Option<String> = foreground.and_then(|front| runtime.sessions.iter().find(|(_, session)| session.shows(front)).map(|(id, _)| id.clone()))
         .or_else(|| runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, _)| id.clone()));
     // Core 3.0.0 (M3Jarvis): the game in front keeps a held Select for itself when its page says so (guide.rs asks).
     SELECT_TO_GAME.store(front.is_some() && focus.as_ref().is_some_and(|id| runtime.select_games.contains(id)), Ordering::Release);
@@ -1086,6 +1106,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             for pad in &live { runtime.gate.insert(pad.id, (pad.buttons, [true; 3])); }
         }
         runtime.owner = front;
+        crate::log::info(&format!("[core] control: {} {}", focus.as_deref().unwrap_or("the game"),
+            if front.is_some() { "is in front: its controllers reach it" } else { "isn't in front: its controllers rest" }));
     }
     ensure_driver(&mut runtime, now);
     let version = PROFILES.load(Ordering::Acquire);
@@ -1150,13 +1172,18 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
         // Core 3.4.0 (second screen 5): a pad on the monitor never draws the radial menu over the TV game.
         if !resting { hud_frame.take(&extra); }
+        let mut sent = false;
         if let Some(pad) = player.pad.as_mut() {
-            if let Err(error) = pad.update(report) {
+            let taken = pad.update(report);
+            sent = taken.is_ok() && report != engine::Report::default();
+            if let Err(error) = taken {
                 crate::log::warn(&format!("[core] control: P{} pad interrupted: {error}", index + 1));
                 player.pad = None;
                 runtime.retry_after = Some(now + Duration::from_secs(1));
             }
         }
+        // After Core 4.1.0: what the game really got (passed.rs). Not sent: no game in front, or no stand-in to send it with.
+        player.count.note(in_use(source), sent, !panel_open && !resting && passed::other_program_in_front() && (owner.is_none() || player.pad.is_none()));
         keys_down.extend(extra.keys);
         core_down.extend(extra.core);
         mouse_buttons |= extra.mouse_buttons;
@@ -1369,7 +1396,70 @@ mod tests {
     }
 
     fn session(scope: shown::Scope, emulated: bool, steam_game: bool) -> Session {
-        Session { requested_at: Instant::now(), renderer: None, kept: false, launch: None, name: "Zelda".into(), gone_since: None, scope, emulated, steam_game, early: false, pin: None }
+        Session { requested_at: Instant::now(), renderer: None, kept: false, launch: None, name: "Zelda".into(), gone_since: None, scope, emulated, steam_game, early: false, pin: None, seen: None, console: emulated.then(|| "nes".into()) }
+    }
+
+    /// After Core 4.1.0 (Vonn, 1 Jan 2027: "Steam controller still does not work in emulators"; "Controls also dont lock to the
+    /// monitor when switching"): the whole loop, with an emulator in front that Core never confirmed as the game, then the same
+    /// controller on the monitor and back.
+    #[test]
+    fn a_steam_controller_plays_an_emulator_rests_on_the_monitor_and_plays_again() {
+        const ID: u32 = 90_210;
+        let emulator = GameProcess { pid: 4316, created: 11 };
+        {
+            let mut runtime = RUNTIME.lock().unwrap();
+            runtime.sessions.insert("rom".into(), session(shown::Scope::Emulated { real: None }, true, false));
+            runtime.unlisted.insert((0x28de, 0x1304)); // HidHide doesn't list it, as on his PC
+            runtime.settings_at = Some(Instant::now() + Duration::from_secs(600));
+            rescope(&mut runtime);
+        }
+        let start = Instant::now();
+        let mut at = 0;
+        let mut press = |front: Option<GameProcess>| {
+            for buttons in [0, 1, 1, 0] {
+                at += 8;
+                tick(start + Duration::from_millis(at), front, false, &[PadSample { id: ID, guid: None, vendor: 0x28de, product: 0x1304,
+                    name: "Steam Controller".into(), buttons, axes: [0; 6], motion: Default::default() }]);
+            }
+            let mut runtime = RUNTIME.lock().unwrap();
+            let player = &mut runtime.players[0];
+            if player.pad.is_none() { player.pad = Some(vpad::Pad::None); }
+            player.count.sent
+        };
+        assert_eq!(press(None), 0, "picked up");
+        // 4.1.0 and before: guide.rs found no game in front, so nothing was ever sent.
+        assert_eq!(press(None), 0);
+        // The emulator is known by its process; the game gets the presses.
+        assert!(RUNTIME.lock().unwrap().emulator(emulator, |id| id == "rom"));
+        press(Some(emulator));
+        let played = press(Some(emulator));
+        assert!(played >= 1, "the emulator gets his presses");
+        assert_eq!(press(Some(emulator)), played + 1);
+        // On the monitor: nothing reaches the game, still plugged in.
+        screens::put(ID, true);
+        assert_eq!(press(Some(emulator)), played + 1, "the monitor's presses stay there");
+        assert!(RUNTIME.lock().unwrap().players[0].pad.is_some());
+        // Back on the TV: it plays again.
+        screens::put(ID, false);
+        assert_eq!(press(Some(emulator)), played + 2);
+        // Another program in front of the emulator: at rest.
+        assert_eq!(press(None), played + 2);
+        *RUNTIME.lock().unwrap() = Runtime::default();
+    }
+
+    #[test]
+    fn only_an_emulated_games_own_process_counts_as_it() {
+        let (known, other) = (GameProcess { pid: 8, created: 8 }, GameProcess { pid: 9, created: 9 });
+        let mut runtime = Runtime::default();
+        runtime.sessions.insert("steam".into(), session(shown::Scope::All, false, true));
+        assert!(!runtime.emulator(known, |_| true), "a PC game is confirmed by Core's own check only");
+        runtime.sessions.insert("rom".into(), session(shown::Scope::All, true, false));
+        assert!(!runtime.emulator(other, |_| false));
+        assert!(runtime.emulator(known, |id| id == "rom"));
+        assert!(runtime.emulator(known, |_| false), "kept from then on");
+        // Its own window confirmed: that process, and no other.
+        runtime.sessions.get_mut("rom").unwrap().renderer = Some(other);
+        assert!(runtime.emulator(other, |_| false) && !runtime.emulator(known, |_| true));
     }
 
     #[test]

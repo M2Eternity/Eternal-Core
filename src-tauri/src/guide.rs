@@ -1976,6 +1976,7 @@ mod native {
                     if (deflected || buttons != 0) && !pad.identity.is_virtual() {
                         if !pressed_pads.contains(&id) {
                             pressed_pads.push(id);
+                            if !crate::eternal::control::own_pads().contains(&id) { crate::eternal::control::held::used(id, now); } // Core: someone plays on the TV
                             // An Xbox pad that repeats the real one is in nobody's hand.
                             // Core 4.1.0: nor is one of Core Control's.
                             if !(pad.identity.native_xbox() && (crate::dualsense_xbox::requested() || pad_echo.doubled()))
@@ -2054,6 +2055,9 @@ mod native {
                 // every other pad, it stays what it was.
                 let pad_game = foreground_renderer.or_else(|| crate::dualsense_xbox::emulator_in_front(front_pid)
                     .filter(|_| !panel_open && crate::game_dialog::interactive(foreground).is_none()));
+                // Core (eternal/control/passed.rs): the same for Core Control's stand-in controllers, which an emulator never got a press from.
+                let control_game = crate::eternal::control::passed::in_front(foreground_renderer, front_pid,
+                    || panel_open || crate::game_dialog::interactive(foreground).is_some());
                 // Reuse SDL's current readings. Diagnostics never change what counts
                 // as user activity for the window manager or the Home gesture.
                 let links = (scan_due || topology_changed || inventory.is_some()).then(|| {
@@ -2383,7 +2387,7 @@ mod native {
                     }).collect();
                     if !control_engine { crate::eternal::control::roster(now, &samples); }
                     // Core 3.3.0: in mouse mode the game's virtual pad rests, as it does under the Control Center.
-                    else { for out in crate::eternal::control::tick(now, foreground_renderer, panel_open || mouse_mode || external_keyboard::game_session().is_some(), &samples) {
+                    else { for out in crate::eternal::control::tick(now, control_game, panel_open || mouse_mode || external_keyboard::game_session().is_some(), &samples) {
                         let Some(pad) = pads.get(&out.id) else { continue };
                         if let (Some(rumble), Some((low, high))) = (pad_rumble, out.rumble) {
                             if rumble(pad.handle, low, high, 3000) { crate::pad_haptics::invalidate_wave_mode(); }
@@ -2566,7 +2570,7 @@ mod native {
                 // Core 1.4.0: picture in picture over a game is pip.rs's own (Core 3.0.0: Home + Start, read above, not View + Menu).
                 // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
                 crate::eternal::pip::pad(&app, home_pip,
-                    || pads.values().fold(0u32, |all, pad| (0..15).fold(all, |all, button| all | u32::from(pressed(pad.handle, button)) << button)));
+                    || pads.iter().filter(|(id, _)| !crate::eternal::dock_pad::steals(**id)).fold(0u32, |all, (_, pad)| (0..15).fold(all, |all, button| all | u32::from(pressed(pad.handle, button)) << button)));
                 if now.duration_since(pad_mouse_check) >= Duration::from_secs(1) {
                     pad_mouse_check = now;
                     pad_mouse.expire(crate::launch_curtain::live_process_creation);
@@ -2597,7 +2601,8 @@ mod native {
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {
-                    pads.iter().filter_map(|(&id, pad)| (pressed(pad.handle, 1) && !pad.mute.hides_from_game(1)).then_some(id)).min()
+                    pads.iter().filter_map(|(&id, pad)| (pressed(pad.handle, 1) && !pad.mute.hides_from_game(1)
+                        && !crate::eternal::dock_pad::steals(id) /* Core: the monitor's B stays there */).then_some(id)).min()
                 });
                 // Core 2.4.x: each open Steam Controller's state, so Steam's copy of a press (its Desktop layout's keys and
                 // clicks) can be told apart from a real keyboard (eternal/steam_echo.rs).
@@ -2607,7 +2612,7 @@ mod native {
                         crate::eternal::pads::driver_name(pad.guid.map_or(b'?', |guid| guid[14])))).collect();
                 // Core 4.1.0: a finger on its trackpads, and whether the game in front runs through Core Control (that game never hears Steam's copy).
                 let touched = pads.values().any(|pad| pad.identity.steam_controller() && motion_reader.read(pad.handle, control_engine).touch.iter().any(|finger| finger.down));
-                crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads, touched, crate::eternal::control::plays_in_front(foreground_renderer));
+                crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads, touched, crate::eternal::control::plays_in_front(control_game));
                 // Core 3.4.0 (tour 12, board M34Dock; eternal/dock_pad.rs): a controller moved to the monitor (Home twice) drives
                 // the dock there, beside a game too; while the dock shows, Core's main page hears nothing from it.
                 crate::eternal::dock_pad::frame(&app, &mut dock_pads, Instant::now(), pads.iter()
@@ -2681,7 +2686,8 @@ mod native {
                 let input_available = super::input_available();
                 // Core 1.4.0 (src/eternal/emulator_hotkeys.rs): Select + Start, pressed together over an emulator set up
                 // in Aster, opens Core's menu as Home does. Over any other game the pair stays the game's.
-                let chord = !panel_open && shortcut != 1 /* View + Start is Home itself */ && pads.values().any(|pad| pressed(pad.handle, 4) && pressed(pad.handle, 6));
+                let chord = !panel_open && shortcut != 1 /* View + Start is Home itself */ && pads.iter().any(|(&id, pad)| pressed(pad.handle, 4) && pressed(pad.handle, 6)
+                    && !crate::eternal::dock_pad::steals(id));
                 if chord && !core_menu_chord && input_available && crate::emulators::core_hotkeys::menu_chord_applies(&app) {
                     crate::log::info("Select + Start over an emulator: Core's menu requested");
                     let handle = app.clone();
@@ -2763,7 +2769,8 @@ mod native {
                         || [0x10, 0x11, 0x12, 0x5b, 0x5c].into_iter().any(key_down); // Shift, Ctrl, Alt, Win
                     buttons.accept = key_down(0x0d); // Enter
                     buttons.decline = key_down(0x1b); // Esc
-                    for pad in pads.values() {
+                    for (&id, pad) in pads.iter() {
+                        if crate::eternal::dock_pad::steals(id) { continue; } // Core: a controller on the monitor answers nothing on the TV
                         if pad.identity.is_virtual() || pad_connected.is_some_and(|connected| !connected(pad.handle)) { continue; }
                         buttons.accept |= pressed(pad.handle, 0);
                         buttons.decline |= pressed(pad.handle, 1);
@@ -2891,7 +2898,7 @@ mod native {
                 // feeding the game meanwhile, above).
                 if gameplay && call_target.is_none() {
                     if let Some(token) = external_keyboard::game_session() {
-                        let typist = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied())
+                        let typist = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied().filter(|&id| !crate::eternal::dock_pad::steals(id)))
                             .filter(|_| !guide_down).and_then(|id| pads.get(&id).map(|pad| (id, pad.handle)));
                         match typist { Some((id, handle)) => keyboard_pad.update(&app, token, id, handle, axis, pressed), None => keyboard_pad.reset() }
                         std::thread::sleep(Duration::from_millis(8));
@@ -2909,7 +2916,7 @@ mod native {
                 // volume a second time through the desktop mapping.
                 // A trigger or button of a Home chord still down after Home was let go is not a press either.
                 let chord_ending = pads.values().any(|pad| pad.mute.active());
-                let controller = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied().filter(|id| !repeated.contains(id)))
+                let controller = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied().filter(|&id| !repeated.contains(&id) && !crate::eternal::dock_pad::steals(id)))
                     .filter(|_| !guide_down && !guide_previously_down && !chord_ending)
                     .and_then(|id| pads.get(&id).map(|pad| (id, pad)));
                 // Steam's keys for its controller, where they cannot be kept out, reach the page by themselves, and so does

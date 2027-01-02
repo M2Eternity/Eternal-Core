@@ -1668,7 +1668,7 @@ pub fn init() -> TauriPlugin<Wry> {
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
-            control::hears::control_sends, control::hears::control_hears, control::shown::control_shown_as, control::shown::control_shown_as_set, control::double::control_double_check, control::double::control_double_close, control::screens::core_controllers_to_tv, // Core 4.1.0
+            control::hears::control_sends, control::hears::control_hears, control::passed::control_last_games, control::shown::control_shown_as, control::shown::control_shown_as_set, control::double::control_double_check, control::double::control_double_close, control::screens::core_controllers_to_tv, // Core 4.1.0
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
             screen_choice::core_screens, screen_choice::core_screen_try, screen_choice::core_screen_keep, screen_choice::core_screen_done,
             driver_removal::core_drivers, driver_removal::core_driver_remove,
