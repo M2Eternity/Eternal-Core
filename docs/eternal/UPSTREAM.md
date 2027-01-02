@@ -2059,4 +2059,4 @@ asks it, what was joined and the hotspots for the next merge: [core-4.1.0/merge-
   `control::tick` and `control::plays_in_front` in place of `foreground_renderer`, which never names an emulated game; one
   `control::held::used(id, now)` where `pressed_pads` takes a press; and a controller on the monitor (`dock_pad::steals`) left
   out of the launch screen's B, the call buttons, Select + Start, picture in picture's big view, the keyboard and the
-  controller that drives apps.
+  controller that drives apps. `emulated`, right after `gameplay`, makes `over_game` true over an emulator.

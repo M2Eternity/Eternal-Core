@@ -36,6 +36,24 @@ pub fn in_front(known: Option<GameProcess>, pid: u32, away: impl FnOnce() -> boo
         .emulator(front, |id| !launching && crate::launcher::current_game_audio_process(id, front)).then_some(front)
 }
 
+/// Whether an emulated game Core started shows in this window, whatever plays it (Core's stand-in, the real controller or
+/// Steam). For Home's and Select's shortcuts: until now they took every emulator for Core's own pages, so Home and a stick
+/// (the dial, and the emulator's own shortcuts) did nothing there. Asked every time round, looked up twice a second.
+#[cfg(windows)]
+pub fn emulated_game(app: &tauri::AppHandle, window: windows_sys::Win32::Foundation::HWND, pid: u32, now: std::time::Instant) -> bool {
+    use tauri::Manager;
+    static KNOWN: Mutex<Option<(isize, std::time::Instant, bool)>> = Mutex::new(None);
+    if pid == 0 || pid == std::process::id() || crate::launch_curtain::covering_main() { return false; }
+    let mut known = KNOWN.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some((at, when, answer)) = *known {
+        if at == window as isize && now.saturating_duration_since(when) < std::time::Duration::from_millis(500) { return answer; }
+    }
+    let answer = crate::game_dialog::interactive(window).is_none() && crate::launcher::game_of_window(window)
+        .and_then(|id| crate::find_game(&app.state::<crate::store::AppState>(), &id)).is_some_and(|game| game.emulation_platform.is_some());
+    *known = Some((window as isize, now, answer));
+    answer
+}
+
 impl Runtime {
     /// Pure: whether this process shows one of the emulated games playing through Core Control. `owns` answers for one whose
     /// window wasn't confirmed (yet); its process is kept from then on.

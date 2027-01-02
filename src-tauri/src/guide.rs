@@ -2040,7 +2040,9 @@ mod native {
                     |game| crate::launch_curtain::live_process_creation(game.pid) == Some(game.created));
                 gameplay = foreground_renderer.is_some();
                 // Core 2.5.0: the game in front, for the music shortcuts' emulator rule (eternal/shortcuts.rs).
-                crate::eternal::shortcuts::front_game(foreground_renderer.as_ref().map(|game| game.pid), panel_open);
+                // And an emulator counts as a game for Home's and Select's shortcuts (eternal/control/passed.rs), which took it for Core itself.
+                let emulated = !gameplay && !panel_open && crate::eternal::control::passed::emulated_game(&app, foreground, front_pid, now);
+                crate::eternal::shortcuts::front_game(foreground_renderer.as_ref().map(|game| game.pid).or(emulated.then_some(front_pid)), panel_open);
                 if gameplay { pad_mouse.drop_followed(front_pid); }
                 // A game can switch the coils to rumble without disconnecting the pad.
                 if previous_gameplay && !gameplay { crate::pad_haptics::invalidate_wave_mode(); }
@@ -2208,7 +2210,7 @@ mod native {
                 // Core 3.0.0: Home and Select, read once for every pad together (eternal/home_keys.rs). Core Control's own virtual
                 // pads are left out (they mirror the real pad). View is bit 4 on every pad here: on a PlayStation pad that's its
                 // touchpad press (Create is the emulators' Select and the capture button).
-                let over_game = gameplay && !panel_open;
+                let over_game = (gameplay || emulated) && !panel_open;
                 let mut home_pad: Option<&'static str> = None; // Core 3.1.0: the kind of the pad that holds Home
                 // Aster 1.2: SDL can still list a pad that has gone. Its last sample is nobody's press, and its Home no tap.
                 let gone = |pad: &LivePad| pad_connected.is_some_and(|connected| !connected(pad.handle));
