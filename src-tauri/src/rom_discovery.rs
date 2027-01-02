@@ -309,7 +309,9 @@ fn ps3_game(path: &Path, root: &Path) -> Option<Rom> {
 /// Core 4.1.0: what the scan lists a PS3 game folder as, its EBOOT.BIN and title, for the test of RomM's installs.
 #[cfg(test)]
 pub(crate) fn ps3_folder_title(path: &Path, root: &Path) -> Option<(String, String)> {
-    ps3_game(path, root).map(|game| (game.path, game.name))
+    // The scan resolves its folders before it walks them, so this does too.
+    let (path, root) = (path.canonicalize().ok()?, root.canonicalize().ok()?);
+    ps3_game(&path, &root).map(|game| (game.path, game.name))
 }
 
 fn signed_ps3_iso(path: &Path) -> bool {
