@@ -49,7 +49,7 @@ pub fn emulated_game(app: &tauri::AppHandle, window: windows_sys::Win32::Foundat
         if at == window as isize && now.saturating_duration_since(when) < std::time::Duration::from_millis(500) { return answer; }
     }
     let answer = crate::game_dialog::interactive(window).is_none() && crate::launcher::game_of_window(window)
-        .and_then(|id| crate::find_game(&app.state::<crate::store::AppState>(), &id)).is_some_and(|game| game.emulation_platform.is_some());
+        .and_then(|id| crate::find_game(&app.state::<crate::store::AppState>(), &id)).is_some_and(|game| game.emulation_platform.is_some() || game.source_id.starts_with("emu-")); // the remembered library leaves the console out
     *known = Some((window as isize, now, answer));
     answer
 }

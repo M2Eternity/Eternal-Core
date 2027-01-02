@@ -154,6 +154,7 @@ impl Drop for Launch {
 /// Before an emulated game's settings are written (launcher.rs). None for every other game.
 #[cfg(windows)]
 pub(crate) fn before(game: &crate::model::Game) -> Option<Launch> {
+    let game = &super::control::with_console(game); // after Core 4.1.0: the remembered library leaves the console out
     if game.emulation_platform.is_none() || game.is_app() { return None; }
     let at = Instant::now();
     let waiting = std::sync::Arc::new(());

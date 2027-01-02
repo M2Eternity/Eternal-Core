@@ -1289,3 +1289,9 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
 - SDL 3.4.16 still reads the microphone's reports as input; the patch for it is SDL3-core.patch.
 - mpv's chapter list read in one call comes back empty with this plugin; `media/mpvRead.ts` reads it one value at a time.
 - `discordVoicePeople.test.mjs`'s stand-in client has no GuildMemberStore, which Discord always has (Core needs it).
+
+## 122. An emulated game without its console in the remembered library (Aster 1.4.0)
+
+- `find_game` answers from the scan kept in memory, which has no `emulation_platform` (only the page's copy gets it, in
+  `apply_meta`). `achievement_events.rs` `watch` already works round it; `panel_hold.rs` `emulated` and every other reader of
+  `find_game(...).emulation_platform` take the game for a PC game.
