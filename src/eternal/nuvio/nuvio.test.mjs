@@ -32,7 +32,7 @@ test("Core calls only what Nuvio's public page lists, at one address", () => {
   const client = read("src-tauri/src/eternal/nuvio_client.rs");
   const called = new Set([...client.matchAll(/"(sync_\w+)"/g)].map((match) => match[1]));
   assert.deepEqual([...called].sort(), ["sync_delete_library_items", "sync_delete_watch_progress", "sync_get_library_delta_cursor", "sync_get_watch_progress_delta_cursor",
-    "sync_pull_library", "sync_pull_library_delta", "sync_pull_profiles", "sync_pull_watch_progress", "sync_pull_watch_progress_delta", "sync_push_library_items", "sync_push_watch_progress"]);
+    "sync_pull_library", "sync_pull_library_delta", "sync_pull_profiles", "sync_pull_watch_progress", "sync_pull_watch_progress_delta", "sync_pull_watched_items", "sync_push_library_items", "sync_push_watch_progress"]);
   assert.deepEqual([...client.matchAll(/"https:\/\/[^"]+"/g)].map((match) => match[0]), ['"https://api.nuvio.tv"']);
   assert.match(client, /nuvio\.tv\/docs\/server-api/);
   assert.doesNotMatch(client, /\.(put|patch|delete)\(/, "no whole-row writes or deletes past the named calls");

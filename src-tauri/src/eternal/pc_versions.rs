@@ -71,7 +71,10 @@ pub async fn pc_versions(games: Vec<String>, known: Vec<String>) -> PcVersions {
 
 #[cfg(windows)]
 fn read(games: &HashSet<String>, known: &HashSet<String>) -> PcVersions {
-    if crate::library::recomp::launcher().is_none() { return PcVersions::default(); }
+    if crate::library::recomp::launcher().is_none() {
+        crate::log::info("[core:forge] PC versions: RecompLauncher isn't on this PC, so none can be set up yet");
+        return PcVersions::default();
+    }
     let found = crate::library::recomp::data_folder().and_then(|data| std::fs::File::open(data.join("cache").join("pc-catalog.json")).ok())
         .map(|file| versions(std::io::BufReader::new(file), games, known));
     let versions = match found {

@@ -249,6 +249,10 @@ jobs:
       - name: Check that nothing dark comes up behind the clock
         run: node scripts/eternal/activities_check.mjs --dist dist --out activities-check
 
+      # Core 4.1.x (the 4.1.0 tour): Search's keyboard lost 28 of its 40 keys with a controller for five releases, and every test passed.
+      - name: Check that every key of Search's keyboard types
+        run: node scripts/eternal/typing_check.mjs --dist dist
+
       - name: Keep the pictures of a failed clock check
         if: failure()
         uses: actions/upload-artifact@v4

@@ -5,6 +5,7 @@
 // RecompLauncher. X on one of his: Play, its mods, its update, and which version Play starts.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { api } from "../../../api";
 import { Img } from "../../../components/Img";
 import { Glyph } from "../../../components/Glyph";
 import { useHints } from "../../../components/Hints";
@@ -49,6 +50,8 @@ export function ForgeHub({ active }: { active: boolean }) {
   const [card, setCard] = useState<Could | null>(null);
   const [sheet, setSheet] = useState<Yours | null>(null);
   useEffect(() => { void refreshOverview(); }, []);
+  // After 4.1.0: his log couldn't say whether this page, or its PC versions tab, was ever opened.
+  useEffect(() => { api.log("info", `[core:forge] Forge's page: ${tab}`); }, [tab]);
   const modded = Object.entries(tiles).flatMap(([id, tile]) => { const game = games.find((item) => item.id === id); return game && !game.hidden && tile.summary && tile.summary.total > 0 ? [{ game, summary: tile.summary }] : []; })
     .sort((a, b) => b.summary.updates - a.summary.updates || (b.game.lastPlayed ?? 0) - (a.game.lastPlayed ?? 0));
   const fresh = modded.filter((item) => item.summary.updates > 0);

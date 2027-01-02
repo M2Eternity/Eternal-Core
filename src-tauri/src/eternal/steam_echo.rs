@@ -20,7 +20,10 @@
 //! controller is being used and for a moment after (Steam's trackpads roll on). A Steam game on Steam's own layout stays as it
 //! is, and Core's own mouse and typing over a game pass.
 //!
-//! Proof in aster.log: one `[core:pads] Steam Controller sources: …` line when SDL opens one, `[core:pads] Steam copy filter
+//! The 4.1.0 tour ("double inputs with Xbox controller"): Steam's Desktop layout does the same for an Xbox pad while Steam's own
+//! Xbox support is on (A is Enter, B is Space, and Space is A here), so guide.rs hands over every real pad, not only Steam's.
+//!
+//! Proof in aster.log: one `[core:pads] controller sources: …` line when SDL opens one, `[core:pads] Steam copy filter
 //! on/off …` when the filter starts or stops, and one `[core:pads] dropped Steam's copy of <key> (<why>)` line per press it drops.
 
 use std::collections::{HashMap, HashSet};
@@ -168,7 +171,7 @@ pub fn signature(buttons: u32, axes: [i16; 6]) -> u64 {
     signature
 }
 
-/// One Steam Controller SDL has open: its SDL id, buttons, axes and SDL's driver (pads.rs driver_name).
+/// One controller SDL has open (real ones only, never a stand-in): its SDL id, buttons, axes and SDL's driver (pads.rs driver_name).
 pub type Sample = (u32, u32, [i16; 6], &'static str);
 
 /// The SDL side: watches every open Steam Controller and says when one changed (a press, a release, a stick or trigger step).
@@ -244,12 +247,12 @@ pub fn drop_line(input: Input, why: Why) -> Option<String> {
 /// The line written when SDL opens a Steam Controller: where Core reads it from.
 pub fn sources_line(pads: &[Sample], steam_running: bool) -> String {
     let via: Vec<String> = pads.iter().map(|(id, _, _, driver)| format!("SDL pad {id} via {driver}")).collect();
-    format!("[core:pads] Steam Controller sources: Core reads it itself ({}); Core's menus take no other copy of it: web gamepads \
+    format!("[core:pads] controller sources: Core reads it itself ({}); Core's menus take no other copy of it: web gamepads \
         are unused while SDL reads pads, Steam's stand-in pad is left closed, Steam's Desktop layout keys and clicks are dropped \
         while Core is in front (Steam {})", via.join(", "), if steam_running { "running" } else { "not running now" })
 }
 
-/// Called by the controller loop (guide.rs) every time round with each open Steam Controller. Core 4.1.0: `touched` is whether a
+/// Called by the controller loop (guide.rs) every time round with each open controller. Core 4.1.0: `touched` is whether a
 /// finger is on one of its trackpads and `core_control` whether the game in front runs through Core Control.
 pub fn sample(tracker: &mut Tracker, pads: &[Sample], touched: bool, core_control: bool) {
     let change = tracker.sample(pads);
@@ -377,14 +380,14 @@ mod filter {
                     crate::log::warn(&format!("[core:pads] Steam copy filter couldn't start (error {error}); the page's own check is all that's left"));
                 } else {
                     hooks = Some((keys, clicks));
-                    say("[core:pads] Steam copy filter on: Steam runs and Core reads the Steam Controller itself".into());
+                    say("[core:pads] Steam copy filter on: Steam runs and Core reads the controller itself".into());
                 }
             } else if !wanted {
                 failed = false;
                 if let Some((keys, clicks)) = hooks.take() {
                     UnhookWindowsHookEx(keys);
                     UnhookWindowsHookEx(clicks);
-                    say(format!("[core:pads] Steam copy filter off: {}", if !open { "no Steam Controller open" } else { "Steam isn't running" }));
+                    say(format!("[core:pads] Steam copy filter off: {}", if !open { "no controller open" } else { "Steam isn't running" }));
                 }
             }
             if GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) <= 0 { return; }
@@ -500,6 +503,16 @@ mod tests {
         assert!(ours(CORE_INPUT_MARK) && ours(crate::steam_keys::OURS) && !ours(0));
     }
 
+    /// 4.1.0's tour, his Xbox Series pad over Bluetooth: B acted as back, then Steam's Space acted as A.
+    #[test]
+    fn an_xbox_pads_b_is_not_also_steams_space() {
+        let mut tracker = Tracker::default();
+        assert!(tracker.sample(&[(12, 0, [0; 6], "xinput")]).open);
+        assert!(tracker.sample(&[(12, 1 << 1, [0; 6], "xinput")]).activity);
+        let space = Input::Key { vk: 0x20, down: true };
+        assert_eq!(Gate::default().first_look(space, &STEAM, 1_012, Some(1_000)), Verdict::Drop(Why::After(12)));
+    }
+
     #[test]
     fn steams_key_after_the_pad_sample_is_dropped() {
         let mut gate = Gate::default();
@@ -613,7 +626,7 @@ mod tests {
         assert!(drop_line(Input::Click { button: Button::Left, down: true }, Why::After(1)).unwrap().contains("a left click"));
         assert!(drop_line(ENTER, Why::Held).is_none() && drop_line(ENTER_UP, Why::Release).is_none(), "one line per press");
         let sources = sources_line(&[(3, 0, [0; 6], "hidapi")], true);
-        assert!(sources.starts_with("[core:pads] Steam Controller sources: Core reads it itself (SDL pad 3 via hidapi)"));
+        assert!(sources.starts_with("[core:pads] controller sources: Core reads it itself (SDL pad 3 via hidapi)"));
         assert!(sources.ends_with("(Steam running)"));
     }
 
