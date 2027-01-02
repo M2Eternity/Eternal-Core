@@ -157,6 +157,9 @@ pub fn state(app: &AppHandle) -> SecondOpen {
     }
 }
 
+/// After Core 4.1.0 (control/held.rs): a game he opened on the monitor is there now.
+pub fn has_game(app: &AppHandle) -> bool { state(app).game.is_some() }
+
 pub fn report(app: &AppHandle) -> serde_json::Value {
     let now = state(app);
     serde_json::json!({ "onMonitorGame": now.game, "onMonitorFilm": now.film.is_some() })

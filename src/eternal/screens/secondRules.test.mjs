@@ -85,7 +85,8 @@ test("the controller marker says where it landed and how games hear it", async (
   assert.equal(tvNoticeText(monitor), "Controller 2 is on the monitor");
   assert.equal(markerDetail(monitor), "", "Core Control's game: its pad rests, nothing to add");
   assert.equal(markerDetail({ ...monitor, unplugged: true }), "Games see it as unplugged until it's back on the TV");
-  assert.equal(markerDetail({ ...monitor, mayHear: true }), "A game reading it directly may still hear it");
+  assert.equal(markerDetail({ ...monitor, mayHear: true }), "The game on the TV may still react to it");
+  assert.equal(markerDetail({ ...monitor, steamAsked: true }), "Steam is asked to keep it from the game until it's back");
   assert.equal(markerText({ player: 1, screen: "tv", stays: true }), "This controller stays on the TV");
   assert.equal(markerDetail({ player: 1, screen: "tv", stays: true, unplugged: true }), "");
   assert.equal(markerText({ player: 0, screen: "tv", stays: false, all: true }), "Every controller is on the TV");

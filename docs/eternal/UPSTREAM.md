@@ -2052,3 +2052,11 @@ asks it, what was joined and the hotspots for the next merge: [core-4.1.0/merge-
 - Aster's page pictures (`docs/readme`, `docs/screens`) are deleted here: keep them deleted when a merge stops on them.
 - Aster's files each slice of 4.1.0 changed: the "Aster's files touched" part of each note in `core-4.1.0/`.
 - `.github/workflows/build-check.yml` also presses R3 in the built page (`scripts/eternal/activities_check.mjs`).
+
+## After 4.1.0: what reaches a game, and when
+
+- `src-tauri/src/guide.rs`, each marked `Core`: `control_game` right after `pad_game` (`control::passed::in_front`), handed to
+  `control::tick` and `control::plays_in_front` in place of `foreground_renderer`, which never names an emulated game; one
+  `control::held::used(id, now)` where `pressed_pads` takes a press; and a controller on the monitor (`dock_pad::steals`) left
+  out of the launch screen's B, the call buttons, Select + Start, picture in picture's big view, the keyboard and the
+  controller that drives apps. `emulated`, right after `gameplay`, makes `over_game` true over an emulator.

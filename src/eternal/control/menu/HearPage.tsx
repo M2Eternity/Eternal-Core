@@ -17,7 +17,7 @@ import { driversReady, useControl, type LivePad } from "../api";
 import { activeControls } from "../controls";
 import { closeControlPage, type ControlPageOptions } from "../open";
 import { makeFirstPlayer } from "../widgetModel";
-import { buttonsFor, consoleState, direct, heard, knowsNames, shakes, trouble, type Hears } from "./hearModel";
+import { buttonsFor, consoleState, direct, heard, knowsNames, shakes, silent, trouble, type Hears, type LastGame } from "./hearModel";
 import { shortDate } from "./known";
 import { Icon, MenuPage, nameOfPad, PadPicture, useHere, usePads, isShells } from "./parts";
 import { isStandIn, type ShownAs } from "./SeesPage";
@@ -32,9 +32,11 @@ export function HearPage({ active, options }: { active: boolean; options: Contro
   const profiles = useStore((state) => state.settings?.aster?.emulatorProfiles);
   const checks = useEternal("hearChecks");
   const [files, setFiles] = useState<Record<string, Hears>>({});
+  const [last, setLast] = useState<Record<string, LastGame>>({}); // what the last game on each console really got
   const [at, setAt] = useState(0);
   const [open, setOpen] = useState<Console | null>(null);
   useEffect(() => { void refreshReadiness(); }, []);
+  useEffect(() => { if (here) void core<Record<string, LastGame>>("control_last_games").then(setLast).catch(() => {}); }, [here]);
   const consoles = useMemo(() => (ready ?? []).flatMap((item): Console[] => {
     const profile = profiles?.find((entry) => entry.id === item.profileId) as { preset?: string; executable?: string; name?: string } | undefined;
     return profile?.executable && profile.preset ? [{ id: item.console, name: item.name, preset: profile.preset, emulator: emulatorPresets.find((entry) => entry.id === profile.preset)?.name ?? profile.name ?? profile.preset, executable: profile.executable }] : [];
@@ -55,19 +57,19 @@ export function HearPage({ active, options }: { active: boolean; options: Contro
   }, PRIORITY, free);
   useHints([["a", "Check"], ["b", "Back"]], PRIORITY, free);
   const from = Math.max(0, Math.min(at - ROWS + 2, consoles.length - ROWS));
-  if (open) return <HearCheckPage key={open.id} active={here} console={open} hears={files[open.id] ?? null} padKey={options.pad ?? null} onLeave={() => setOpen(null)} />;
+  if (open) return <HearCheckPage key={open.id} active={here} console={open} hears={files[open.id] ?? null} last={last[open.id]} padKey={options.pad ?? null} onLeave={() => setOpen(null)} />;
   return <MenuPage over={t("Core Control")} title={t("What emulators hear")} className="core-cm-hear">
     <p className="core-cm-lead">{t("One check covers every game on that console. Core asks again after an emulator update.")}</p>
     {!consoles.length && <p className="core-cm-none">{ready ? t("No console has an emulator set up yet.") : t("Looking at your consoles…")}</p>}
     <div className="core-cm-consoles"><div className="core-cm-lines" style={{ transform: `translateY(-${from * 5.5}rem)` }}>
-      {consoles.map((item, n) => { const now = consoleState(checks[item.id], item.preset, files[item.id]?.updated ?? 0, (when) => shortDate(when));
+      {consoles.map((item, n) => { const now = consoleState(checks[item.id], item.preset, files[item.id]?.updated ?? 0, (when) => shortDate(when), last[item.id]);
         return <button key={item.id} type="button" tabIndex={-1} onClick={() => { setAt(n); setOpen(item); }} className={`core-cm-row is-${now.tone}${n === at ? " is-focused" : ""}`}>
           <Icon name={now.tone === "good" ? "check" : now.tone === "again" ? "clock" : "ear"} /><span><strong>{item.name}</strong><small>{item.emulator} · {t(now.words)}</small></span><em>{t(now.value)}</em></button>; })}
     </div></div>
   </MenuPage>;
 }
 
-function HearCheckPage({ active: here, console: item, hears, padKey, onLeave }: { active: boolean; console: Console; hears: Hears | null; padKey: string | null; onLeave: () => void }) {
+function HearCheckPage({ active: here, console: item, hears, last, padKey, onLeave }: { active: boolean; console: Console; hears: Hears | null; last?: LastGame; padKey: string | null; onLeave: () => void }) {
   const pads = usePads(here, 33).filter((pad) => pad.kind !== "wiimote" && pad.kind !== "guitar");
   const state = useControl((s) => s.state);
   const [key, setKey] = useState<string | null>(padKey);
@@ -153,6 +155,8 @@ function HearCheckPage({ active: here, console: item, hears, padKey, onLeave }: 
       <p className="core-cm-quiet">{hears?.read ? t("This checks the setup and {emulator}'s own settings file, not the running emulator.", { emulator: item.emulator })
         : knowsNames(item.id, item.preset) ? t("This checks the setup, not the running emulator. {emulator}'s own file isn't read, so the names are where Core puts them.", { emulator: item.emulator })
         : t("This checks what Core sends, not the running emulator. Core doesn't set {emulator}'s buttons, so these are the controller's own names.", { emulator: item.emulator })}</p>
+      {last && <p className={`core-cm-quiet${silent(last) ? " is-silent" : ""}`}>{silent(last) ? t("You last played {game}, and none of your presses reached it.", { game: last.name })
+        : t("You last played {game}, and {n} of your presses reached it.", { game: last.name, n: last.sent })}</p>}
     </div>
     <span className="core-cm-hold" aria-hidden="true" style={{ opacity: held ? 1 : 0 }}><i style={{ transform: `scaleX(${held})` }} /></span>
   </MenuPage>;

@@ -1838,3 +1838,10 @@ in games and emulators), [emu](core-4.1.0/emu.md) (emulator windows, installs), 
 covers, sorting, game settings), [system](core-4.1.0/system.md) (speed, music, club, shops), [control](core-4.1.0/control.md) (Core
 Control's menu), [devices](core-4.1.0/devices.md) (the remote, DualSense sound, Windows parts), [media](core-4.1.0/media.md)
 (YouTube, picture in picture, intros, Nuvio) and [backlog](core-4.1.0/backlog.md) (backlog, journal, picks, asking, PC versions).
+
+## After Core 4.1.0: what reaches a game, and when
+
+- `control/passed.rs`: the emulator in front as Core Control needs it, and how many presses each game really got (the log as a
+  game ends, and What emulators hear: command `control_last_games`). Before it the stand-in stayed at rest in every emulator.
+- `control/held.rs`: a Steam Controller on the monitor is kept from a game on Steam's own layout, by asking Steam
+  (`steam://forceinputappid`). `screens.rs` `hearing` no longer says "unplugged" of a game that already has a controller open.

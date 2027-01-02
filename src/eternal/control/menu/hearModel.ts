@@ -66,12 +66,20 @@ export function trouble(now: { emulator: string; pad: string | null; player: num
   return null;
 }
 
+// ——— The last game played there ———
+
+/** What the last game on a console really got since Core started (Rust: control/passed.rs). */
+export type LastGame = { name: string; sent: number; lost: number };
+/** It was played and heard nothing: presses went nowhere (not a stray one or two), and none reached it. */
+export const silent = (last: LastGame | undefined) => !!last && last.sent === 0 && last.lost >= 3;
+
 // ——— The list of consoles ———
 
 /** One finished check, kept in Core's settings (`eternal.hearChecks`) by console. */
 export type HearCheck = { at: number; pad: string; emulator: string; updated: number };
 export type ConsoleState = { tone: "good" | "again" | "none"; words: string; value: string };
-export function consoleState(check: HearCheck | undefined, emulator: string, updated: number, date: (at: number) => string): ConsoleState {
+export function consoleState(check: HearCheck | undefined, emulator: string, updated: number, date: (at: number) => string, last?: LastGame): ConsoleState {
+  if (silent(last)) return { tone: "again", words: "The last game you played got none of your presses", value: "Check" };
   if (!check) return { tone: "none", words: "Not checked yet", value: "Check" };
   if (check.emulator !== emulator) return { tone: "again", words: "Another emulator since the last check", value: "Check" };
   if (updated && check.updated && updated > check.updated) return { tone: "again", words: "Updated since the last check", value: "Check" };

@@ -107,7 +107,7 @@ export function lowerChoices(layout: LayoutLike, picked: string, names: Map<stri
 // ——— The controller lock (tour32/causes/F-screencontrols.md, board Tour32Second, his "Lock in both") ———
 
 /** What Rust says after Home twice moved a controller (src-tauri/src/eternal/control/screens.rs `Moved`). */
-export type ControllerMoved = { player: number; screen: "tv" | "monitor"; stays: boolean; all?: boolean; unplugged?: boolean; mayHear?: boolean;
+export type ControllerMoved = { player: number; screen: "tv" | "monitor"; stays: boolean; all?: boolean; unplugged?: boolean; mayHear?: boolean; steamAsked?: boolean;
   /** Core 3.5.0 (tour 3, T34Dock): why it stays on the TV: "kind" (a guitar or a Wii Remote), "off" (the monitor didn't wake),
    *  "dockOff" (his dock is off), "twoScreens" (a game's lower screen is there). */
   why?: string | null };
@@ -129,8 +129,9 @@ export function markerDetail(moved: ControllerMoved): string {
   if (moved.stays && (moved.why === "off" || moved.why === "twoScreens")) return "Your controller stays on the TV";
   if (moved.stays && moved.why === "kind") return "Guitars and Wii Remotes play on the TV";
   if (moved.all || moved.stays || moved.screen !== "monitor") return "";
+  if (moved.steamAsked) return "Steam is asked to keep it from the game until it's back";
   if (moved.unplugged) return "Games see it as unplugged until it's back on the TV";
-  if (moved.mayHear) return "A game reading it directly may still hear it";
+  if (moved.mayHear) return "The game on the TV may still react to it";
   return "";
 }
 

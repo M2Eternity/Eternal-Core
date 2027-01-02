@@ -3,8 +3,11 @@
 //! screen: the TV (every controller starts there) or the monitor under it. A controller on the monitor no longer plays the
 //! game on the TV:
 //! - in Core Control's own mode its virtual pad rests (it stays plugged in, so the game sees no disconnect);
-//! - with Steam Input or "Game sees your controller" (the game reads the real pad), the real pad is hidden with HidHide while
-//!   it's on the monitor, so the game sees it unplugged, and shown again when it comes back. Through hidhide.rs's own path:
+//! - with "Game sees your controller" (the game reads the real pad), the real pad is hidden with HidHide while it's on the
+//!   monitor, and shown again when it comes back. After Core 4.1.0: that keeps it only from a program that opens it later; a
+//!   game already running has it open and goes on hearing it, so Core says so instead of "unplugged" (held.rs);
+//! - in a game on Steam's own layout, Steam is asked to keep a Steam Controller from it (held.rs).
+//!   Through hidhide.rs's own path:
 //!   written down first, put back at Core's next start, by the watchdog if Core dies, and at uninstall: never stuck hidden.
 //! The DS, 3DS and Wii U two-screen games count as one screen, the TV. The guitar and Wii Remotes stay on the TV.
 //!
@@ -79,6 +82,8 @@ pub fn on_monitor(sdl_id: u32) -> bool {
 
 /// Core 3.5.0 (tour 3): any controller on the monitor now (the dock shows for it, beside a game too: dock.rs).
 pub fn any_on_monitor() -> bool { !lock(&ON_MONITOR).is_empty() }
+/// After Core 4.1.0 (held.rs): the Steam Controllers that are there.
+pub fn steam_there() -> Vec<u32> { lock(&ON_MONITOR).iter().filter(|(_, entry)| entry.ids.0 == 0x28de).map(|(id, _)| *id).collect() }
 
 /// A controller on the monitor sends the game nothing: no keys, no pointer (Core's own actions still run).
 pub fn rest(extra: &mut Extra) {
@@ -93,18 +98,22 @@ pub fn rest(extra: &mut Extra) {
 pub enum Hearing {
     /// Core Control's game: its virtual pad rests, still plugged in.
     Rests,
-    /// Hidden with HidHide: a game reading the real pad sees it unplugged until it's back.
+    /// Steam plays it in this game and was asked to stop until it's back (held.rs).
+    SteamAsked,
+    /// Hidden with HidHide, with no game running that already had it open: a game sees it unplugged until it's back.
     Unplugged,
     /// Couldn't be hidden (HidHide missing, set up by another program, not listed apart from its twin, or "Show my
-    /// controllers to every program" is on): a game reading the real pad may still hear it.
+    /// controllers to every program" is on), or the game already had it open: a game reading the real pad may still hear it.
     MayHear,
 }
 
-/// Pure: how a controller moved to the monitor is kept from the game. `session`: a Core Control game runs and this pad is
-/// one of its players; `shows_all`: he chose to show his controllers to every program; `hidden`: what HidHide hid for it.
-pub fn hearing(session: bool, shows_all: bool, hidden: Option<&[String]>) -> Hearing {
-    if session { return Hearing::Rests; }
-    if shows_all { return Hearing::MayHear; }
+/// Pure: how a controller moved to the monitor is kept from the game. `stand_in`: it plays through Core Control's virtual pad;
+/// `steam_asked`: Steam was asked to keep it from the game; `shows_all`: he chose to show his controllers to every program;
+/// `game`: one was running already (HidHide can't take back what it has open); `hidden`: what HidHide hid for it.
+pub fn hearing(stand_in: bool, steam_asked: bool, shows_all: bool, game: bool, hidden: Option<&[String]>) -> Hearing {
+    if stand_in { return Hearing::Rests; }
+    if steam_asked { return Hearing::SteamAsked; }
+    if shows_all || game { return Hearing::MayHear; }
     match hidden { Some(paths) if !paths.is_empty() => Hearing::Unplugged, _ => Hearing::MayHear }
 }
 
@@ -115,9 +124,11 @@ pub fn still_heard(how: Hearing, steam_pad: bool, hidden: bool, steam_running: b
     let real = match how {
         Hearing::Unplugged => false,
         Hearing::Rests => !hidden,
+        Hearing::SteamAsked => false,
         Hearing::MayHear => true,
     };
     let mut out = Vec::new();
+    if how == Hearing::SteamAsked { out.push("Steam's own pad for it, if Steam doesn't do what Core asked"); }
     if real { out.push(if steam_pad { "the real controller, if it reads a Steam Controller itself (HidHide doesn't list it)" } else { "the real controller (it isn't hidden)" }); }
     if out.is_empty() { out.push("nothing"); }
     let steam = if steam_pad && steam_running { "; Steam's keys, clicks and pointer for it are dropped while it's there" } else { "" };
@@ -132,8 +143,10 @@ pub struct Moved {
     pub stays: bool,
     /// The game sees it unplugged while it's on the monitor (Steam Input or "Game sees your controller").
     pub unplugged: bool,
-    /// The game may still hear it (it couldn't be hidden).
+    /// The game may still hear it (it couldn't be hidden, or the game already had it open).
     pub may_hear: bool,
+    /// Steam was asked to keep it from the game (held.rs).
+    pub steam_asked: bool,
     /// Core 3.5.0 (tour 3, board T34Dock "If the monitor can't take it, Core says why"): why it stays on the TV: "kind" (a
     /// guitar or a Wii Remote), "off" (the monitor is asleep and didn't wake), "dockOff", "twoScreens" (dock.rs `refusal`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,7 +154,7 @@ pub struct Moved {
 }
 
 /// Pure (3.5.0): the move that keeps a controller on the TV, and why.
-fn stays(number: usize, why: &'static str) -> Moved { Moved { player: number, screen: "tv", stays: true, unplugged: false, may_hear: false, why: Some(why) } }
+fn stays(number: usize, why: &'static str) -> Moved { Moved { player: number, screen: "tv", stays: true, unplugged: false, may_hear: false, steam_asked: false, why: Some(why) } }
 
 fn told(app: &AppHandle, moved: &Moved) { let _ = app.emit_to("main", "core-controller-screen", moved); }
 
@@ -160,8 +173,9 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
     let back = lock(&ON_MONITOR).remove(&pad.sdl_id);
     if let Some(entry) = back {
         show_again(&entry);
+        super::held::settle();
         crate::log::info(&format!("[core:screens] controller {number} moved to the TV{}", if entry.hidden.is_empty() { "" } else { " (shown to games again)" }));
-        let moved = Moved { player: number, screen: "tv", stays: false, unplugged: false, may_hear: false, why: None };
+        let moved = Moved { player: number, screen: "tv", stays: false, unplugged: false, may_hear: false, steam_asked: false, why: None };
         told(app, &moved);
         return Some(moved);
     }
@@ -194,18 +208,24 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
             Err(error) => { crate::log::warn(&format!("[core:screens] controller {number} couldn't be hidden from games: {error}")); None }
         }
     };
-    let how = hearing(session, shows_all, hidden.as_deref());
-    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.unwrap_or_default(), number, ids: (pad.vendor, pad.product),
+    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.clone().unwrap_or_default(), number, ids: (pad.vendor, pad.product),
         path: pad.path.clone(), same_model: pad.same_model, refused: false });
+    let steam_pad = matches!(pad.kind, "steam" | "steam2026");
+    super::held::settle();
+    #[cfg(windows)]
+    let game = crate::launcher::game_running();
+    #[cfg(not(windows))]
+    let game = false;
+    let how = hearing(session && super::stands_in_for(pad.sdl_id), steam_pad && super::held::steam_held(), shows_all, game, hidden.as_deref());
     crate::log::info(&format!("[core:screens] controller {number} moved to the monitor ({})", match how {
         Hearing::Rests => "its virtual pad rests",
+        Hearing::SteamAsked => "Steam was asked to keep it from the game",
         Hearing::Unplugged => "hidden: a game reading it sees it unplugged",
         Hearing::MayHear => "a game reading it may still hear it",
     }));
-    let steam_pad = matches!(pad.kind, "steam" | "steam2026");
     let hidden = session && super::session_hides(pad.vendor, pad.product);
     crate::log::info(&format!("[core:screens] controller {number} on the monitor: the game can still hear {}", still_heard(how, steam_pad, hidden, crate::eternal::steam_tools::steam_running())));
-    let moved = Moved { player: number, screen: "monitor", stays: false, unplugged: how == Hearing::Unplugged, may_hear: how == Hearing::MayHear, why: None };
+    let moved = Moved { player: number, screen: "monitor", stays: false, unplugged: how == Hearing::Unplugged, may_hear: game && how == Hearing::MayHear, steam_asked: how == Hearing::SteamAsked, why: None };
     told(app, &moved);
     Some(moved)
 }
@@ -287,6 +307,7 @@ fn forget_gone(connected: &impl Fn(u32) -> bool) {
         let ids: Vec<u32> = set.keys().copied().filter(|id| !connected(*id)).collect();
         ids.iter().filter_map(|id| set.remove(id)).collect()
     };
+    if !gone.is_empty() { super::held::look(); }
     for entry in gone {
         crate::log::info(&format!("[core:screens] controller {} went away while on the monitor: it comes back on the TV", entry.number));
         if !entry.hidden.is_empty() {
@@ -330,6 +351,7 @@ pub fn monitor_changed(app: &AppHandle, here: bool) {
     if had.is_empty() { return; }
     crate::log::info(&format!("[core:screens] the monitor went away: {} controller(s) back on the TV", had.len()));
     for entry in had.values() { show_again(entry); }
+    super::held::look();
     let _ = app.emit_to("main", "core-controller-screen", serde_json::json!({ "player": 0, "screen": "tv", "all": true }));
 }
 
@@ -346,6 +368,7 @@ pub fn back_to_tv_for_game(app: &AppHandle, game: &str) {
         if had.is_empty() { return; }
         crate::log::info(&format!("[core:screens] {game} started on the TV: {} controller(s) back on the TV", had.len()));
         for entry in had.values() { show_again(entry); }
+        super::held::look();
         let _ = app.emit_to("main", "core-controller-screen", serde_json::json!({ "player": 0, "screen": "tv", "all": true }));
     }).ok();
 }
@@ -372,6 +395,13 @@ pub async fn core_controller_move(app: AppHandle) -> Option<Moved> {
     }).await.ok().flatten()
 }
 
+/// Tests: this controller on the monitor, or back.
+#[cfg(test)]
+pub fn put(sdl_id: u32, there: bool) {
+    let mut set = lock(&ON_MONITOR);
+    if there { set.insert(sdl_id, OnMonitor::default()); } else { set.remove(&sdl_id); }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,6 +413,7 @@ mod tests {
         assert!(steam.starts_with("the real controller, if it reads a Steam Controller itself") && steam.contains("are dropped"), "{steam}");
         assert_eq!(still_heard(Hearing::Unplugged, true, false, false), "nothing");
         assert!(still_heard(Hearing::MayHear, false, false, false).contains("isn't hidden"));
+        assert!(still_heard(Hearing::SteamAsked, true, false, true).starts_with("Steam's own pad for it, if Steam doesn't"));
     }
 
     #[test]
@@ -419,11 +450,13 @@ mod tests {
     fn steam_input_and_direct_games_see_a_controller_on_the_monitor_unplugged() {
         let hidden = vec!["HID\\VID_054C&PID_0CE6\\1".to_owned()];
         let (hidden, nothing): (&[String], &[String]) = (hidden.as_slice(), &[]);
-        assert_eq!(hearing(true, false, None), Hearing::Rests, "Core Control's game: the virtual pad rests");
-        assert_eq!(hearing(false, false, Some(hidden)), Hearing::Unplugged);
-        assert_eq!(hearing(false, false, Some(nothing)), Hearing::MayHear, "HidHide doesn't list it apart from its twin");
-        assert_eq!(hearing(false, false, None), Hearing::MayHear, "HidHide missing or refused");
-        assert_eq!(hearing(false, true, Some(hidden)), Hearing::MayHear, "his choice to show every controller wins");
+        assert_eq!(hearing(true, false, false, true, None), Hearing::Rests, "Core Control's game: the virtual pad rests");
+        assert_eq!(hearing(false, true, false, true, None), Hearing::SteamAsked, "Steam's own layout plays it");
+        assert_eq!(hearing(false, false, false, false, Some(hidden)), Hearing::Unplugged);
+        assert_eq!(hearing(false, false, false, true, Some(hidden)), Hearing::MayHear, "a game that runs already has it open");
+        assert_eq!(hearing(false, false, false, false, Some(nothing)), Hearing::MayHear, "HidHide doesn't list it apart from its twin");
+        assert_eq!(hearing(false, false, false, false, None), Hearing::MayHear, "HidHide missing or refused");
+        assert_eq!(hearing(false, false, true, false, Some(hidden)), Hearing::MayHear, "his choice to show every controller wins");
     }
 
     #[test]

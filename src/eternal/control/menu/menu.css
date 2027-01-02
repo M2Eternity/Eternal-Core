@@ -12,6 +12,7 @@
 .core-cm-lead { position: absolute; top: 15.5rem; left: 6.5rem; margin: 0; font-size: 1.625rem; line-height: 1.3; font-weight: 550; color: var(--cm-dim); }
 .core-cm-label { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 650; color: var(--cm-quiet); }
 .core-cm-quiet { margin: 1.5rem 0 0; font-size: 1.4375rem; line-height: 1.35; font-weight: 550; color: var(--cm-quiet); }
+.core-cm-quiet.is-silent { color: var(--cm-amber); }
 
 /* ——— Your controllers ——— */
 .core-cm-cards { position: absolute; top: 15.625rem; left: 6.5rem; right: 0; height: 22rem; }

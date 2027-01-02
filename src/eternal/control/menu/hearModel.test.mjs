@@ -1,7 +1,7 @@
 // Core 4.1.0 (M41Test): what the game gets.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buttonsFor, consoleState, direct, heard, trouble } from "./hearModel.ts";
+import { buttonsFor, consoleState, direct, heard, silent, trouble } from "./hearModel.ts";
 
 const ids = (set) => [...set].sort();
 
@@ -45,4 +45,13 @@ test("a check is asked for again after the emulator was updated", () => {
   assert.equal(consoleState(check, "retroarch", 101, date).words, "Updated since the last check");
   assert.equal(consoleState(check, "mesen", 100, date).tone, "again");
   assert.equal(consoleState(undefined, "retroarch", 100, date).value, "Check");
+});
+
+test("a game that got none of his presses asks for a check, whatever the last check said", () => {
+  const check = { at: 1, pad: "Steam Controller", emulator: "retroarch", updated: 100 };
+  const date = () => "Jan 2";
+  const state = (last) => consoleState(check, "retroarch", 100, date, last);
+  assert.deepEqual(state({ name: "Super Mario Bros.", sent: 0, lost: 12 }), { tone: "again", words: "The last game you played got none of your presses", value: "Check" });
+  assert.equal(state({ name: "Super Mario Bros.", sent: 214, lost: 4 }).tone, "good");
+  assert.ok(!silent({ name: "x", sent: 0, lost: 2 }) && !silent(undefined));
 });

@@ -64,6 +64,8 @@ pub fn run_event(event: &tauri::RunEvent) {
         _ => "another event",
     };
     if let Ok(mut slot) = EVENT.try_lock() { *slot = Some((kind, now_ms())); }
+    // After Core 4.1.0 (control/held.rs): Steam never goes on holding a controller back once Core is gone.
+    if matches!(event, tauri::RunEvent::Exit) { super::control::held::leave(); }
 }
 
 /// guide.rs: a game was held still under the Control Center, or let go.
