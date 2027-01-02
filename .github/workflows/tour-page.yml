@@ -1,4 +1,4 @@
-# Temporary, for branch fix/4.1-tour only: builds the page so it can be opened in a browser and pressed through.
+# Temporary, for branch fix/4.1-tour only: presses through the built page, this branch's and 4.1.0's, in a real browser.
 # Taken out again before the branch is joined.
 name: Tour page
 on:
@@ -8,6 +8,10 @@ permissions:
   contents: read
 jobs:
   page:
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [branch, v4.1.0]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,12 +19,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - if: matrix.of != 'branch'
+        run: git fetch -q --depth=1 origin tag v4.1.0 && git checkout -q v4.1.0 -- src
       - run: npm ci
-      - run: npx tsc --noEmit
-        continue-on-error: true
-      - run: npx vite build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: page-${{ github.sha }}
-          path: dist
-          retention-days: 3
+      - if: matrix.of == 'branch'
+        run: npx tsc --noEmit
+      - run: npx vite build --logLevel error
+      - run: node scripts/eternal/typing_check.mjs --dist dist

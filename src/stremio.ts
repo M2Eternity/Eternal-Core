@@ -29,11 +29,15 @@ function resourceUrl(manifest: string, resource: string, type: string, id: strin
   return url.toString();
 }
 
+/** An add-on held in Rust, asked by its handle and never by an address: Stremio's (account:) and, since 4.1.0, the ones beside
+ *  Nuvio (nuvio:). Core 4.1.1 (his 4.1.0 tour, "no compatible streams found"): these were read as web addresses, so none loaded. */
+const handle = (url: string) => url.startsWith("account:") || url.startsWith("nuvio:");
+
 type Resource = "catalog" | "meta" | "stream" | "subtitles";
 
 function readResource<T>(url: string, resource: Resource, type: string, id: string, extra?: string) {
   if (stremioMock) return stremioMock.then((mock) => mock.mockStremioResource<T>(url, resource, type, id, extra));
-  return url.startsWith("account:")
+  return handle(url)
     ? stremioResource<T>(url, resource, type, id, extra)
     : publicJson<T>(resourceUrl(url, resource, type, id, extra));
 }
@@ -90,15 +94,15 @@ function catalogKey(url: string, catalog: Catalog, extra: string) {
 }
 
 export function cachedPublicCatalog(url: string, catalog: Catalog, facet?: CatalogFacet) {
-  return url.startsWith("account:") ? undefined : fresh(catalogs, catalogKey(url, catalog, catalogExtras(catalog, "", 0, facet)))?.value;
+  return handle(url) ? undefined : fresh(catalogs, catalogKey(url, catalog, catalogExtras(catalog, "", 0, facet)))?.value;
 }
 
 export function cachedPublicManifest(url: string) {
-  return url.startsWith("account:") ? undefined : fresh(manifests, url)?.value;
+  return handle(url) ? undefined : fresh(manifests, url)?.value;
 }
 
 export function getManifest(url: string) {
-  if (url.startsWith("account:")) return stremioResource<Manifest>(url, "manifest").then(checkedManifest);
+  if (handle(url)) return stremioResource<Manifest>(url, "manifest").then(checkedManifest);
   const mock = stremioMock;
   if (mock) return cacheResource(manifests, url, 5 * 60_000, () => mock.then((sample) => sample.mockStremioManifest(url)).then(checkedManifest));
   return cacheResource(manifests, url, 5 * 60_000, () => publicJson<Manifest>(url).then(checkedManifest));

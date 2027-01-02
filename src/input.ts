@@ -704,7 +704,7 @@ export const padShelfRepeatMs = () => horizontalPadRepeatMs;
 const STICK = 0.55;
 const ANALOG_DEAD_ZONE = 0.18;
 
-const held = new Map<Action, { since: number; last: number; owner?: Entry; blocked?: boolean; pointerInterrupted?: boolean }>();
+const held = new Map<Action, { since: number; last: number; owner?: Entry; lead?: Entry; blocked?: boolean; pointerInterrupted?: boolean }>();
 /** Core 1.4.0: a pad button still held right now (Search's hold Y to talk, src/eternal/search/CoreSearch.tsx). */
 export const coreActionHeld = (action: Action) => !!held.get(action) && !held.get(action)?.pointerInterrupted;
 /** Core 2.0.0: how long a pad button has been held now, in ms; 0 when it is up, -1 when the mouse took over mid-hold
@@ -741,7 +741,11 @@ function corePadHas(pad: NavigationGamepad, action: Action) {
   });
 }
 /** A held press still belongs to its screen: a pass-through layer (the shell's own buttons) only has to still be there. */
-const ownsHeld = (owner: Entry) => owner.passThrough ? entries.includes(owner) : leadEntry() === owner;
+// Core 4.1.1 (his 4.1.0 tour, "half the letters don't work"): `lead` is the layer that was in front when the press was taken. In
+// Search, L2/R2's layer sits over the keyboard and lets every other button through; the keyboard still owns what it took, so
+// its repeats and its release reach it for as long as that same layer is in front. A letter with accents types on its release.
+const ownsHeld = (owner: Entry, lead?: Entry) => owner.passThrough ? entries.includes(owner)
+  : leadEntry() === owner || !!lead && entries.includes(owner) && leadEntry() === lead;
 let lastPad: Gamepad | null = null;
 let lastAnalog: { owner: Entry; at: number } | null = null;
 let lastPadHome: { at: number; origin: Exclude<InputOrigin, "interface"> } | null = null;
@@ -1577,16 +1581,17 @@ function pollFrame(t: number) {
       }
       // Core 3.4.0 (N0616): noted as held before the screen hears it, so a handler that throws isn't sent the press again
       // every frame.
-      const press: { since: number; last: number; owner?: Entry } = { since: t, last: t };
+      const press: { since: number; last: number; owner?: Entry; lead?: Entry } = { since: t, last: t };
       held.set(action, press);
       const entry = dispatch(action, false, "browserPad", "press", undefined, action === "view" ? viewPadId : undefined);
       press.owner = entry?.repeatPad.current?.(action) ? entry : undefined;
+      press.lead = press.owner && leadEntry(); // Core 4.1.1
     } else if (!h.blocked && !h.pointerInterrupted && (h.owner || REPEATS.has(action)) && t - h.since > FIRST_REPEAT) {
       const heldMs = t - h.since;
       const rate = heldMs > REPEAT_ACCELERATES_AFTER ? REPEAT_FAST : REPEAT_SLOW;
       if (t - h.last >= rate) {
-        if (h.owner && (!ownsHeld(h.owner) || !h.owner.repeatPad.current?.(action))) {
-          logInput(`held ${action} stopped repeating: the screen that owned it ${!ownsHeld(h.owner) ? "is no longer in front" : "no longer repeats it"}`);
+        if (h.owner && (!ownsHeld(h.owner, h.lead) || !h.owner.repeatPad.current?.(action))) {
+          logInput(`held ${action} stopped repeating: the screen that owned it ${!ownsHeld(h.owner, h.lead) ? "is no longer in front" : "no longer repeats it"}`);
           h.blocked = true;
           continue;
         }
@@ -1606,7 +1611,7 @@ function pollFrame(t: number) {
   for (const [action, h] of held) {
     if (now.has(action)) continue;
     held.delete(action);
-    if (h.owner && !h.blocked && listening && ownsHeld(h.owner) &&
+    if (h.owner && !h.blocked && listening && ownsHeld(h.owner, h.lead) &&
         h.owner.repeatPad.current?.(action)) dispatch(action, false, "browserPad", "release");
   }
   if (resumeAfterYouTubeBack && !nativeYouTubeBackHeld && !now.has("b") && !now.has("lb")) {
