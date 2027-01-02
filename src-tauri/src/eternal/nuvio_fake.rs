@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 pub struct State {
     pub library: BTreeMap<String, Value>,
     pub places: BTreeMap<String, Value>,
+    pub watched: Vec<Value>,
     pub library_events: Vec<Value>,
     pub place_events: Vec<Value>,
     pub event: u64,
@@ -108,13 +109,23 @@ fn answer(state: &mut State, path: &str, body: &Value, bearer: &str, key: bool) 
         "sync_get_library_delta_cursor" | "sync_get_watch_progress_delta_cursor" => (200, json!(state.event)),
         "sync_pull_library" => { let (from, most) = (body["p_offset"].as_u64().unwrap() as usize, body["p_limit"].as_u64().unwrap() as usize);
             (200, state.library.values().skip(from).take(most).cloned().collect()) }
-        "sync_pull_watch_progress" => (200, state.places.values().cloned().collect()),
+        // As its page says: the newest 200 unless a "since" is given.
+        "sync_pull_watch_progress" => { let mut all: Vec<Value> = state.places.values().cloned().collect();
+            all.sort_by_key(|place| std::cmp::Reverse(place["last_watched"].as_i64().unwrap_or(0)));
+            all.truncate(if body["p_since_last_watched"].is_null() { 200 } else { body["p_limit"].as_u64().unwrap_or(200) as usize });
+            (200, Value::Array(all)) }
+        "sync_pull_watched_items" => { let (page, size) = (body["p_page"].as_u64().unwrap() as usize, body["p_page_size"].as_u64().unwrap() as usize);
+            (200, state.watched.iter().skip((page - 1) * size).take(size).cloned().collect()) }
         "sync_pull_library_delta" => (200, since(&state.library_events)),
         "sync_pull_watch_progress_delta" => (200, since(&state.place_events)),
         "sync_push_library_items" => { let items = body["p_items"].as_array().unwrap().clone();
             if items.len() > 500 { return (400, json!({})); }
             for item in items { state.add_item(item); } (204, Value::Null) }
-        "sync_push_watch_progress" => { for place in body["p_entries"].as_array().unwrap().clone() { state.add_place(place); } (204, Value::Null) }
+        "sync_push_watch_progress" => { for place in body["p_entries"].as_array().unwrap().clone() {
+            // Its own server's rule (github.com/NuvioMedia/self-host): no place under 90% for what is marked watched since.
+            let done = place["position"].as_i64() >= place["duration"].as_i64().map(|all| all * 9 / 10);
+            let seen = state.watched.iter().any(|row| ["content_id", "season", "episode"].iter().all(|field| row[*field] == place[*field]) && row["watched_at"].as_i64() >= place["last_watched"].as_i64());
+            if done || !seen { state.add_place(place); } } (204, Value::Null) }
         "sync_delete_library_items" => { for key in body["p_keys"].as_array().unwrap() { state.drop_item(key["content_id"].as_str().unwrap()); } (204, Value::Null) }
         "sync_delete_watch_progress" => { for key in body["p_keys"].as_array().unwrap() { state.places.remove(key.as_str().unwrap()); } (204, Value::Null) }
         _ => (404, json!({ "message": "not on Core's list" })),

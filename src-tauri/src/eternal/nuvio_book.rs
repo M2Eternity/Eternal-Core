@@ -431,4 +431,28 @@ mod tests {
         assert_eq!(book.entries().iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(), ["A film", "No episode", "A show"]);
         assert_eq!(bring(&list, &book, NOW), (vec![], vec![]));
     }
+
+    /// His 147 places on 1 January: 87 weren't there afterwards, and nothing said why.
+    #[tokio::test]
+    async fn a_place_nuvio_has_as_watched_is_told_apart_from_one_it_lacks() {
+        let fake = fake::start();
+        fake.state.lock().unwrap().watched = vec![json!({ "content_id": "tt2", "content_type": "series", "season": 1, "episode": 3, "watched_at": NOW })];
+        let (nuvio, access) = signed(&fake).await;
+        let mut book = Book::default();
+        let show = Place { content_id: "tt2".into(), content_type: "series".into(), video_id: "tt2:1:3".into(), season: Some(1), episode: Some(3), position: 600_000, duration: 2_800_000, last_watched: NOW - 5 };
+        nuvio.places_add(&access, 1, &[at("tt1", 20, NOW), show.clone()]).await.unwrap();
+        sync(&nuvio, &access, 1, "core", &mut book).await.unwrap();
+        assert_eq!(book.places.keys().collect::<Vec<_>>(), ["tt1"]);
+        let seen = nuvio.watched(&access, 1).await.unwrap();
+        assert!(seen.contains(&show.key()) && seen.len() == 1);
+    }
+    #[tokio::test]
+    async fn more_than_two_hundred_places_are_all_read() {
+        let fake = fake::start();
+        for n in 0..450 { fake.state.lock().unwrap().add_place(serde_json::to_value(at(&format!("tt{n}"), 20, NOW - n)).unwrap()); }
+        let (nuvio, access) = signed(&fake).await;
+        let mut book = Book::default();
+        sync(&nuvio, &access, 1, "core", &mut book).await.unwrap();
+        assert_eq!(book.places.len(), 450);
+    }
 }

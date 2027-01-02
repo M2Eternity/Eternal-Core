@@ -21,7 +21,7 @@ import "./nuvio.css";
 
 const PRIORITY = Layer.overlay + 2;
 type Found = ReturnType<typeof whatIsThere> & { list: CinemaAccountEntry[] };
-type Done = { library: number; places: number; addons: number; missing: number };
+type Done = { library: number; places: number; addons: number; missing: number; watched?: number };
 
 const SCREEN = <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M9 20h6" /></svg>;
 const HANDHELD = <svg viewBox="0 0 28 24" aria-hidden="true"><rect x="2" y="6" width="24" height="12" rx="3" /><rect x="8" y="8.5" width="12" height="7" rx="1" /><path d="M5 10v2M23 12v2" /></svg>;
@@ -150,7 +150,8 @@ export function NuvioSetup({ onClose, start }: { onClose: () => void; start?: St
   else if (step === "done") body = <div className="core-nv-done"><p>{done && (done.library + done.places > 0
     ? t("{library} titles and {places} places came over. {addons} add-ons stay on this PC.", { library: done.library, places: done.places, addons: done.addons })
     : t("Everything was there already."))}</p>
-    {!!done?.missing && <p>{t("{n} didn't show up at Nuvio afterwards. They're still at Stremio.", { n: done.missing })}</p>}
+    {!!done?.watched && <p>{t("{n} were already watched at Nuvio, so it kept them that way.", { n: done.watched })}</p>}
+    {!!done?.missing && <p>{t("Nuvio didn't take {n} places. They're still at Stremio.", { n: done.missing })}</p>}
     <p>{t("Stremio is exactly as it was. Settings, Accounts is the way back.")}</p></div>;
   else body = <div className="core-nv-bring">
     <div className="core-nv-left">

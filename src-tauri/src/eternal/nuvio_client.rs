@@ -151,8 +151,9 @@ impl Nuvio {
     }
 
     pub async fn places_cursor(&self, access: &Secret, profile: u8) -> Result<u64, Wrong> { self.cursor(access, "sync_get_watch_progress_delta_cursor", profile).await }
+    /// Every place there. Without a "since" Nuvio gives the newest 200 and no more, and an older one would read as not there.
     pub async fn places_page(&self, access: &Secret, profile: u8) -> Result<Vec<Place>, Wrong> {
-        self.rows(access, "sync_pull_watch_progress", json!({ "p_profile_id": profile, "p_limit": 200 })).await
+        self.rows(access, "sync_pull_watch_progress", json!({ "p_profile_id": profile, "p_since_last_watched": 0, "p_limit": 5000 })).await
     }
     pub async fn places_since(&self, access: &Secret, profile: u8, since: u64) -> Result<Vec<Event<PlaceRow>>, Wrong> {
         self.rows(access, "sync_pull_watch_progress_delta", json!({ "p_profile_id": profile, "p_since_event_id": since, "p_limit": PAGE })).await
@@ -164,6 +165,16 @@ impl Nuvio {
         Ok(())
     }
     /// Takes these named places out (Remove from continue watching).
+    /// What is marked watched there, by the same key as its place. Nuvio takes no place older than that mark.
+    pub async fn watched(&self, access: &Secret, profile: u8) -> Result<std::collections::HashSet<String>, Wrong> {
+        let mut keys = std::collections::HashSet::new();
+        for page in 1..=40 {
+            let (rows, count) = self.counted::<WatchedRow>(access, "sync_pull_watched_items", json!({ "p_profile_id": profile, "p_page": page, "p_page_size": PAGE })).await?;
+            keys.extend(rows.into_iter().map(|row| place_key(&row.content_id, row.season, row.episode)));
+            if count == 0 { break; }
+        }
+        Ok(keys)
+    }
     pub async fn places_drop(&self, access: &Secret, profile: u8, keys: &[String]) -> Result<(), Wrong> {
         self.call(access, "sync_delete_watch_progress", json!({ "p_profile_id": profile, "p_keys": keys })).await.map(|_| ())
     }
@@ -209,10 +220,13 @@ pub struct Place {
 }
 impl Place {
     /// Nuvio's own key: the title, or the title with its season and episode.
-    pub fn key(&self) -> String {
-        match (self.season, self.episode) { (Some(s), Some(e)) => format!("{}_s{s}e{e}", self.content_id), _ => self.content_id.clone() }
-    }
+    pub fn key(&self) -> String { place_key(&self.content_id, self.season, self.episode) }
 }
+fn place_key(id: &str, season: Option<u32>, episode: Option<u32>) -> String {
+    match (season, episode) { (Some(s), Some(e)) => format!("{id}_s{s}e{e}"), _ => id.into() }
+}
+#[derive(Deserialize)]
+struct WatchedRow { content_id: String, #[serde(default)] season: Option<u32>, #[serde(default)] episode: Option<u32> }
 
 /// One change since last time; a "delete" may carry only its key.
 #[derive(Deserialize, Clone, Debug)]

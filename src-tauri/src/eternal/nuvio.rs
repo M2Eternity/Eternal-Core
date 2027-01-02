@@ -270,7 +270,7 @@ pub async fn nuvio_sign_out() {
 
 // ---- Bringing Stremio's library over, once ----
 #[derive(Serialize)]
-pub struct Brought { library: usize, places: usize, addons: usize, missing: usize }
+pub struct Brought { library: usize, places: usize, addons: usize, missing: usize, watched: usize }
 
 /// Adds what he has at Stremio to Nuvio: titles and places there already stay as they are, newer places win, and nothing at
 /// Stremio changes. Safe to run again if it stopped half way.
@@ -301,16 +301,22 @@ pub async fn nuvio_bring(app: AppHandle, list: Vec<FromStremio>) -> Result<Broug
     }
     // Read back from Nuvio: the figure he sees is what is really there.
     live.sync().await.map_err(later_words)?;
-    let missing = live.book().map_or(0, |book| items.iter().filter(|item| !book.library.values().any(|have| have.content_id == item.content_id)).count()
-        + places.iter().filter(|place| !book.places.contains_key(&place.key())).count());
+    let (titles, left) = live.book().map_or((0, Vec::new()), |book| (items.iter().filter(|item| !book.library.values().any(|have| have.content_id == item.content_id)).count(),
+        places.iter().map(Place::key).filter(|key| !book.places.contains_key(key)).collect::<Vec<_>>()));
+    // Nuvio takes no place for what it already has as watched: those are finished there, not missing.
+    let watched = if left.is_empty() { 0 } else {
+        let access = live.access().await.map_err(later_words)?;
+        NUVIO.watched(&access, profile).await.map_or(0, |seen| left.iter().filter(|key| seen.contains(*key)).count())
+    };
+    let missing = titles + left.len() - watched;
     // Stremio not answering just now doesn't empty what came over before.
     if !addons.is_empty() || live.account().addons.is_empty() { live.account().addons = seal(&addons); }
     live.account().settled = true;
     live.account().on = true;
     live.addons_until = None;
     live.keep_account();
-    crate::log::info(&format!("[core:nuvio] brought over: {} title(s), {} place(s), {} add-on(s) kept here, {missing} not found afterwards", items.len(), places.len(), addons.len()));
-    Ok(Brought { library: items.len(), places: places.len(), addons: addons.len(), missing })
+    crate::log::info(&format!("[core:nuvio] brought over: {} title(s), {} place(s), {} add-on(s) kept here, {watched} already watched at Nuvio, {missing} not taken by Nuvio", items.len(), places.len(), addons.len()));
+    Ok(Brought { library: items.len(), places: places.len(), addons: addons.len(), missing, watched })
 }
 #[tauri::command]
 pub async fn nuvio_start_empty() {
