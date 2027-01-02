@@ -726,8 +726,9 @@ fn rescan(app: &AppHandle, local_only: bool) {
 
     let refreshed_steam = if settings.sources.steam && steam_signed_in && !local_only {
         match tauri::async_runtime::block_on(accounts::steam_owned(app, &scan.games)) {
-            Ok((account, list)) => {
+            Ok((account, mut list)) => {
                 log::info(&format!("steam account: {} owned games", list.len()));
+                eternal::store_owned::add_bought(&mut list); // Core 4.1.1: a game paid for a moment ago, which Steam's list doesn't hold yet
                 Some((account, list))
             }
             Err(e) => {

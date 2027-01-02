@@ -7,9 +7,54 @@
 //! The frontend asks every 10 s while Core's store window is open and for 10 minutes after it closes
 //! (storefront/afterBuy.ts). Each answer is only "which of these ids", never the whole list, and nothing of it is
 //! logged but counts and the asked ids.
+//!
+//! Core 4.1.1 (his 4.1.0 tour: "Path of Exile 2 added to library but could only be found after library refresh"): the library is
+//! made from Steam's owned-games list, which still held the old 1710 games 62 seconds after he paid, so the rescan that
+//! follows a purchase found nothing. A game this check has just seen as owned now joins that list (`add_bought`, called by the
+//! rescan in lib.rs) under the name in Steam's own cache, until Steam's list has it too.
 
 use serde::Serialize;
 use serde_json::Value;
+use std::sync::Mutex;
+
+/// Games seen as owned by the store this run that Steam's owned-games list didn't have yet: app id and name.
+static BOUGHT: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
+
+/// The name of a game in Steam's app info, or None for anything that isn't a game (DLC, a tool, a soundtrack).
+fn game_name(entry: &Value) -> Option<String> {
+    let text = |key: &str| entry.pointer(&format!("/appinfo/common/{key}")).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty());
+    if !text("type")?.eq_ignore_ascii_case("game") { return None; }
+    text("name").map(str::to_owned)
+}
+
+/// The bought games joined to Steam's list. One the list has by now is forgotten.
+fn join(list: &mut Vec<crate::accounts::OwnedSteam>, bought: &mut Vec<(u32, String)>) -> usize {
+    bought.retain(|(appid, _)| !list.iter().any(|game| game.appid == *appid));
+    let fresh: Vec<crate::accounts::OwnedSteam> = bought.iter()
+        .filter_map(|(appid, name)| serde_json::from_value(serde_json::json!({ "appid": appid, "name": name, "minutes": 0, "lastPlayed": 0 })).ok()).collect();
+    let added = fresh.len();
+    list.extend(fresh);
+    added
+}
+
+/// Called by the library's rescan with the owned list Steam just gave.
+pub fn add_bought(list: &mut Vec<crate::accounts::OwnedSteam>) {
+    let Ok(mut bought) = BOUGHT.lock() else { return };
+    let added = join(list, &mut bought);
+    if added > 0 { crate::log::info(&format!("[core] buy: {added} just bought joined the library ahead of Steam's own list")); }
+}
+
+/// Keeps what the store says is owned now, for the next rescan.
+#[cfg(windows)]
+async fn remember(apps: Vec<u32>) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        for appid in apps {
+            if BOUGHT.lock().is_ok_and(|bought| bought.iter().any(|(id, _)| *id == appid)) { continue; }
+            let Some(name) = super::steam_size::entry(appid).as_ref().and_then(game_name) else { continue };
+            if let Ok(mut bought) = BOUGHT.lock() { bought.push((appid, name)); }
+        }
+    }).await;
+}
 
 #[derive(Serialize, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +100,7 @@ pub async fn now(app: &tauri::AppHandle, apps: Vec<u32>, packages: Vec<u32>) -> 
                 apps.len() + packages.len(), if found.apps.is_empty() && found.packages.is_empty() { "" } else { " now" })),
             None => crate::log::info("[core] buy: owned check: the store's list came back empty (signed out?)"),
         }
+        if let Some(found) = found.as_ref().filter(|found| !found.apps.is_empty()) { remember(found.apps.clone()).await; }
         found
     }
     #[cfg(not(windows))]
@@ -69,6 +115,27 @@ mod tests {
     fn picks_only_the_asked_ids() {
         let body = r#"{"rgOwnedApps":[10,20,1145360],"rgOwnedPackages":[54029],"rgWishlist":[400,500]}"#;
         assert_eq!(pick(body, &[20, 30, 400], &[54029, 1]), Some(OwnedNow { apps: vec![20], packages: vec![54029], wishlist: vec![400] }));
+    }
+
+    #[test]
+    fn a_game_just_bought_is_in_the_library_until_steams_list_has_it() {
+        let owned = |appid: u32, name: &str| serde_json::from_value::<crate::accounts::OwnedSteam>(
+            serde_json::json!({ "appid": appid, "name": name, "minutes": 5, "lastPlayed": 0 })).unwrap();
+        let mut bought = vec![(2694490, "Path of Exile 2".to_string())];
+        let mut list = vec![owned(10, "Counter-Strike")];
+        assert_eq!(join(&mut list, &mut bought), 1);
+        assert_eq!((list[1].appid, list[1].name.as_str(), list[1].family_copies), (2694490, "Path of Exile 2", 0));
+        let mut later = vec![owned(10, "Counter-Strike"), owned(2694490, "Path of Exile 2")];
+        assert_eq!(join(&mut later, &mut bought), 0);
+        assert_eq!((later.len(), bought.len()), (2, 0));
+    }
+
+    #[test]
+    fn only_a_game_joins_not_its_dlc() {
+        let entry = |kind: &str| serde_json::json!({ "appinfo": { "common": { "type": kind, "name": "Path of Exile 2" } } });
+        assert_eq!(game_name(&entry("Game")).as_deref(), Some("Path of Exile 2"));
+        assert_eq!(game_name(&entry("DLC")), None);
+        assert_eq!(game_name(&serde_json::json!({})), None);
     }
 
     #[test]
