@@ -74,7 +74,7 @@ import { cinemetaPoster, mergeSimkl, type SimklPlace } from "../eternal/streams/
 import { FIT_CHIPS, FIT_OFFER_ID, FIT_ROW, FinishedPanel, LIKE_ROW, TimeFitRow, finishedFrom, finishedLine, fitChipId, fitSheetRows, likeHeading, useMoreLike, type FitItem } from "../eternal/streams/FitRows";
 import { addNotThis, afterCredits, dropBase, finishedAt, fitFilterOf, fitPool, fitRow, isFinale, lengthSeconds, likeBase, notThisOf, rowFocus, secondsLeft, type FitFilter } from "../eternal/streams/fitRules";
 import { loadFinished, noteFinished, useFinished } from "../eternal/streams/finished";
-import { noteAddonsRead, useAddonsMissed } from "../eternal/streams/addonsRead";
+import { noteAddonsRead, useAddonsMissedLine } from "../eternal/streams/addonsRead";
 import { create } from "zustand";
 import "../eternal/streams/discover.css";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
@@ -858,7 +858,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // asked again 20 s later while the tab is shown, instead of staying missing until Core restarts.
   const [addonRetry, setAddonRetry] = useState(0);
   const [addonsMissing, setAddonsMissing] = useState(false);
-  const addonsMissed = useAddonsMissed(); // Core 4.1.1: said where the streams would be (eternal/streams/addonsRead.ts)
+  const addonsMissed = useAddonsMissedLine(); // Core 4.1.1: said where the streams would be (eternal/streams/addonsRead.ts)
   useEffect(() => {
     if (!active || !addonsMissing) return;
     const timer = window.setTimeout(() => { setAddonsMissing(false); setAddonRetry((n) => n + 1); }, 20_000);
@@ -2605,7 +2605,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         )) } : undefined}
         onFocus={remember} />;
     })}</div>}
-    {!busy && !sourcesLoading && !sourcesError && !visibleStreams.some(isPlayable) && <p>{addonsMissed ? t("{n} of your add-ons didn't answer, so nothing from them is here.", { n: addonsMissed }) : t("No compatible streams found")}</p>}
+    {!busy && !sourcesLoading && !sourcesError && !visibleStreams.some(isPlayable) && <p>{addonsMissed ?? t("No compatible streams found")}</p>}
     {!sourcesLoading && visibleStreams.some(isPlayable) && !ways.order.length && <p role="status">{t("None in this quality. LB and RB change it.")}</p>}
   </section>;
   const sectionFields: Parameters<typeof CinemaTabOptions>[0]["fields"] = section === "discover" ? [

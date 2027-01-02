@@ -2,6 +2,7 @@
 // nothing was compatible. Now the page says when add-ons didn't answer, and aster.log has one line per change.
 import { create } from "zustand";
 import { api } from "../../api";
+import { t } from "../../i18n";
 
 type Part = { listed: number; missed: number };
 export const useAddonsRead = create<Record<"account" | "local", Part>>(() => ({ account: { listed: 0, missed: 0 }, local: { listed: 0, missed: 0 } }));
@@ -12,5 +13,8 @@ export function noteAddonsRead(part: "account" | "local", listed: number, missed
   useAddonsRead.setState({ [part]: { listed, missed } });
   api.log(missed ? "warn" : "info", `[core:streams] ${part} add-ons: ${listed} listed, ${listed - missed} read`);
 }
-/** How many of his add-ons didn't answer, for the line where the streams would be. */
-export const useAddonsMissed = () => useAddonsRead((state) => state.account.missed + state.local.missed);
+/** The line where the streams would be when add-ons didn't answer, or nothing when they all did. */
+export function useAddonsMissedLine(): string | null {
+  const missed = useAddonsRead((state) => state.account.missed + state.local.missed);
+  return missed ? t("{n} of your add-ons didn't answer, so nothing from them is here.", { n: missed }) : null;
+}
