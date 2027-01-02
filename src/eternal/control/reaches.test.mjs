@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const rust = (path) => readFileSync(new URL(`../../../src-tauri/src/${path}`, import.meta.url), "utf8");
+const rust = (path) => readFileSync(new URL(`../../../src-tauri/src/${path}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"); // Windows checks it out with CRLF
 
 test("an emulated game is set up as one, though the remembered library leaves its console out", () => {
   const before = rust("eternal/emu_players.rs").match(/pub\(crate\) fn before\([\s\S]*?\n}\n/)[0];
