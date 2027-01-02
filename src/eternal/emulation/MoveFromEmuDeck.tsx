@@ -3,7 +3,7 @@
 // nothing is moved or deleted. Right: each console with the emulator it moves to and a switch. Start moving runs them one
 // after another in the background, each in Activities; B leaves and the moving carries on. An emulator Core has no checked
 // copy of shows why and stays as it is (its console page offers the set-up button).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { useHints } from "../../components/Hints";
 import { t } from "../../i18n";
@@ -55,6 +55,9 @@ function MovePage() {
     if (!row.checked) return;
     useCoreMove.setState((state) => ({ picked: { ...state.picked, [row.profileId]: !(state.picked[row.profileId] !== false) } }));
   };
+  // 4.1.1: the list shows six consoles; the ones after it were reached but never seen.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (focus.zone === "rows") list.current?.children[focus.at]?.scrollIntoView({ block: "nearest" }); }, [focus]);
   const start = () => { if (chosen.length && startMoving(chosen)) closeCoreMove(); };
   const coreOf = (row: MoveRow) => row.preset === "retroarch" ? RETROARCH_CORES[row.consoles[0]]?.core ?? null : null;
   const profileCore = (row: MoveRow) => {
@@ -99,7 +102,7 @@ function MovePage() {
       <section className="core-mv-group core-mv-consoles">
         <h2>{t("Consoles")}<span>{rows.length ? t("{n} to move", { n: consoles }) : ""}</span></h2>
         {!rows.length ? <p className="core-sv-quiet">{copies === null ? t("Looking at your emulators…") : t("Every console already plays on Core's own copy.")}</p>
-          : <div className="core-mv-rows">{rows.map((row, index) => {
+          : <div className="core-mv-rows" ref={list}>{rows.map((row, index) => {
             const step = steps[row.profileId];
             const sub = !row.checked ? t("No checked copy of {name} here. Its console page offers to set it up.", { name: emulatorLabel(row.preset) })
               : step ? t(step.line) : t(emulatorLine(row.preset, profileCore(row) ?? coreOf(row)));

@@ -85,7 +85,8 @@
 .core-sv-state { font-size: 1.25rem; font-weight: 650; }
 
 /* ===== The handhelds (M31Handhelds) ===== */
-.core-sv-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 53.75rem)); gap: 1.5rem; margin-top: 3.75rem; }
+.core-sv-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 53.75rem)); gap: 1.5rem; margin: 3.25rem -.5rem -.5rem; padding: .5rem;
+  flex: 0 1 auto; min-height: 0; overflow: hidden; } /* 4.1.1: a third handheld scrolls up, .5rem kept for the ring */
 .core-sv-hand { height: 37.5rem; padding: 3rem 2.75rem 0 3rem; border-radius: 1.875rem; box-shadow: var(--core-frame-outline, inset 0 0 0 1.5px rgb(244 244 241 / .14)); background: #000; }
 .core-sv-hand.is-focused { box-shadow: var(--core-frame-ring, 0 0 0 3px var(--ui-focus-color, #E0314A)); }
 .core-sv-hand-top { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem; align-items: start; height: 18.75rem; }

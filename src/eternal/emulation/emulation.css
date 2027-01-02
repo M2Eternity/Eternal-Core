@@ -49,3 +49,9 @@ html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]:
 .core-source-hit-text small { font-size: .84rem; font-weight: 600; color: rgb(244 244 241 / .58); }
 .core-source-hit-size { font-size: .9rem; font-weight: 650; color: rgb(244 244 241 / .72); white-space: nowrap; }
 .core-source-icon { display: block; flex: none; }
+
+/* Core 4.1.1 (his 4.1.0 tour: "Emulation graphics menu doesn't scroll"): Settings › Emulation › Graphics holds 17 rows with Core's
+   picture rows, where Aster's own five fitted. Its grid let the list grow to the height of every row (926 px on his 720 px
+   page), so nothing was left to scroll and the last rows stood below the screen. The list now keeps to the room there is. */
+.emulation-graphics-settings:not(.is-embedded) .setup-emulation-graphics { grid-template-rows: minmax(0, 1fr); flex: 0 1 auto; }
+.emulation-graphics-settings:not(.is-embedded) .setup-emulation-scroll { max-height: 100%; }

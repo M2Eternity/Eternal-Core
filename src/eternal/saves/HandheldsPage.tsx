@@ -2,7 +2,7 @@
 // last here, whether it has every newest save, whether it streams from this PC, and what it sent last. A opens one; its own
 // page has its saves by day, the games waiting for a choice, streaming with a PIN, and where to remove it in RomM.
 // Read only: nothing here changes a handheld in RomM (Core never deletes on the server).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useHints } from "../../components/Hints";
 import { t } from "../../i18n";
@@ -39,6 +39,9 @@ export function HandheldsPage({ open: initialOpen }: { open?: string }) {
   const now = nowSeconds();
   const byTitle = useMemo(() => new Map(games.map((game) => [game.name.toLowerCase(), game])), [games]);
   const active = !opened && !options && !pin;
+  // 4.1.1: two cards fit; a third handheld's row comes up as it gets the focus.
+  const cards = useRef<HTMLDivElement>(null);
+  useEffect(() => { cards.current?.children[focus]?.scrollIntoView({ block: "nearest" }); }, [focus]);
   useInput((action: Action, _repeat, phase) => {
     if (phase === "release") return false;
     if (action === "left" || action === "right") {
@@ -71,7 +74,7 @@ export function HandheldsPage({ open: initialOpen }: { open?: string }) {
       <h2>{loading || !data ? t("Looking for your handhelds…") : t("No handheld has synced yet")}</h2>
       {!loading && data && <p className="core-sv-quiet">{t("Play through Cocoon on a handheld. After its first save, your server lists it and it shows up here.")}</p>}
     </div> : <>
-      <div className="core-sv-hands">
+      <div className="core-sv-hands" ref={cards}>
         {list.map((device, index) => {
           const saves = handheldSaves(device, t);
           const stream = streamWord(streamsFromHere(device, clients));
