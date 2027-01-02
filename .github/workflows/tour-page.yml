@@ -1,0 +1,26 @@
+# Temporary, for branch fix/4.1-tour only: builds the page so it can be opened in a browser and pressed through.
+# Taken out again before the branch is joined.
+name: Tour page
+on:
+  push:
+    branches: [fix/4.1-tour]
+permissions:
+  contents: read
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+        continue-on-error: true
+      - run: npx vite build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-${{ github.sha }}
+          path: dist
+          retention-days: 3
