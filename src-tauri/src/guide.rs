@@ -2606,9 +2606,9 @@ mod native {
                     pads.iter().filter_map(|(&id, pad)| (pressed(pad.handle, 1) && !pad.mute.hides_from_game(1)
                         && !crate::eternal::dock_pad::steals(id) /* Core: the monitor's B stays there */).then_some(id)).min()
                 });
-                // Core 2.4.x: each open Steam Controller's state, so Steam's copy of a press (its Desktop layout's keys and
+                // Core 2.4.x: each open controller's state, so Steam's copy of a press (its Desktop layout's keys and
                 // clicks) can be told apart from a real keyboard (eternal/steam_echo.rs).
-                let steam_pads: Vec<crate::eternal::steam_echo::Sample> = pads.iter().filter(|(_, pad)| pad.identity.steam_controller())
+                let steam_pads: Vec<crate::eternal::steam_echo::Sample> = pads.iter().filter(|(_, pad)| !pad.identity.is_virtual()) /* Core 4.1.1: Steam sends an Xbox pad's copy too */
                     .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
                         std::array::from_fn(|index| axis(pad.handle, index as c_int)),
                         crate::eternal::pads::driver_name(pad.guid.map_or(b'?', |guid| guid[14])))).collect();
